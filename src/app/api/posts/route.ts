@@ -6,6 +6,9 @@ import { publiclyVisible } from "@/lib/cms/visibility";
 import { siteConfig } from "@/lib/seo";
 import { parseRateLimit } from "@/lib/ratelimit";
 
+/** Creating works like in the console: same validation, permissions and workflow. */
+export { POST } from "@/app/api/admin/posts/route";
+
 const postsRateLimit = parseRateLimit(process.env.POSTS_RATE_LIMIT, 120);
 const postsRateWindow = parseRateLimit(process.env.POSTS_RATE_LIMIT_WINDOW_MS, 60_000);
 

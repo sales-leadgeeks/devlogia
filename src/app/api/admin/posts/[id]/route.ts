@@ -17,7 +17,13 @@ export const GET = route({ access: "session", params: idParams }, async ({ user,
 });
 
 export const PATCH = route(
-  { access: "session", params: idParams, body: upsertPostSchema, maxBodyBytes: MAX_CONTENT_BODY_BYTES },
+  {
+    access: "session",
+    apiKeyScope: "posts:write",
+    params: idParams,
+    body: upsertPostSchema,
+    maxBodyBytes: MAX_CONTENT_BODY_BYTES,
+  },
   async ({ user, params: { id }, body }) => {
     const { expectedUpdatedAt, publishedAt, revisionReason, status, action, override, feedback, ...content } = body;
     const current = await prisma.post.findUnique({ where: { id }, select: { status: true, authorId: true } });

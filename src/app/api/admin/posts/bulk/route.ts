@@ -21,7 +21,7 @@ function apply(action: "publish" | "unpublish" | "draft" | "submit" | "delete", 
     case "draft":
       // Whatever leads back to a draft: live posts are unpublished, posts in review are withdrawn.
       return posts.transition({ id, actor, action: "unpublish" }).catch((error: unknown) => {
-        if (error instanceof HttpError && error.status === 409) {
+        if (error instanceof HttpError && (error.status === 409 || error.status === 403)) {
           return posts.transition({ id, actor, action: "withdraw" });
         }
         throw error;

@@ -84,6 +84,13 @@ describe("/api/admin/posts/bulk", () => {
     expect(await statuses(postIds)).toEqual(["DRAFT", "DRAFT"]);
   });
 
+  test("a writer can take their own post out of review", async () => {
+    const writer = await createUser("writer");
+    const post = await createPost(writer, { status: "IN_REVIEW" });
+    signIn(writer);
+    expect((await bulk({ action: "draft", postIds: [post.id] })).body.count).toBe(1);
+  });
+
   test("validates the request", async () => {
     expect((await bulk({ action: "delete", postIds: ["x"] })).status).toBe(401);
     signIn(await createUser("editor"));

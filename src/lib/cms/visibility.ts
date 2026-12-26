@@ -11,3 +11,8 @@ export function publiclyVisible(now: Date = new Date()) {
 export function publiclyVisibleBetween(from: Date, to: Date, now: Date = new Date()) {
   return { status: "PUBLISHED", publishedAt: to <= now ? { gte: from, lt: to } : { gte: from, lte: now } } as const;
 }
+
+/** The same rule for a row that is already loaded. */
+export function isPubliclyVisible(row: { status: string; publishedAt: Date | null }, now: Date = new Date()) {
+  return row.status === "PUBLISHED" && row.publishedAt !== null && row.publishedAt <= now;
+}

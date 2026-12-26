@@ -6,12 +6,13 @@ import { GET as listUsers } from "@/app/api/admin/users/route";
 import { POST as issueKey } from "@/app/api/admin/api-keys/route";
 import { DELETE as revokeKey } from "@/app/api/admin/api-keys/[id]/route";
 import { POST as rotateKey } from "@/app/api/admin/api-keys/[id]/rotate/route";
-import { GET as publicPosts } from "@/app/api/posts/route";
+import { GET as readPost, PATCH as editPost } from "@/app/api/posts/[id]/route";
+import { GET as publicPosts, POST as writePost } from "@/app/api/posts/route";
 import { route } from "@/lib/api/handler";
 import type { Role } from "@/lib/rbac";
 import type { ApiKeyScope } from "@/lib/security/api-key-scopes";
 
-import { auditActions, createUser, prisma } from "./helpers/fixtures";
+import { auditActions, createPost, createUser, prisma } from "./helpers/fixtures";
 import { call } from "./helpers/request";
 import { signIn, signOut } from "./helpers/session";
 
@@ -158,5 +159,49 @@ describe("rotation", () => {
     expect((await call(rotateKey, { method: "POST", params: { id } })).status).toBe(403);
     expect((await call(rotateKey, { method: "POST", params: { id: "env_sdk_token" } })).status).toBe(400);
     expect((await call(rotateKey, { method: "POST", params: { id: "missing" } })).status).toBe(404);
+  });
+});
+
+describe("writing posts with a key", () => {
+  test("creates and edits a draft as the owner of the key", async () => {
+    const { owner, key } = await issueAs("admin", { scopes: ["posts:write", "posts:read"] });
+    const headers = bearer(key);
+
+    const created = await call(writePost, { headers, body: { title: "From a script", contentMdx: "Hello" } });
+    expect(created).toMatchObject({ status: 201, body: { post: { status: "DRAFT", authorId: owner.id } } });
+    const { id, updatedAt } = created.body.post;
+
+    const read = await call(readPost, { headers, params: { id } });
+    expect(read.body.post).toMatchObject({ contentMdx: "Hello", status: "DRAFT", updatedAt });
+
+    const edit = { title: "From a script", slug: "from-a-script", contentMdx: "Hello again", expectedUpdatedAt: updatedAt };
+    expect((await call(editPost, { method: "PATCH", headers, params: { id }, body: edit })).body.post.contentMdx).toBe("Hello again");
+    expect((await call(editPost, { method: "PATCH", headers, params: { id }, body: edit })).status).toBe(409);
+    expect((await call(editPost, { method: "PATCH", headers, params: { id }, body: { ...edit, action: "publish" } })).status).toBe(409);
+  });
+
+  test("needs the write scope and an owner who may write", async () => {
+    const { owner, key } = await issueAs("admin", { scopes: ["posts:read"] });
+    expect((await call(writePost, { headers: bearer(key), body: { title: "Not allowed" } })).status).toBe(403);
+    expect((await call(writePost, { body: { title: "Not allowed" } })).status).toBe(401);
+
+    const writing = await issueAs("admin", { scopes: ["posts:write"] });
+    const viewer = await prisma.role.findUniqueOrThrow({ where: { name: "VIEWER" } });
+    await prisma.userRole.updateMany({ where: { userId: writing.owner.id }, data: { roleId: viewer.id } });
+    expect((await call(writePost, { headers: bearer(writing.key), body: { title: "Not allowed" } })).status).toBe(403);
+    expect(owner.id).not.toBe(writing.owner.id);
+  });
+
+  test("strangers read published posts only", async () => {
+    const author = await createUser("writer");
+    const live = await createPost(author, { status: "PUBLISHED", publishedAt: new Date(Date.now() - 1000) });
+    const future = await createPost(author, { status: "PUBLISHED", publishedAt: new Date(Date.now() + 60_000) });
+    const draft = await createPost(author);
+    signOut();
+    expect((await call(readPost, { params: { id: live.id } })).body.post.slug).toBe(live.slug);
+    expect((await call(readPost, { params: { id: future.id } })).status).toBe(404);
+    expect((await call(readPost, { params: { id: draft.id } })).status).toBe(404);
+    signIn(author);
+    expect((await call(readPost, { params: { id: draft.id } })).status).toBe(200);
   });
 });

@@ -36,7 +36,7 @@ const STARTER_CONTENT = (title: string) =>
   `# ${title}\n\nStart writing your post. You can use **markdown** and <Callout>MDX</Callout> components.`;
 
 export const POST = route(
-  { access: "post:create", body: createPostSchema, maxBodyBytes: MAX_CONTENT_BODY_BYTES },
+  { access: "post:create", apiKeyScope: "posts:write", body: createPostSchema, maxBodyBytes: MAX_CONTENT_BODY_BYTES },
   async ({ user, body: { publishedAt, revisionReason, status, action, override, feedback, ...content } }) => {
     const { row, effects } = await posts.create({
       actor: user,

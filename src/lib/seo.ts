@@ -167,29 +167,3 @@ export function buildBlogPostingJsonLd(options: BlogPostingJsonLdOptions) {
     keywords: options.keywords,
   };
 }
-
-export async function notifySearchEngines(sitemapUrl?: string) {
-  const sitemap = sitemapUrl ?? `${siteConfig.url}/sitemap.xml`;
-  const { hostname } = new URL(sitemap);
-  if (hostname === "localhost" || hostname === "127.0.0.1") {
-    return;
-  }
-
-  const targets = [
-    `https://www.google.com/ping?sitemap=${encodeURIComponent(sitemap)}`,
-    `https://www.bing.com/ping?sitemap=${encodeURIComponent(sitemap)}`,
-  ];
-
-  await Promise.allSettled(
-    targets.map(async (target) => {
-      try {
-        const response = await fetch(target, { method: "GET" });
-        if (!response.ok) {
-          console.warn(`Failed to ping search engine: ${target} responded with ${response.status}`);
-        }
-      } catch (error) {
-        console.warn(`Unable to ping search engine ${target}`, error);
-      }
-    }),
-  );
-}
