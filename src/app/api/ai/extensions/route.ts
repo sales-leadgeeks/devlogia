@@ -4,15 +4,15 @@ import { aiExtensionInputSchema, createAIExtension, listAIExtensions } from "@/l
 import { forbidden } from "@/lib/api/errors";
 import { route } from "@/lib/api/handler";
 import { can } from "@/lib/rbac";
-import { flagSchema, idSchema } from "@/lib/validations/common";
+import { flagSchema, idSchema, pageQuery } from "@/lib/validations/common";
 
-const querySchema = z.object({ tenantId: idSchema, includeInactive: flagSchema });
+const querySchema = z.object({ tenantId: idSchema, includeInactive: flagSchema, ...pageQuery });
 
 export const GET = route({ access: "ai:extensions:view", query: querySchema }, async ({ user, query }) => {
   if (query.includeInactive && !can(user, "ai:extensions:manage")) {
     throw forbidden();
   }
-  return { extensions: await listAIExtensions(query) };
+  return listAIExtensions(query);
 });
 
 export const POST = route({ access: "ai:extensions:manage", body: aiExtensionInputSchema }, async ({ body }) =>

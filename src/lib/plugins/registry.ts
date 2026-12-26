@@ -8,7 +8,9 @@ import {
 import { z } from "zod";
 
 import { conflict, forbidden, notFound, unavailable } from "@/lib/api/errors";
+import { findPage } from "@/lib/pagination";
 import { isDatabaseEnabled, prisma } from "@/lib/prisma";
+import { pageQuery } from "@/lib/validations/common";
 import { logger } from "@/lib/logger";
 import { slugify } from "@/lib/utils";
 
@@ -59,9 +61,10 @@ export type PluginPublishPayload = z.infer<typeof pluginPublishSchema>;
 const pluginListOptionsSchema = z.object({
   tenantId: z.string().cuid().optional(),
   includePrivate: z.boolean().optional(),
+  ...pageQuery,
 });
 
-export type PluginListOptions = z.infer<typeof pluginListOptionsSchema>;
+export type PluginListOptions = z.input<typeof pluginListOptionsSchema>;
 
 const extensionRegistrationSchema = z.object({
   pluginId: z.string().cuid(),
@@ -107,9 +110,10 @@ const extensionListOptionsSchema = z.object({
   tenantId: z.string().cuid().optional(),
   pluginId: z.string().cuid().optional(),
   includePrivate: z.boolean().optional(),
+  ...pageQuery,
 });
 
-export type ExtensionListOptions = z.infer<typeof extensionListOptionsSchema>;
+export type ExtensionListOptions = z.input<typeof extensionListOptionsSchema>;
 
 export type RegistryPlugin = {
   id: string;
@@ -192,7 +196,7 @@ export async function listPlugins(options: PluginListOptions = {}) {
   const includePrivate = parsed.includePrivate ?? false;
 
   if (!isDatabaseEnabled) {
-    return [] as RegistryPlugin[];
+    return { plugins: [] as RegistryPlugin[], nextCursor: null };
   }
 
   const visibilityFilter = includePrivate
@@ -204,19 +208,23 @@ export async function listPlugins(options: PluginListOptions = {}) {
         ],
       };
 
-  const plugins = await prisma.plugin.findMany({
-    where: visibilityFilter,
-    include: {
-      extensions: true,
-      _count: { select: { installs: true } },
-      ...(tenantId
-        ? { installs: { where: { tenantId }, select: { tenantId: true } } }
-        : {}),
-    },
-    orderBy: { createdAt: "desc" },
+  const { items, nextCursor } = await findPage({
+    cursor: parsed.cursor,
+    limit: parsed.limit,
+    sortBy: "createdAt",
+    find: ({ where, ...page }) =>
+      prisma.plugin.findMany({
+        ...page,
+        where: { ...where, ...visibilityFilter },
+        include: {
+          extensions: true,
+          _count: { select: { installs: true } },
+          ...(tenantId ? { installs: { where: { tenantId }, select: { tenantId: true } } } : {}),
+        },
+      }),
   });
 
-  return plugins.map((plugin) => normalizePlugin(plugin, tenantId));
+  return { plugins: items.map((plugin) => normalizePlugin(plugin, tenantId)), nextCursor };
 }
 
 export async function registerExtension(payload: unknown, context: ExtensionMutationContext) {
@@ -285,7 +293,7 @@ export async function listExtensions(options: ExtensionListOptions = {}) {
   const includePrivate = parsed.includePrivate ?? false;
 
   if (!isDatabaseEnabled) {
-    return [] as RegistryExtension[];
+    return { extensions: [] as RegistryExtension[], nextCursor: null };
   }
 
   const pluginVisibilityFilter = includePrivate
@@ -306,19 +314,24 @@ export async function listExtensions(options: ExtensionListOptions = {}) {
         ],
       };
 
-  const extensions = await prisma.extension.findMany({
-    where: {
-      ...(parsed.pluginId ? { pluginId: parsed.pluginId } : {}),
-      ...(tenantTargetFilter ?? {}),
-      plugin: pluginVisibilityFilter ? pluginVisibilityFilter : undefined,
-    },
-    include: {
-      _count: { select: { usages: true } },
-    },
-    orderBy: { createdAt: "desc" },
+  const { items, nextCursor } = await findPage({
+    cursor: parsed.cursor,
+    limit: parsed.limit,
+    sortBy: "createdAt",
+    find: ({ where, ...page }) =>
+      prisma.extension.findMany({
+        ...page,
+        where: {
+          ...where,
+          ...(parsed.pluginId ? { pluginId: parsed.pluginId } : {}),
+          ...tenantTargetFilter,
+          plugin: pluginVisibilityFilter,
+        },
+        include: { _count: { select: { usages: true } } },
+      }),
   });
 
-  return extensions.map((extension) => normalizeExtension(extension));
+  return { extensions: items.map(normalizeExtension), nextCursor };
 }
 
 export async function markPluginInstalled(

@@ -22,6 +22,7 @@ type TopicClusterWithPosts = Prisma.TopicClusterGetPayload<{
       };
       orderBy: { score: "desc" };
     };
+    _count: { select: { posts: true } };
   };
 }>;
 
@@ -64,7 +65,9 @@ export default async function TopicsPage() {
           },
         },
         orderBy: { score: "desc" },
+        take: 10,
       },
+      _count: { select: { posts: true } },
     },
   });
 
@@ -96,6 +99,10 @@ export default async function TopicsPage() {
                   {Array.isArray(cluster.keywords)
                     ? cluster.keywords.join(", ")
                     : String(cluster.keywords)}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {cluster._count.posts} {cluster._count.posts === 1 ? "post" : "posts"}
+                  {cluster._count.posts > cluster.posts.length ? `, the ${cluster.posts.length} closest are listed` : ""}
                 </p>
               </header>
               <ul className="space-y-2 text-sm">

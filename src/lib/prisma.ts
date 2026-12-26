@@ -133,3 +133,6 @@ export async function safeFindMany<T = unknown>(
     return [] as T[];
   }
 }
+
+/** SQLite serves local development only. It has no full-text search. */
+export const isSqlite = () => (process.env.DATABASE_URL ?? "").startsWith("file:");

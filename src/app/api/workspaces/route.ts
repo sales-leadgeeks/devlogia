@@ -2,11 +2,11 @@ import { z } from "zod";
 
 import { route } from "@/lib/api/handler";
 import { createWorkspace, listWorkspaces } from "@/lib/collaboration/workspace";
-import { idSchema } from "@/lib/validations/common";
+import { idSchema, pageQuery } from "@/lib/validations/common";
 
 export const GET = route(
-  { access: "workspace:view", query: z.object({ tenantId: idSchema }) },
-  async ({ query }) => ({ workspaces: await listWorkspaces(query) }),
+  { access: "workspace:view", query: z.object({ tenantId: idSchema, ...pageQuery }) },
+  async ({ query }) => listWorkspaces(query),
 );
 
 const createSchema = z.object({

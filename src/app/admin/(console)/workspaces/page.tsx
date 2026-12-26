@@ -1,6 +1,7 @@
-import Link from "next/link";
 
-import { auth } from "@/lib/auth";
+import { DatabaseNotice } from "@/components/admin/DatabaseNotice";
+import { CursorNav } from "@/components/admin/list-controls";
+import { requirePageAccess } from "@/lib/auth/page-guard";
 import { buildMetadata } from "@/lib/seo";
 import { listWorkspaces } from "@/lib/collaboration/workspace";
 import { prisma, isDatabaseEnabled } from "@/lib/prisma";
@@ -37,30 +38,14 @@ function normalizeStatus(status: string | null | undefined) {
 
 export default async function WorkspacesPage({ searchParams }: PageProps) {
   const resolvedSearchParams = await searchParams;
-  const session = await auth();
-  if (!session?.user) {
-    return (
-      <div className="space-y-4 rounded-lg border border-border bg-card p-6 text-sm text-muted-foreground">
-        <p className="font-medium text-foreground">Authentication required</p>
-        <p>
-          Please <Link href="/admin/login" className="underline">sign in</Link> to access collaboration dashboards.
-        </p>
-      </div>
-    );
-  }
-
+  await requirePageAccess("workspace:view");
   if (!isDatabaseEnabled) {
-    return (
-      <div className="space-y-4 rounded-lg border border-dashed border-border bg-muted/40 p-6 text-sm text-muted-foreground">
-        <p className="font-medium text-foreground">Database unavailable</p>
-        <p>Configure the DATABASE_URL environment variable to enable workspace collaboration.</p>
-      </div>
-    );
+    return <DatabaseNotice title="Workspaces unavailable" />;
   }
 
   const tenants = await prisma.tenant.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } });
   const selectedTenantId = parseSearchParam(resolvedSearchParams?.tenantId) ?? tenants[0]?.id ?? null;
-  const query = (parseSearchParam(resolvedSearchParams?.query) ?? "").trim().toLowerCase();
+  const query = (parseSearchParam(resolvedSearchParams?.query) ?? "").trim();
 
   if (!selectedTenantId) {
     return (
@@ -71,13 +56,14 @@ export default async function WorkspacesPage({ searchParams }: PageProps) {
     );
   }
 
-  const workspaces = await listWorkspaces({ tenantId: selectedTenantId });
-
-  const filtered = query
-    ? workspaces.filter((workspace) =>
-        `${workspace.name} ${workspace.slug}`.toLowerCase().includes(query),
-      )
-    : workspaces;
+  const cursor = parseSearchParam(resolvedSearchParams?.cursor) ?? null;
+  const { workspaces: filtered, nextCursor } = await listWorkspaces({
+    tenantId: selectedTenantId,
+    search: query || undefined,
+    cursor: cursor ?? undefined,
+  });
+  const href = (page: Record<string, string>) =>
+    `/admin/workspaces?${new URLSearchParams({ tenantId: selectedTenantId, ...(query ? { query } : {}), ...page })}`;
 
   return (
     <div className="space-y-8">
@@ -124,7 +110,7 @@ export default async function WorkspacesPage({ searchParams }: PageProps) {
 
       <section className="space-y-3">
         <header className="flex items-center justify-between">
-          <h2 className="text-base font-semibold">Workspaces ({filtered.length})</h2>
+          <h2 className="text-base font-semibold">Workspaces</h2>
           <span className="text-xs text-muted-foreground">
             Updated {filtered.length ? formatDate(filtered[0]?.createdAt ?? new Date()) : "recently"}
           </span>
@@ -206,6 +192,7 @@ export default async function WorkspacesPage({ searchParams }: PageProps) {
             </tbody>
           </table>
         </div>
+        <CursorNav cursor={cursor} nextCursor={nextCursor} href={href} />
       </section>
     </div>
   );

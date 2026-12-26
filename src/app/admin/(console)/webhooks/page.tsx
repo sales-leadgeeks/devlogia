@@ -1,12 +1,12 @@
 import { DeliveryStatus } from "@prisma/client";
 import type { Metadata } from "next";
-import Link from "next/link";
 
 import { DatabaseNotice } from "@/components/admin/DatabaseNotice";
+import { CursorNav, EmptyList, FilterTabs } from "@/components/admin/list-controls";
 import { ReplayButton } from "@/components/admin/ReplayButton";
 import { Badge } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
 import { LocalTime } from "@/components/ui/local-time";
+import { readListParams, type ListSearchParams } from "@/lib/admin/list-params";
 import { listDeliveries, maskEndpoint, type WebhookDeliveryItem } from "@/lib/admin/webhooks";
 import { requirePageAccess } from "@/lib/auth/page-guard";
 import { isDatabaseEnabled, prisma } from "@/lib/prisma";
@@ -19,7 +19,7 @@ export const metadata: Metadata = buildMetadata({
   description: "Outgoing webhook deliveries and their results.",
 });
 
-type WebhooksPageProps = { searchParams: Promise<Record<string, string | string[] | undefined>> };
+type WebhooksPageProps = { readonly searchParams: ListSearchParams };
 
 const STATUS = {
   PENDING: { label: "Waiting", variant: "warning" },
@@ -41,10 +41,10 @@ export default async function WebhooksPage({ searchParams }: WebhooksPageProps) 
     return <DatabaseNotice title="Webhooks unavailable" />;
   }
 
-  const { status: rawStatus, cursor } = await searchParams;
-  const status = Object.values(DeliveryStatus).find((value) => value === rawStatus);
+  const { cursor, readChoice, href } = await readListParams(searchParams, "/admin/webhooks");
+  const status = readChoice("status", Object.values(DeliveryStatus)) ?? undefined;
   const [{ deliveries, nextCursor }, counts] = await Promise.all([
-    listDeliveries({ status, cursor: typeof cursor === "string" ? cursor : null, limit: 25 }),
+    listDeliveries({ status, cursor, limit: 25 }),
     prisma.webhookDelivery.groupBy({ by: ["status"], _count: { _all: true } }),
   ]);
   const endpoints = webhookEndpoints();
@@ -90,23 +90,12 @@ export default async function WebhooksPage({ searchParams }: WebhooksPageProps) 
         ) : null}
       </section>
 
-      <nav aria-label="Filter by status" className="flex flex-wrap gap-2">
-        {filters.map(({ value, label, count }) => (
-          <Link
-            key={label}
-            href={value ? `/admin/webhooks?status=${value}` : "/admin/webhooks"}
-            aria-current={status === value ? "page" : undefined}
-            className="rounded-full border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground transition hover:text-foreground aria-[current=page]:border-foreground aria-[current=page]:bg-foreground aria-[current=page]:text-background"
-          >
-            {label} ({count})
-          </Link>
-        ))}
-      </nav>
+      <FilterTabs
+        tabs={filters.map(({ value, ...filter }) => ({ ...filter, href: href({ status: value }), isCurrent: status === value }))}
+      />
 
       {deliveries.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-border p-8 text-center text-muted-foreground">
-          {status ? "No deliveries with this status." : "No deliveries yet. Publishing a post creates the first one."}
-        </p>
+        <EmptyList>{status ? "No deliveries with this status." : "No deliveries yet. Publishing a post creates the first one."}</EmptyList>
       ) : (
         <ul className="divide-y divide-border rounded-xl border border-border">
           {deliveries.map((delivery) => (
@@ -132,25 +121,7 @@ export default async function WebhooksPage({ searchParams }: WebhooksPageProps) 
         </ul>
       )}
 
-      {cursor || nextCursor ? (
-        <div className="flex justify-between">
-          {cursor ? (
-            <Link href={status ? `?status=${status}` : "?"} className={buttonVariants({ variant: "outline", size: "sm" })}>
-              Newest
-            </Link>
-          ) : (
-            <span />
-          )}
-          {nextCursor ? (
-            <Link
-              href={`?${new URLSearchParams({ ...(status ? { status } : {}), cursor: nextCursor })}`}
-              className={buttonVariants({ variant: "outline", size: "sm" })}
-            >
-              Older
-            </Link>
-          ) : null}
-        </div>
-      ) : null}
+      <CursorNav cursor={cursor} nextCursor={nextCursor} href={(page) => href({ status, ...page })} />
     </div>
   );
 }

@@ -1,7 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { loginAsWriter } from "./auth-helper";
-import { expectSaved } from "./helpers";
+import { expectSaved, loginAsSuperadmin, loginAsWriter } from "./helpers";
 
 test("writer can save and submit drafts but not publish them", async ({ page }) => {
   await loginAsWriter(page);
@@ -24,4 +23,21 @@ test("writer can save and submit drafts but not publish them", async ({ page }) 
   await page.getByRole("button", { name: "Submit for review" }).click();
   await expect(page.getByTestId("post-status")).toHaveText("In review");
   await expect(page.getByRole("button", { name: /approve|publish/i })).toHaveCount(0);
+});
+
+test("a writer does not see the drafts of others on the dashboard", async ({ page }) => {
+  await loginAsSuperadmin(page);
+  const title = `Private Draft ${Date.now()}`;
+  const response = await page.request.post("/api/admin/posts", {
+    data: { title, slug: `private-draft-${Date.now()}`, contentMdx: "Not for everybody." },
+  });
+  expect(response.status()).toBe(201);
+  await page.goto("/admin/dashboard");
+  await expect(page.getByRole("link", { name: new RegExp(title) })).toBeVisible();
+
+  await page.context().clearCookies();
+  await loginAsWriter(page);
+  await page.goto("/admin/dashboard");
+  await expect(page.getByRole("heading", { name: "Recent updates" })).toBeVisible();
+  await expect(page.getByText(title)).toHaveCount(0);
 });

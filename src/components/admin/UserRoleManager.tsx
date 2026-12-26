@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { FormError } from "@/components/account/AuthCard";
@@ -44,6 +44,7 @@ type UserRoleManagerProps = {
   /** Roles the signed-in user may hand out. Accounts with any other role are read-only. */
   readonly assignableRoles: readonly Role[];
   readonly canDelete: boolean;
+  readonly search?: ReactNode;
 };
 
 type UserAction = "deactivate" | "delete" | "reset_mfa" | "sign_out";
@@ -161,9 +162,13 @@ export function UserRoleManager(props: UserRoleManagerProps) {
       ) : null}
 
       <section aria-labelledby="members" className="space-y-3" data-testid="user-table">
-        <h2 id="members" className="text-base font-semibold">
-          Members
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="members" className="text-base font-semibold">
+            Members
+          </h2>
+          {props.search}
+        </div>
+        {users.length === 0 ? <p className="text-sm text-muted-foreground">Nobody matches your search.</p> : null}
         <ul className="divide-y divide-border rounded-xl border border-border">
           {users.map((user) => {
             const isReadOnly = user.id === currentUserId || !assignableRoles.includes(user.role);

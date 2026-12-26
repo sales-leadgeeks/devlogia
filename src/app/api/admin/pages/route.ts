@@ -1,15 +1,20 @@
+import { z } from "zod";
+
+import { listPages } from "@/lib/admin/pages";
 import { route } from "@/lib/api/handler";
 import { applyContentEffects } from "@/lib/cms/effects";
 import { withDerivedPublished } from "@/lib/cms/page-status";
 import { pages } from "@/lib/cms/pages";
 import { readTransition } from "@/lib/cms/requests";
-import { prisma } from "@/lib/prisma";
-import { MAX_CONTENT_BODY_BYTES } from "@/lib/validations/common";
+import { MAX_CONTENT_BODY_BYTES, pageQuery } from "@/lib/validations/common";
 import { createPageSchema } from "@/lib/validations/page";
 
-export const GET = route({ access: "page:view" }, async () => {
-  const rows = await prisma.page.findMany({ orderBy: { updatedAt: "desc" } });
-  return { pages: rows.map(withDerivedPublished) };
+const querySchema = z.object({ q: z.string().trim().max(200).optional(), ...pageQuery });
+
+/** Without the texts: read a single page for that. */
+export const GET = route({ access: "page:view", query: querySchema }, async ({ query: { q, ...page } }) => {
+  const { pages: rows, nextCursor } = await listPages({ search: q, ...page });
+  return { pages: rows.map(withDerivedPublished), nextCursor };
 });
 
 const STARTER_CONTENT = (title: string) =>

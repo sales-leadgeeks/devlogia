@@ -1,9 +1,12 @@
+import { z } from "zod";
+
 import { route } from "@/lib/api/handler";
-import { prisma } from "@/lib/prisma";
-import { adminUserSelect, toAdminUser } from "@/lib/users/admin";
+import { listUsers } from "@/lib/users/admin";
+import { pageQuery } from "@/lib/validations/common";
+
+const querySchema = z.object({ q: z.string().trim().max(200).optional(), ...pageQuery });
 
 /** New accounts come from invites, see `/api/admin/invites`. */
-export const GET = route({ access: "user:list" }, async () => {
-  const users = await prisma.user.findMany({ orderBy: { createdAt: "asc" }, select: adminUserSelect });
-  return { users: users.map(toAdminUser) };
-});
+export const GET = route({ access: "user:list", query: querySchema }, async ({ query: { q, ...page } }) =>
+  listUsers({ search: q, ...page }),
+);

@@ -3,7 +3,7 @@ import { unstable_cache } from "next/cache";
 
 import { publiclyVisible } from "@/lib/cms/visibility";
 import { decodeCursor, encodeCursor } from "@/lib/pagination";
-import { prisma } from "@/lib/prisma";
+import { isSqlite, prisma } from "@/lib/prisma";
 import {
   booleanQuery,
   buildVocabulary,
@@ -66,8 +66,6 @@ type Page = Required<Pick<SearchOptions, "limit" | "sort">> & Pick<SearchOptions
 const TITLE_WEIGHT = 3;
 const TAG_WEIGHT = 5;
 const MAX_LIMIT = 50;
-
-const isSqlite = () => (process.env.DATABASE_URL ?? "").startsWith("file:");
 
 function dateRange(year: number | undefined, now: Date) {
   const start = year ? new Date(Date.UTC(year, 0, 1)) : new Date(0);

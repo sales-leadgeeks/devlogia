@@ -1,11 +1,10 @@
 import type { CommentStatus } from "@prisma/client";
 import type { Metadata } from "next";
-import Link from "next/link";
 
 import { CommentsManager } from "@/components/admin/CommentsManager";
 import { DatabaseNotice } from "@/components/admin/DatabaseNotice";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { CursorNav, EmptyList, FilterTabs, ListSearch } from "@/components/admin/list-controls";
+import { readListParams, type ListSearchParams } from "@/lib/admin/list-params";
 import { listComments } from "@/lib/admin/comments";
 import { requirePageAccess } from "@/lib/auth/page-guard";
 import { isDatabaseEnabled } from "@/lib/prisma";
@@ -17,7 +16,7 @@ export const metadata: Metadata = buildMetadata({
   description: "Review, approve, and moderate reader comments.",
 });
 
-type CommentsPageProps = { searchParams: Promise<Record<string, string | string[] | undefined>> };
+type CommentsPageProps = { readonly searchParams: ListSearchParams };
 
 const EMPTY: Record<CommentStatus | "ALL", string> = {
   PENDING: "Nothing is waiting. New comments appear here first.",
@@ -32,11 +31,8 @@ export default async function CommentsPage({ searchParams }: CommentsPageProps) 
     return <DatabaseNotice title="Comments unavailable" />;
   }
 
-  const params = await searchParams;
-  const read = (name: string) => (typeof params[name] === "string" ? params[name].trim() : "");
-  const view = (["PENDING", "APPROVED", "SPAM", "ALL"] as const).find((value) => value === read("status")) ?? "PENDING";
-  const search = read("q").slice(0, 200);
-  const cursor = read("cursor") || null;
+  const { search, cursor, readChoice, href } = await readListParams(searchParams, "/admin/comments");
+  const view = readChoice("status", ["PENDING", "APPROVED", "SPAM", "ALL"]) ?? "PENDING";
   const { comments, nextCursor, counts } = await listComments({
     status: view === "ALL" ? undefined : view,
     search: search || undefined,
@@ -44,8 +40,6 @@ export default async function CommentsPage({ searchParams }: CommentsPageProps) 
     cursor,
     limit: 25,
   });
-  const href = (changes: Record<string, string>) =>
-    `/admin/comments?${new URLSearchParams({ status: view, ...(search ? { q: search } : {}), ...changes })}`;
   const tabs = [
     { view: "PENDING", label: "Pending", count: counts.PENDING },
     { view: "APPROVED", label: "Approved", count: counts.APPROVED },
@@ -63,51 +57,17 @@ export default async function CommentsPage({ searchParams }: CommentsPageProps) 
       </header>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <nav aria-label="Filter by status" className="flex flex-wrap gap-2">
-          {tabs.map((tab) => (
-            <Link
-              key={tab.view}
-              href={href({ status: tab.view })}
-              aria-current={view === tab.view ? "page" : undefined}
-              className="rounded-full border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground transition hover:text-foreground aria-[current=page]:border-foreground aria-[current=page]:bg-foreground aria-[current=page]:text-background"
-            >
-              {tab.label} ({tab.count})
-            </Link>
-          ))}
-        </nav>
-        <form role="search" className="flex w-full gap-2 sm:w-auto">
-          <input type="hidden" name="status" value={view} />
-          <Input name="q" type="search" defaultValue={search} aria-label="Search comments" placeholder="Name, email, text or post" className="sm:w-64" />
-          <Button type="submit" variant="outline">
-            Search
-          </Button>
-        </form>
+        <FilterTabs tabs={tabs.map((tab) => ({ ...tab, href: href({ status: tab.view }), isCurrent: view === tab.view }))} />
+        <ListSearch label="Search comments" placeholder="Name, email, text or post" query={search} keep={{ status: view }} />
       </div>
 
       {comments.length > 0 ? (
         <CommentsManager comments={comments} canDelete={can(user, "comment:delete")} />
       ) : (
-        <p className="rounded-xl border border-dashed border-border p-10 text-center text-muted-foreground">
-          {search ? "No comment matches your search." : EMPTY[view]}
-        </p>
+        <EmptyList>{search ? "No comment matches your search." : EMPTY[view]}</EmptyList>
       )}
 
-      {cursor || nextCursor ? (
-        <div className="flex justify-between">
-          {cursor ? (
-            <Link href={href({})} className={buttonVariants({ variant: "outline", size: "sm" })}>
-              Newest
-            </Link>
-          ) : (
-            <span />
-          )}
-          {nextCursor ? (
-            <Link href={href({ cursor: nextCursor })} className={buttonVariants({ variant: "outline", size: "sm" })}>
-              Older
-            </Link>
-          ) : null}
-        </div>
-      ) : null}
+      <CursorNav cursor={cursor} nextCursor={nextCursor} href={(page) => href({ status: view, ...page })} />
     </div>
   );
 }

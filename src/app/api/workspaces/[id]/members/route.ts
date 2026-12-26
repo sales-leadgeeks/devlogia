@@ -3,18 +3,23 @@ import { z } from "zod";
 import { conflict, notFound } from "@/lib/api/errors";
 import { route } from "@/lib/api/handler";
 import { recordAuditLog } from "@/lib/audit";
+import { findPage } from "@/lib/pagination";
 import { prisma } from "@/lib/prisma";
-import { idParams, idSchema } from "@/lib/validations/common";
+import { idParams, idSchema, pageQuery } from "@/lib/validations/common";
 
 const include = { user: { select: { id: true, email: true, isActive: true } } } as const;
 
-export const GET = route({ access: "workspace:view", params: idParams }, async ({ params: { id } }) => ({
-  members: await prisma.workspaceMember.findMany({
-    where: { workspaceId: id },
-    include,
-    orderBy: { joinedAt: "asc" },
-  }),
-}));
+export const GET = route(
+  { access: "workspace:view", params: idParams, query: z.object(pageQuery) },
+  async ({ params: { id }, query }) => {
+    const { items, nextCursor } = await findPage({
+      ...query,
+      sortBy: "joinedAt",
+      find: (page) => prisma.workspaceMember.findMany({ ...page, where: { ...page.where, workspaceId: id }, include }),
+    });
+    return { members: items, nextCursor };
+  },
+);
 
 const addSchema = z.object({ userId: idSchema, role: z.enum(["OWNER", "EDITOR", "VIEWER"]).default("EDITOR") });
 

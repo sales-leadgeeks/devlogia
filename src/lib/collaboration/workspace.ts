@@ -2,7 +2,9 @@ import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 
 import { unavailable } from "@/lib/api/errors";
+import { findPage } from "@/lib/pagination";
 import { prisma, isDatabaseEnabled } from "@/lib/prisma";
+import { pageQuery } from "@/lib/validations/common";
 import { slugify } from "@/lib/utils";
 import { presenceManager } from "@/lib/collaboration/presence";
 
@@ -19,9 +21,12 @@ export type WorkspaceInput = z.infer<typeof workspaceInputSchema>;
 
 const workspaceListSchema = z.object({
   tenantId: z.string().cuid(),
+  /** Part of the name or slug. */
+  search: z.string().trim().max(200).optional(),
+  ...pageQuery,
 });
 
-export type WorkspaceListInput = z.infer<typeof workspaceListSchema>;
+export type WorkspaceListInput = z.input<typeof workspaceListSchema>;
 
 const presenceUpdateSchema = z
   .object({
@@ -76,18 +81,28 @@ export async function createWorkspace(payload: unknown) {
 export async function listWorkspaces(input: WorkspaceListInput) {
   const parsed = workspaceListSchema.parse(input ?? {});
   if (!isDatabaseEnabled) {
-    return [] as WorkspaceSummary[];
+    return { workspaces: [] as WorkspaceSummary[], nextCursor: null };
   }
-  const workspaces = await prisma.workspace.findMany({
-    where: { tenantId: parsed.tenantId },
-    include: {
-      members: { include: { user: { select: { id: true, email: true } } } },
-      sessions: { where: { active: true }, include: { presence: true } },
-      creator: { select: { id: true, email: true } },
-    },
-    orderBy: { createdAt: "desc" },
+  const { items, nextCursor } = await findPage({
+    cursor: parsed.cursor,
+    limit: parsed.limit,
+    sortBy: "createdAt",
+    find: ({ where, ...page }) =>
+      prisma.workspace.findMany({
+        ...page,
+        where: {
+          ...where,
+          tenantId: parsed.tenantId,
+          ...(parsed.search ? { OR: [{ name: { contains: parsed.search } }, { slug: { contains: parsed.search } }] } : {}),
+        },
+        include: {
+          members: { include: { user: { select: { id: true, email: true } } } },
+          sessions: { where: { active: true }, include: { presence: true } },
+          creator: { select: { id: true, email: true } },
+        },
+      }),
   });
-  return workspaces satisfies WorkspaceSummary[];
+  return { workspaces: items satisfies WorkspaceSummary[], nextCursor };
 }
 
 export async function ensureWorkspaceMember(workspaceId: string, userId: string) {

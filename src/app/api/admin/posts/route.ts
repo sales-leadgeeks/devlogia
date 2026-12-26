@@ -1,35 +1,29 @@
-import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 
 import { forbidden } from "@/lib/api/errors";
+import { listPosts } from "@/lib/admin/posts";
 import { route } from "@/lib/api/handler";
 import { applyContentEffects } from "@/lib/cms/effects";
 import { posts } from "@/lib/cms/posts";
 import { readTransition } from "@/lib/cms/requests";
-import { prisma } from "@/lib/prisma";
 import { grantScope } from "@/lib/rbac";
-import { MAX_CONTENT_BODY_BYTES } from "@/lib/validations/common";
+import { MAX_CONTENT_BODY_BYTES, pageQuery } from "@/lib/validations/common";
 import { createPostSchema, postStatusValues } from "@/lib/validations/post";
 
-const querySchema = z.object({ status: z.enum(postStatusValues).optional().catch(undefined) });
+const querySchema = z.object({
+  status: z.enum(postStatusValues).optional().catch(undefined),
+  /** Part of the title or address. */
+  q: z.string().trim().max(200).optional(),
+  ...pageQuery,
+});
 
-export const GET = route({ access: "session", query: querySchema }, async ({ user, query }) => {
+/** Without the texts: read a single post for that. */
+export const GET = route({ access: "session", query: querySchema }, async ({ user, query: { q, ...query } }) => {
   const scope = grantScope(user, "post:view");
   if (scope === "none") {
     throw forbidden();
   }
-
-  const where: Prisma.PostWhereInput = {
-    status: query.status,
-    ...(scope === "own" ? { authorId: user.id } : {}),
-  };
-  return {
-    posts: await prisma.post.findMany({
-      where,
-      orderBy: { updatedAt: "desc" },
-      include: { tags: { include: { tag: true } } },
-    }),
-  };
+  return listPosts({ ...query, search: q, authorId: scope === "own" ? user.id : undefined });
 });
 
 const STARTER_CONTENT = (title: string) =>

@@ -1,10 +1,15 @@
 import { unstable_cache } from "next/cache";
+import { z } from "zod";
 
 import { cacheableJson } from "@/lib/api/conditional";
 import { route } from "@/lib/api/handler";
+import { CONTENT_TAG } from "@/lib/cms/cache-tag";
 import { publiclyVisible } from "@/lib/cms/visibility";
+import { findPage } from "@/lib/pagination";
+import { isDatabaseEnabled, prisma } from "@/lib/prisma";
 import { siteConfig } from "@/lib/seo";
 import { parseRateLimit } from "@/lib/ratelimit";
+import { pageQuery } from "@/lib/validations/common";
 
 const pagesRateLimit = parseRateLimit(process.env.PAGES_RATE_LIMIT, 120);
 const pagesRateWindow = parseRateLimit(process.env.PAGES_RATE_LIMIT_WINDOW_MS, 60_000);
@@ -18,25 +23,24 @@ type PublicPage = {
   url: string;
 };
 
-const getPages = unstable_cache(
-  async (): Promise<PublicPage[]> => {
-    const prismaModule = await import("@/lib/prisma");
-    if (!prismaModule.isDatabaseEnabled) {
-      return [];
-    }
+const PAGE_SIZE = 100;
 
-    const pages = await prismaModule.prisma.page.findMany({
-      where: publiclyVisible(),
-      orderBy: { updatedAt: "desc" },
-      select: {
-        id: true,
-        title: true,
-        slug: true,
-        updatedAt: true,
-      },
-    });
-
-    return pages.map((page) => ({
+async function listPages(options: { readonly cursor?: string; readonly limit: number }): Promise<{ pages: PublicPage[]; nextCursor: string | null }> {
+  if (!isDatabaseEnabled) {
+    return { pages: [], nextCursor: null };
+  }
+  const { items, nextCursor } = await findPage({
+    ...options,
+    sortBy: "updatedAt",
+    find: ({ where, ...page }) =>
+      prisma.page.findMany({
+        ...page,
+        where: { ...where, ...publiclyVisible() },
+        select: { id: true, title: true, slug: true, updatedAt: true },
+      }),
+  });
+  return {
+    pages: items.map((page) => ({
       id: page.id,
       title: page.title,
       slug: page.slug,
@@ -44,24 +48,29 @@ const getPages = unstable_cache(
       published: true,
       updatedAt: page.updatedAt.toISOString(),
       url: `${siteConfig.url}/${page.slug}`,
-    }));
-  },
-  ["api-pages"],
-  { revalidate: 60 },
-);
+    })),
+    nextCursor,
+  };
+}
+
+/** Only the first page, which feed readers ask for all the time, is cached. */
+const firstPage = unstable_cache(() => listPages({ limit: PAGE_SIZE }), ["api-pages"], { tags: [CONTENT_TAG], revalidate: 60 });
+
+const querySchema = z.object({ ...pageQuery, limit: z.coerce.number().int().min(1).max(PAGE_SIZE).default(PAGE_SIZE) });
 
 export const GET = route(
   {
     access: "public",
     apiKeyScope: "posts:read",
     rateLimit: { name: "pages", limit: pagesRateLimit, windowMs: pagesRateWindow },
+    query: querySchema,
     requiresDatabase: false,
   },
-  async ({ request }) => {
-    const pages = await getPages();
-    return cacheableJson(request, { pages }, {
+  async ({ request, query }) => {
+    const page = !query.cursor && query.limit === PAGE_SIZE ? await firstPage() : await listPages(query);
+    return cacheableJson(request, page, {
       cacheControl: "public, s-maxage=60, stale-while-revalidate=300",
-      lastModified: pages[0]?.updatedAt,
+      lastModified: page.pages[0]?.updatedAt,
     });
   },
 );

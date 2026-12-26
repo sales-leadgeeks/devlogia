@@ -30,6 +30,7 @@
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
     "db:fresh": "node scripts/database/db-fresh.mjs",
+    "db:seed:large": "node scripts/database/seed-large.mjs",
     "db:reset": "tsx scripts/database/db-reset.ts",
     "db:sqlite:schema": "node scripts/database/generate-sqlite-schema.mjs",
     "db:local": "node scripts/database/local-db.mjs setup",

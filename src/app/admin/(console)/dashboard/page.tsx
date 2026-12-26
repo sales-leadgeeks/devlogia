@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { PostStatus } from "@prisma/client";
 
 import { requirePageAccess } from "@/lib/auth/page-guard";
+import { grantScope } from "@/lib/rbac";
 import { buildMetadata } from "@/lib/seo";
 import { formatDate } from "@/lib/utils";
 
@@ -29,7 +30,9 @@ export const metadata: Metadata = buildMetadata({
 export default async function DashboardPage() {
   const prismaModule = await import("@/lib/prisma");
   const { isDatabaseEnabled, prisma, safeFindMany } = prismaModule;
-  await requirePageAccess();
+  const { user } = await requirePageAccess();
+  // Writers see their own work here, like in the list of posts. Drafts of others are not their business.
+  const mine = grantScope(user, "post:view") === "own" ? { authorId: user.id } : {};
 
   if (!isDatabaseEnabled) {
     return (
@@ -46,10 +49,11 @@ export default async function DashboardPage() {
 
   try {
     const [drafts, published, scheduled, latestPosts] = await Promise.all([
-      prisma.post.count({ where: { status: "DRAFT" } }),
-      prisma.post.count({ where: { status: "PUBLISHED" } }),
-      prisma.post.count({ where: { status: "SCHEDULED" } }),
+      prisma.post.count({ where: { ...mine, status: "DRAFT" } }),
+      prisma.post.count({ where: { ...mine, status: "PUBLISHED" } }),
+      prisma.post.count({ where: { ...mine, status: "SCHEDULED" } }),
       safeFindMany<DashboardLatestPost>("post", {
+        where: mine,
         orderBy: { updatedAt: "desc" },
         take: 5,
         select: {

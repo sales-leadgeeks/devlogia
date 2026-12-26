@@ -1,6 +1,7 @@
-import Link from "next/link";
 
-import { auth } from "@/lib/auth";
+import { DatabaseNotice } from "@/components/admin/DatabaseNotice";
+import { CursorNav } from "@/components/admin/list-controls";
+import { requirePageAccess } from "@/lib/auth/page-guard";
 import { buildMetadata } from "@/lib/seo";
 import { listAIExtensions } from "@/lib/ai/extensions";
 import { getTenantQuotaStatus } from "@/lib/ai/quota";
@@ -29,30 +30,14 @@ function formatTokens(tokens: number) {
 
 export default async function AiExtensionHubPage({ searchParams }: PageProps) {
   const resolvedSearchParams = await searchParams;
-  const session = await auth();
-  if (!session?.user) {
-    return (
-      <div className="space-y-4 rounded-lg border border-border bg-card p-6 text-sm text-muted-foreground">
-        <p className="font-medium text-foreground">Authentication required</p>
-        <p>
-          Please <Link href="/admin/login" className="underline">sign in</Link> to manage AI extensions.
-        </p>
-      </div>
-    );
-  }
-
+  await requirePageAccess("ai:extensions:view");
   if (!isDatabaseEnabled) {
-    return (
-      <div className="space-y-4 rounded-lg border border-dashed border-border bg-muted/40 p-6 text-sm text-muted-foreground">
-        <p className="font-medium text-foreground">Database unavailable</p>
-        <p>Configure the DATABASE_URL environment variable to enable the AI Extension Hub.</p>
-      </div>
-    );
+    return <DatabaseNotice title="AI extensions unavailable" />;
   }
 
   const tenants = await prisma.tenant.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } });
   const selectedTenantId = parseSearchParam(resolvedSearchParams?.tenantId) ?? tenants[0]?.id ?? null;
-  const query = (parseSearchParam(resolvedSearchParams?.query) ?? "").trim().toLowerCase();
+  const query = (parseSearchParam(resolvedSearchParams?.query) ?? "").trim();
   const includeInactive = parseSearchParam(resolvedSearchParams?.includeInactive) === "true";
 
   if (!selectedTenantId) {
@@ -64,16 +49,19 @@ export default async function AiExtensionHubPage({ searchParams }: PageProps) {
     );
   }
 
-  const [extensions, quota] = await Promise.all([
-    listAIExtensions({ tenantId: selectedTenantId, includeInactive }),
+  const cursor = parseSearchParam(resolvedSearchParams?.cursor) ?? null;
+  const [{ extensions: filteredExtensions, nextCursor }, quota] = await Promise.all([
+    listAIExtensions({ tenantId: selectedTenantId, includeInactive, search: query || undefined, cursor: cursor ?? undefined }),
     getTenantQuotaStatus(selectedTenantId),
   ]);
 
-  const filteredExtensions = query
-    ? extensions.filter((extension) =>
-        `${extension.name} ${extension.provider} ${extension.model}`.toLowerCase().includes(query),
-      )
-    : extensions;
+  const href = (page: Record<string, string>) =>
+    `/admin/ai/extensions?${new URLSearchParams({
+      tenantId: selectedTenantId,
+      ...(query ? { query } : {}),
+      ...(includeInactive ? { includeInactive: "true" } : {}),
+      ...page,
+    })}`;
 
   const utilization = quota.limit ? Math.min(1, quota.used / quota.limit) : 0;
   const utilizationPercent = Math.round(utilization * 100);
@@ -220,6 +208,7 @@ export default async function AiExtensionHubPage({ searchParams }: PageProps) {
             </tbody>
           </table>
         </div>
+        <CursorNav cursor={cursor} nextCursor={nextCursor} href={href} />
       </section>
     </div>
   );

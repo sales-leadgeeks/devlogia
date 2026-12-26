@@ -2,7 +2,9 @@ import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 
 import { notFound, unavailable } from "@/lib/api/errors";
+import { findPage } from "@/lib/pagination";
 import { prisma, isDatabaseEnabled } from "@/lib/prisma";
+import { pageQuery } from "@/lib/validations/common";
 import { logger } from "@/lib/logger";
 import { applyQuotaUsage, getTenantQuotaStatus, type QuotaApplicationResult } from "@/lib/ai/quota";
 
@@ -34,9 +36,12 @@ export type AIExtensionInput = z.infer<typeof aiExtensionInputSchema>;
 const extensionListOptionsSchema = z.object({
   tenantId: z.string().cuid(),
   includeInactive: z.boolean().optional(),
+  /** Part of the name or model. */
+  search: z.string().trim().max(200).optional(),
+  ...pageQuery,
 });
 
-export type AIExtensionListOptions = z.infer<typeof extensionListOptionsSchema>;
+export type AIExtensionListOptions = z.input<typeof extensionListOptionsSchema>;
 
 export const usageLogSchema = z
   .object({
@@ -153,19 +158,31 @@ function normalizeExtension(
   } satisfies TenantAIExtension;
 }
 
-export async function listAIExtensions(options: AIExtensionListOptions): Promise<TenantAIExtension[]> {
+export async function listAIExtensions(
+  options: AIExtensionListOptions,
+): Promise<{ extensions: TenantAIExtension[]; nextCursor: string | null }> {
   const parsed = extensionListOptionsSchema.parse(options);
   if (!isDatabaseEnabled) {
-    return [];
+    return { extensions: [], nextCursor: null };
   }
 
-  const { tenantId, includeInactive } = parsed;
-  const where = includeInactive ? { tenantId } : { tenantId, active: true };
-  const [extensions, usage] = await Promise.all([
-    prisma.aIExtension.findMany({
-      where,
-      include: { _count: { select: { usageLogs: true } } },
-      orderBy: { createdAt: "desc" },
+  const { tenantId, includeInactive, search } = parsed;
+  const where: Prisma.AIExtensionWhereInput = {
+    tenantId,
+    ...(includeInactive ? {} : { active: true }),
+    ...(search ? { OR: [{ name: { contains: search } }, { model: { contains: search } }] } : {}),
+  };
+  const [{ items, nextCursor }, usage] = await Promise.all([
+    findPage({
+      cursor: parsed.cursor,
+      limit: parsed.limit,
+      sortBy: "createdAt",
+      find: (page) =>
+        prisma.aIExtension.findMany({
+          ...page,
+          where: { ...page.where, ...where },
+          include: { _count: { select: { usageLogs: true } } },
+        }),
     }),
     (() => {
       const now = new Date();
@@ -189,7 +206,7 @@ export async function listAIExtensions(options: AIExtensionListOptions): Promise
     });
   }
 
-  return extensions.map((extension) => normalizeExtension(extension, usageMap));
+  return { extensions: items.map((extension) => normalizeExtension(extension, usageMap)), nextCursor };
 }
 
 export async function logAIExtensionUsage(payload: unknown): Promise<UsageLogResult> {

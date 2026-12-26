@@ -1,6 +1,8 @@
 import type { Prisma } from "@prisma/client";
 
 import { badRequest, forbidden } from "@/lib/api/errors";
+import { findPage } from "@/lib/pagination";
+import { prisma } from "@/lib/prisma";
 import { assignableRoles, resolveHighestRole, type Role } from "@/lib/rbac";
 import { toRoleName } from "@/lib/roles";
 
@@ -30,6 +32,20 @@ export function toAdminUser(user: AdminUserRecord) {
     createdAt: user.createdAt.toISOString(),
     role: roleOf(user),
   };
+}
+
+type ListOptions = { readonly search?: string; readonly cursor?: string | null; readonly limit: number };
+
+/** Accounts, the newest first. */
+export async function listUsers({ search, cursor, limit }: ListOptions) {
+  const filter: Prisma.UserWhereInput = search ? { OR: [{ email: { contains: search } }, { name: { contains: search } }] } : {};
+  const { items, nextCursor } = await findPage({
+    cursor,
+    limit,
+    sortBy: "createdAt",
+    find: ({ where, ...page }) => prisma.user.findMany({ ...page, where: { AND: [where, filter] }, select: adminUserSelect }),
+  });
+  return { users: items.map(toAdminUser), nextCursor };
 }
 
 /** An actor may only touch accounts whose current role, and new role, they could assign themselves. */

@@ -37,9 +37,9 @@ export function MediaPicker({ purpose, onPick, onClose }: MediaPickerProps) {
   const search = useDeferredValue(query.trim());
   const load = useCallback(
     async (signal: AbortSignal) => {
-      const params = new URLSearchParams(search ? { q: search } : {});
+      const params = new URLSearchParams({ type: "image", limit: "60", ...(search ? { q: search } : {}) });
       const { media } = await fetchJson<{ media: LibraryImage[] }>(`/api/admin/media?${params}`, { signal });
-      return media.filter((item) => item.mimeType.startsWith("image/"));
+      return media;
     },
     [search],
   );
