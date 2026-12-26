@@ -1,27 +1,22 @@
-import { notFound } from "@/lib/api/errors";
 import { route } from "@/lib/api/handler";
+import { applyContentEffects } from "@/lib/cms/effects";
 import { withDerivedPublished } from "@/lib/cms/page-status";
-import { restorePageRevision } from "@/lib/cms/revisions";
+import { pages } from "@/lib/cms/pages";
 import { prisma } from "@/lib/prisma";
-import { revisionParams } from "@/lib/validations/revision";
+import { restoreSchema, revisionParams } from "@/lib/validations/revision";
 
 export const POST = route(
-  { access: "page:update", params: revisionParams },
-  async ({ user, params: { id, revisionId } }) => {
-    if (!(await restorePageRevision({ prisma, pageId: id, revisionId, userId: user.id }))) {
-      throw notFound("Revision not found");
-    }
+  { access: "page:update", params: revisionParams, body: restoreSchema },
+  async ({ user, params: { id, revisionId }, body }) => {
+    const { row, effects } = await pages.restore({ id, revisionId, actor: user, ...body });
+    applyContentEffects(effects);
 
-    const page = await prisma.page.findUnique({ where: { id } });
-    if (!page) {
-      throw notFound("Page not found");
-    }
     const revisions = await prisma.pageRevision.findMany({
       where: { pageId: id },
       orderBy: { createdAt: "desc" },
       take: 20,
-      select: { id: true, reason: true, title: true, contentMdx: true, createdAt: true },
+      select: { id: true, reason: true, title: true, contentMdx: true, status: true, createdAt: true },
     });
-    return { page: withDerivedPublished(page), revisions };
+    return { page: withDerivedPublished(row), revisions };
   },
 );

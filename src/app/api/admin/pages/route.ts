@@ -1,55 +1,31 @@
 import { route } from "@/lib/api/handler";
-import { recordAuditLog } from "@/lib/audit";
-import { pageTransition, resolvePageStatusWrite, withDerivedPublished } from "@/lib/cms/page-status";
-import { createPageRevisionSnapshot } from "@/lib/cms/revisions";
-import { ensureUniqueSlug } from "@/lib/cms/slugs";
+import { applyContentEffects } from "@/lib/cms/effects";
+import { withDerivedPublished } from "@/lib/cms/page-status";
+import { pages } from "@/lib/cms/pages";
+import { readTransition } from "@/lib/cms/requests";
 import { prisma } from "@/lib/prisma";
-import { slugify } from "@/lib/utils";
 import { MAX_CONTENT_BODY_BYTES } from "@/lib/validations/common";
-import { pageSchema } from "@/lib/validations/page";
+import { createPageSchema } from "@/lib/validations/page";
 
 export const GET = route({ access: "page:view" }, async () => {
-  const pages = await prisma.page.findMany({ orderBy: { updatedAt: "desc" } });
-  return { pages: pages.map(withDerivedPublished) };
+  const rows = await prisma.page.findMany({ orderBy: { updatedAt: "desc" } });
+  return { pages: rows.map(withDerivedPublished) };
 });
 
+const STARTER_CONTENT = (title: string) =>
+  `# ${title}\n\nWelcome to your new page. Update this content in the admin dashboard.`;
+
 export const POST = route(
-  { access: "page:create", body: pageSchema.partial(), maxBodyBytes: MAX_CONTENT_BODY_BYTES },
-  async ({ user, body }) => {
-    const title = body.title ?? "Untitled page";
-    const slug = await ensureUniqueSlug(
-      prisma.page,
-      body.slug ? slugify(body.slug) : slugify(title) || `page-${Date.now()}`,
-    );
-    const statusFields = resolvePageStatusWrite(body.published ?? false);
-
-    const page = await prisma.page.create({
-      data: {
-        title,
-        slug,
-        contentMdx:
-          body.contentMdx ?? `# ${title}\n\nWelcome to your new page. Update this content in the admin dashboard.`,
-        ...statusFields,
-      },
+  { access: "page:create", body: createPageSchema, maxBodyBytes: MAX_CONTENT_BODY_BYTES },
+  async ({ user, body: { title, slug, contentMdx, ...request } }) => {
+    const { row, effects } = await pages.create({
+      actor: user,
+      content: { title, slug, contentMdx: contentMdx ?? STARTER_CONTENT(title ?? "Untitled page") },
+      publishedAt: request.publishedAt,
+      transition: readTransition("DRAFT", request),
     });
-    const transition = pageTransition(null, page.status);
+    applyContentEffects(effects);
 
-    await recordAuditLog({
-      userId: user.id,
-      action: "page:create",
-      targetId: page.id,
-      meta: { status: page.status, published: page.status === "PUBLISHED" },
-    });
-    await createPageRevisionSnapshot({
-      prisma,
-      page,
-      userId: user.id,
-      reason: transition === "page:publish" ? "publish" : "manual",
-    });
-    if (transition === "page:publish") {
-      await recordAuditLog({ userId: user.id, action: transition, targetId: page.id, meta: { slug: page.slug } });
-    }
-
-    return Response.json({ page: withDerivedPublished(page) }, { status: 201 });
+    return Response.json({ page: withDerivedPublished(row) }, { status: 201 });
   },
 );

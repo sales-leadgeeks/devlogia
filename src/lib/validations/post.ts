@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+import { LIFECYCLE_ACTIONS } from "@/lib/cms/lifecycle";
+import { idSchema } from "@/lib/validations/common";
+
 export const postStatusValues = [
   "DRAFT",
   "IN_REVIEW",
@@ -10,83 +13,94 @@ export const postStatusValues = [
 ] as const;
 export const revisionReasonValues = ["autosave", "manual", "publish"] as const;
 
-const optionalSummarySchema = z.string().trim().max(320).optional().nullable();
+/** Empty form fields arrive as "" and mean "not set". */
+const emptyToNull = (value: unknown) => (typeof value === "string" && value.trim() === "" ? null : value);
 
-function isValidCoverUrl(value: string) {
-  if (value.startsWith("/")) {
-    return true;
-  }
+const optionalText = (max: number) => z.preprocess(emptyToNull, z.string().trim().max(max).nullish());
 
-  try {
-    new URL(value);
-    return true;
-  } catch {
-    return false;
-  }
-}
+/** An absolute http(s) URL or a path on this site. Other schemes, such as javascript:, are refused. */
+const linkSchema = z
+  .string()
+  .trim()
+  .max(512)
+  .refine(
+    (value) => /^\/(?!\/)/.test(value) || z.url({ protocol: /^https?$/ }).safeParse(value).success,
+    "Enter a full http(s) URL or a path that starts with /",
+  );
+const optionalLink = z.preprocess(emptyToNull, linkSchema.nullish());
 
-const optionalCoverUrlSchema = z.preprocess(
-  (value) => {
-    if (typeof value === "string" && value.trim() === "") {
-      return undefined;
-    }
+const isoDate = z.iso
+  .datetime({ message: "Invalid date" })
+  .transform((value) => new Date(value))
+  .nullish();
 
-    return value;
-  },
-  z
-    .string()
-    .trim()
-    .refine(isValidCoverUrl, "Cover must be a valid URL")
-    .optional()
-    .nullable(),
-);
+export const slugSchema = z
+  .string()
+  .trim()
+  .min(3, "Slug is required")
+  .max(150)
+  .regex(/^[a-z0-9-]+$/, "Slug can only contain lowercase letters, numbers, and hyphens");
+
+const contentFields = {
+  summary: optionalText(320),
+  coverUrl: optionalLink,
+  seoTitle: optionalText(180),
+  seoDescription: optionalText(500),
+  canonicalUrl: optionalLink,
+  ogImageUrl: optionalLink,
+  tags: z.array(z.string().trim().min(1).max(100)).max(30).optional(),
+  publishedAt: isoDate,
+  revisionReason: z.enum(revisionReasonValues).optional(),
+};
+
+/** How to move the post on. `status` is the older form: the status to end up in. */
+const transitionFields = {
+  status: z.enum(postStatusValues).optional(),
+  action: z.enum(LIFECYCLE_ACTIONS).optional(),
+  /** Publish or schedule without an approval. Administrators only, and recorded. */
+  override: z.boolean().optional(),
+  feedback: z.string().trim().max(1000).optional(),
+};
 
 export const upsertPostSchema = z.object({
   title: z.string().trim().min(3, "Title is required").max(180),
-  slug: z
-    .string()
-    .trim()
-    .min(3, "Slug is required")
-    .max(150)
-    .regex(/^[a-z0-9-]+$/, "Slug can only contain lowercase letters, numbers, and hyphens"),
-  summary: optionalSummarySchema,
-  contentMdx: z.string().min(1, "Content cannot be empty"),
-  coverUrl: optionalCoverUrlSchema,
-  seoTitle: z.string().trim().max(180).optional().nullable(),
-  seoDescription: z.string().trim().max(500).optional().nullable(),
-  canonicalUrl: optionalCoverUrlSchema,
-  ogImageUrl: optionalCoverUrlSchema,
-  status: z.enum(postStatusValues),
-  publishedAt: z
-    .string()
-    .pipe(z.iso.datetime({ message: "Invalid date" }))
-    .optional()
-    .nullable(),
-  tags: z.array(z.string().trim().min(1)).optional().default([]),
-  revisionReason: z.enum(revisionReasonValues).optional(),
-  expectedUpdatedAt: z.iso.datetime({ message: "Invalid date" }).optional().nullable(),
+  slug: slugSchema,
+  contentMdx: z.string().min(1, "Content cannot be empty").max(1_000_000),
+  ...contentFields,
+  ...transitionFields,
+  /** The `updatedAt` of the version that was edited. Required, so nobody's changes get lost. */
+  expectedUpdatedAt: z.iso
+    .datetime({ message: "Send the updatedAt value of the version you edited" })
+    .transform((value) => new Date(value)),
 });
 
-export const createPostSchema = z
+export const createPostSchema = z.object({
+  title: z.string().trim().min(1).max(180).optional(),
+  slug: slugSchema.optional(),
+  contentMdx: z.string().max(1_000_000).optional(),
+  ...contentFields,
+  ...transitionFields,
+});
+
+/** One step in the editorial workflow, for posts and pages. */
+export const reviewSchema = z
   .object({
-    title: z.string().trim().min(1).max(180).optional(),
-    summary: optionalSummarySchema,
-    contentMdx: z.string().optional(),
-    coverUrl: optionalCoverUrlSchema,
-    status: z.enum(postStatusValues).optional(),
-    slug: z
-      .string()
-      .trim()
-      .min(3)
-      .max(150)
-      .regex(/^[a-z0-9-]+$/)
+    action: z.enum(LIFECYCLE_ACTIONS),
+    feedback: z.string().trim().max(1000).optional(),
+    publishedAt: isoDate,
+    override: z.boolean().optional(),
+    expectedUpdatedAt: z.iso
+      .datetime()
+      .transform((value) => new Date(value))
       .optional(),
-    tags: z.array(z.string().trim().min(1)).optional(),
-    revisionReason: z.enum(revisionReasonValues).optional(),
-    publishedAt: z
-      .string()
-      .pipe(z.iso.datetime({ message: "Invalid date" }))
-      .optional()
-      .nullable(),
   })
-  .optional();
+  .refine((body) => body.action !== "approve" || body.expectedUpdatedAt, {
+    path: ["expectedUpdatedAt"],
+    message: "Send the updatedAt value of the version you reviewed",
+  });
+
+export const bulkPostSchema = z.object({
+  action: z.enum(["publish", "unpublish", "draft", "submit", "delete"]),
+  postIds: z.array(idSchema).min(1, "Select at least one post").max(100, "Select at most 100 posts"),
+  override: z.boolean().optional(),
+});

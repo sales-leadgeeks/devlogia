@@ -17,14 +17,33 @@ export function formatDate(date: Date | string, locale = "en-US") {
   }).format(value);
 }
 
-export function slugify(value: string) {
+/**
+ * What a slug field may contain while someone is typing in it. Unlike `slugify` it keeps a hyphen
+ * at the end, otherwise nobody could type the next word.
+ */
+export function slugInput(value: string) {
   return value
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .trim()
     .replace(/[^a-z0-9\s-]/g, "")
     .replace(/\s+/g, "-")
     .replace(/-+/g, "-")
     .slice(0, 120);
+}
+
+/** URL slug from any text. Accents are folded ("Café" to "cafe"); other scripts yield "". */
+export function slugify(value: string) {
+  return slugInput(value).replace(/^-|-$/g, "");
+}
+
+/**
+ * Slug for a tag. Tags in other scripts keep their letters, percent-encoded in URLs: dropping them
+ * would give every such tag the same empty slug.
+ */
+export function tagSlug(name: string) {
+  return slugify(name) || name.normalize("NFKC").toLowerCase().trim().replace(/\s+/g, "-").slice(0, 120);
 }
 
 export function estimateReadingTime(content: string) {

@@ -1,0 +1,188 @@
+import type { Prisma } from "@prisma/client";
+
+import { createContentEngine, nextUpdatedAt, type ContentAdapter, type RevisionReason, type Tx } from "@/lib/cms/engine";
+import { ensureUniqueSlug } from "@/lib/cms/slugs";
+import { slugify, tagSlug } from "@/lib/utils";
+
+const include = { tags: { include: { tag: true }, orderBy: { tag: { name: "asc" } } } } satisfies Prisma.PostInclude;
+
+export type PostRow = Prisma.PostGetPayload<{ include: typeof include }>;
+
+const CONTENT_COLUMNS = [
+  "title",
+  "slug",
+  "summary",
+  "contentMdx",
+  "coverUrl",
+  "seoTitle",
+  "seoDescription",
+  "canonicalUrl",
+  "ogImageUrl",
+] as const satisfies ReadonlyArray<keyof PostRow>;
+
+/** Only the fields that are present are written. */
+export type PostContent = {
+  title?: string;
+  slug?: string;
+  summary?: string | null;
+  contentMdx?: string;
+  coverUrl?: string | null;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
+  canonicalUrl?: string | null;
+  ogImageUrl?: string | null;
+  tags?: readonly string[];
+};
+
+/** One entry per tag, however it was typed. The first spelling wins. */
+function normalizeTags(tags: readonly string[]) {
+  const bySlug = new Map<string, string>();
+  for (const name of tags.map((tag) => tag.trim()).filter(Boolean)) {
+    const slug = tagSlug(name);
+    if (!bySlug.has(slug)) {
+      bySlug.set(slug, name);
+    }
+  }
+  return [...bySlug].map(([slug, name]) => ({ slug, name }));
+}
+
+async function replaceTags(tx: Tx, postId: string, tags: readonly string[]) {
+  const ids: string[] = [];
+  for (const { slug, name } of normalizeTags(tags)) {
+    const tag = await tx.tag.upsert({ where: { slug }, update: {}, create: { slug, name }, select: { id: true } });
+    ids.push(tag.id);
+  }
+  await tx.postTag.deleteMany({ where: { postId, tagId: { notIn: ids } } });
+  const existing = await tx.postTag.findMany({ where: { postId }, select: { tagId: true } });
+  const known = new Set(existing.map(({ tagId }) => tagId));
+  const missing = ids.filter((tagId) => !known.has(tagId));
+  if (missing.length > 0) {
+    await tx.postTag.createMany({ data: missing.map((tagId) => ({ postId, tagId })) });
+  }
+}
+
+function changedColumns(row: PostRow, input: PostContent) {
+  return Object.fromEntries(
+    CONTENT_COLUMNS.flatMap((column) => {
+      const value = input[column];
+      return value !== undefined && value !== row[column] ? [[column, value]] : [];
+    }),
+  ) as Partial<Pick<PostRow, (typeof CONTENT_COLUMNS)[number]>>;
+}
+
+function hasNewTags(row: PostRow, tags: readonly string[] | undefined) {
+  if (!tags) {
+    return false;
+  }
+  const next = normalizeTags(tags).map(({ slug }) => slug).sort();
+  const current = row.tags.map(({ tag }) => tag.slug).sort();
+  return next.join() !== current.join();
+}
+
+/** How long consecutive autosaves by the same person update one revision instead of adding more. */
+const AUTOSAVE_WINDOW_MS = 5 * 60_000;
+
+async function snapshotPost(tx: Tx, post: PostRow, userId: string | null, reason: RevisionReason) {
+  const data = {
+    postId: post.id,
+    userId,
+    reason,
+    ...Object.fromEntries(CONTENT_COLUMNS.map((column) => [column, post[column]])),
+    status: post.status,
+    publishedAt: post.publishedAt,
+  } as Prisma.PostRevisionUncheckedCreateInput;
+
+  if (reason === "autosave") {
+    const latest = await tx.postRevision.findFirst({
+      where: { postId: post.id },
+      orderBy: { createdAt: "desc" },
+      select: { id: true, reason: true, userId: true, createdAt: true },
+    });
+    const canReuse =
+      latest?.reason === "autosave" &&
+      latest.userId === userId &&
+      Date.now() - latest.createdAt.getTime() < AUTOSAVE_WINDOW_MS;
+    if (canReuse) {
+      await tx.postRevision.update({ where: { id: latest.id }, data });
+      return;
+    }
+  }
+  await tx.postRevision.create({ data });
+}
+
+export const postAdapter: ContentAdapter<PostRow, PostContent> = {
+  kind: "post",
+
+  find: (tx, id) => tx.post.findUnique({ where: { id }, include }),
+
+  async create(tx, input, authorId) {
+    const title = input.title?.trim() || "Untitled draft";
+    const baseSlug = slugify(input.slug || title) || `untitled-${Date.now()}`;
+    const post = await tx.post.create({
+      data: {
+        ...input,
+        title,
+        slug: await ensureUniqueSlug(tx.post, baseSlug),
+        contentMdx: input.contentMdx ?? "",
+        status: "DRAFT",
+        authorId,
+        tags: undefined,
+      },
+    });
+    if (input.tags?.length) {
+      await replaceTags(tx, post.id, input.tags);
+    }
+    return tx.post.findUniqueOrThrow({ where: { id: post.id }, include });
+  },
+
+  hasChanges: (row, input) => Object.keys(changedColumns(row, input)).length > 0 || hasNewTags(row, input.tags),
+
+  async compareAndSet(tx, row, input, columns) {
+    const changes = input ? changedColumns(row, input) : {};
+    if (changes.slug !== undefined) {
+      changes.slug = await ensureUniqueSlug(tx.post, slugify(changes.slug) || `post-${row.id.slice(-8)}`, row.id);
+    }
+    const { count } = await tx.post.updateMany({
+      where: { id: row.id, updatedAt: row.updatedAt },
+      data: { ...changes, ...columns, updatedAt: nextUpdatedAt(row.updatedAt) },
+    });
+    if (count === 0) {
+      return false;
+    }
+    if (input?.tags) {
+      await replaceTags(tx, row.id, input.tags);
+    }
+    return true;
+  },
+
+  snapshot: snapshotPost,
+
+  async loadRevision(tx, id, revisionId) {
+    const revision = await tx.postRevision.findFirst({ where: { id: revisionId, postId: id } });
+    return (
+      revision &&
+      (Object.fromEntries(CONTENT_COLUMNS.map((column) => [column, revision[column]])) as Partial<PostContent>)
+    );
+  },
+
+  async remove(tx, id) {
+    // Rows that only exist for this post. Usage and audit rows survive without the reference.
+    await tx.recommendation.deleteMany({ where: { OR: [{ sourcePostId: id }, { targetPostId: id }] } });
+    await tx.recommendationSnapshot.deleteMany({ where: { embedding: { is: { postId: id } } } });
+    await tx.embedding.deleteMany({ where: { postId: id } });
+    await tx.postTopic.deleteMany({ where: { postId: id } });
+    await tx.headlineVariant.deleteMany({ where: { postId: id } });
+    await tx.aIUsage.updateMany({ where: { postId: id }, data: { postId: null } });
+    await tx.aIAuditLog.updateMany({ where: { postId: id }, data: { postId: null } });
+    await tx.userContentAffinity.deleteMany({ where: { contentVector: { is: { postId: id } } } });
+    await tx.contentVector.deleteMany({ where: { postId: id } });
+    await tx.federationIndex.deleteMany({ where: { postId: id } });
+    await tx.postTag.deleteMany({ where: { postId: id } });
+    await tx.postRevision.deleteMany({ where: { postId: id } });
+    await tx.post.delete({ where: { id } });
+  },
+
+  publicPath: (slug) => `/blog/${slug}`,
+};
+
+export const posts = createContentEngine(postAdapter);

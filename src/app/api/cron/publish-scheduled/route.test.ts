@@ -1,21 +1,33 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-const publishDueScheduledPostsMock = vi.fn(async () => ({ published: 3, slugs: ["one", "two", "three"] }));
+const live = (slug: string) => ({ paths: [`/blog/${slug}`], hasEvents: true });
+const publishDueContentMock = vi.fn(async () => ({
+  published: 3,
+  failed: 0,
+  effects: [live("one"), live("two"), live("three")],
+}));
 const revalidatePathMock = vi.fn();
+const processOutboxMock = vi.fn(async () => ({ events: 0, delivered: 0, retrying: 0, dead: 0 }));
 
 // The real client would load CRON_SECRET from a developer's .env file.
 vi.mock("@/lib/prisma", () => ({ isDatabaseEnabled: true, prisma: {} }));
 vi.mock("next/cache", () => ({ revalidatePath: revalidatePathMock }));
+vi.mock("next/server", async (original) => ({
+  ...(await original<typeof import("next/server")>()),
+  after: (task: () => Promise<void>) => void task(),
+}));
+vi.mock("@/lib/outbox", () => ({ processOutbox: processOutboxMock }));
 
 vi.mock("@/lib/cms/scheduled-publishing", () => ({
-  publishDueScheduledPosts: publishDueScheduledPostsMock,
+  publishDueContent: publishDueContentMock,
 }));
 
 describe("/api/cron/publish-scheduled", () => {
   beforeEach(() => {
     delete process.env.CRON_SECRET;
-    publishDueScheduledPostsMock.mockClear();
+    publishDueContentMock.mockClear();
     revalidatePathMock.mockClear();
+    processOutboxMock.mockClear();
   });
 
   afterEach(() => {
@@ -31,7 +43,7 @@ describe("/api/cron/publish-scheduled", () => {
     const body = await res.json();
     expect(body.success).toBe(true);
     expect(body.publishedCount).toBe(3);
-    expect(publishDueScheduledPostsMock).toHaveBeenCalledOnce();
+    expect(publishDueContentMock).toHaveBeenCalledOnce();
   });
 
   test("enforces Authorization header when CRON_SECRET is set", async () => {
@@ -72,20 +84,18 @@ describe("/api/cron/publish-scheduled", () => {
     const { POST } = await import("./route");
     await POST(new Request("http://localhost:3001/api/cron/publish-scheduled", { method: "POST" }));
 
-    expect(revalidatePathMock.mock.calls.map(([path]) => path)).toEqual([
-      "/blog/one",
-      "/blog/two",
-      "/blog/three",
-      "/blog",
-      "/",
-    ]);
+    const cleared = revalidatePathMock.mock.calls.map(([path]) => path);
+    expect(cleared).toEqual(expect.arrayContaining(["/blog/one", "/blog/two", "/blog/three", "/blog", "/", "/rss.xml"]));
+    expect(new Set(cleared).size).toBe(cleared.length);
+    expect(processOutboxMock).toHaveBeenCalledOnce();
   });
 
   test("leaves the cache alone when nothing was due", async () => {
-    publishDueScheduledPostsMock.mockResolvedValueOnce({ published: 0, slugs: [] });
+    publishDueContentMock.mockResolvedValueOnce({ published: 0, failed: 0, effects: [] });
     const { GET } = await import("./route");
     await GET(new Request("http://localhost:3001/api/cron/publish-scheduled"));
 
     expect(revalidatePathMock).not.toHaveBeenCalled();
+    expect(processOutboxMock).not.toHaveBeenCalled();
   });
 });

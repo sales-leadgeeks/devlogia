@@ -1,11 +1,11 @@
 import { cronRoute } from "@/lib/api/cron";
-import { revalidatePostPages } from "@/lib/cms/revalidate";
-import { publishDueScheduledPosts } from "@/lib/cms/scheduled-publishing";
+import { applyContentEffects } from "@/lib/cms/effects";
+import { publishDueContent } from "@/lib/cms/scheduled-publishing";
 
 export const GET = cronRoute(async () => {
-  const result = await publishDueScheduledPosts();
-  revalidatePostPages(result.slugs);
-  return { publishedCount: result.published };
+  const { published, failed, effects } = await publishDueContent();
+  applyContentEffects(...effects);
+  return { publishedCount: published, failedCount: failed };
 });
 
 export const POST = GET;

@@ -10,3 +10,11 @@ export const revisionListQuery = z.object({
 });
 
 export const revisionDiffQuery = z.object({ from: idSchema, to: idSchema });
+
+export const restoreSchema = z.object({
+  /** The version being replaced. Without it the current one is replaced, whatever it is. */
+  expectedUpdatedAt: z.iso
+    .datetime()
+    .transform((value) => new Date(value))
+    .optional(),
+});
