@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
 
+import { PUBLIC_ADMIN_PAGES } from "@/lib/auth/public-pages";
 import { isBetaModuleEnabled, resolveBetaModule } from "@/lib/feature-flags";
 
 // Logger and metrics are not edge-compatible, disabled for now
@@ -69,9 +70,9 @@ export default async function proxy(request: NextRequest) {
 
     const isAdminPage = pathname.startsWith("/admin");
     const isAdminApi = pathname.startsWith("/api/admin");
-    const isLoginPage = pathname === "/admin/login";
+    const isPublicAdminPage = (PUBLIC_ADMIN_PAGES as readonly string[]).includes(pathname);
     const secret = process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET;
-    const requiresAuth = (isAdminPage && !isLoginPage) || isAdminApi;
+    const requiresAuth = (isAdminPage && !isPublicAdminPage) || isAdminApi;
 
     if (requiresAuth && !secret) {
       console.error("[Proxy] No AUTH_SECRET or NEXTAUTH_SECRET configured");
@@ -85,7 +86,7 @@ export default async function proxy(request: NextRequest) {
     }
 
     const token =
-      secret && (isAdminPage || isAdminApi)
+      secret && requiresAuth
         ? await getToken({ req: request, secret })
         : null;
 
@@ -105,6 +106,8 @@ export default async function proxy(request: NextRequest) {
       }
     }
 
+    // Only a quick look at the cookie. Pages and API routes load the session behind it, which may
+    // have ended since. The login page does the same, so an ended session cannot cause a redirect loop.
     if (requiresAuth) {
       if (!token) {
         if (isAdminApi) {
@@ -122,22 +125,6 @@ export default async function proxy(request: NextRequest) {
         response = NextResponse.redirect(loginUrl);
         return response;
       }
-
-      if (token.isActive === false) {
-        response = isAdminApi
-          ? NextResponse.json({ error: "Account disabled" }, { status: 403 })
-          : NextResponse.redirect(
-              new URL("/admin/login?error=disabled", request.url),
-            );
-        return response;
-      }
-    }
-
-    if (isLoginPage && token) {
-      response = NextResponse.redirect(
-        new URL("/admin/dashboard", request.url),
-      );
-      return response;
     }
 
     response = NextResponse.next();

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
-import { GET as listUsers, POST as createUserRoute } from "@/app/api/admin/users/route";
+import { POST as invite } from "@/app/api/admin/invites/route";
+import { GET as listUsers } from "@/app/api/admin/users/route";
 import { DELETE as deleteUser, PATCH as updateUser } from "@/app/api/admin/users/[id]/route";
 import type { Role } from "@/lib/rbac";
 
@@ -16,7 +17,7 @@ const roleInDatabase = async (id: string) =>
 describe("who may manage users", () => {
   test("signed-out callers get 401", async () => {
     expect((await call(listUsers)).status).toBe(401);
-    expect((await call(createUserRoute, { body: {} })).status).toBe(401);
+    expect((await call(invite, { body: {} })).status).toBe(401);
   });
 
   test.each(["admin", "editor", "writer", "viewer"] as Role[])("%s gets 403", async (role) => {
@@ -54,9 +55,9 @@ describe("privilege escalation", () => {
     signIn(await createUser("tenantAdmin"));
 
     const email = `${unique("new")}@devlogia.test`;
-    const created = await call(createUserRoute, { body: { email, password: "long-enough-1", role: "admin" } });
+    const created = await call(invite, { body: { email, role: "admin" } });
     expect(created.status).toBe(403);
-    expect(await prisma.user.count({ where: { email } })).toBe(0);
+    expect(await prisma.accountToken.count({ where: { email } })).toBe(0);
 
     for (const body of [{ role: "viewer" }, { isActive: false }]) {
       expect((await call(updateUser, { method: "PATCH", params: { id: admin.id }, body })).status).toBe(403);
@@ -78,20 +79,20 @@ describe("privilege escalation", () => {
 });
 
 describe("superadmin", () => {
-  test("creates users, rejects duplicates and bad input", async () => {
+  test("invites people, rejects duplicates and bad input", async () => {
     signIn(await createUser("superadmin"));
     const email = `${unique("Mixed.Case")}@Devlogia.test`;
 
-    const created = await call(createUserRoute, { body: { email, password: "long-enough-1", role: "editor" } });
-    expect(created).toMatchObject({ status: 200, body: { user: { email: email.toLowerCase(), role: "editor" } } });
-    expect(JSON.stringify(created.body)).not.toContain("passwordHash");
+    const created = await call(invite, { body: { email, role: "editor" } });
+    expect(created).toMatchObject({ status: 201, body: { invite: { email: email.toLowerCase(), role: "editor" } } });
 
-    const duplicate = await call(createUserRoute, { body: { email, password: "long-enough-1", role: "editor" } });
+    const existing = await createUser("writer");
+    const duplicate = await call(invite, { body: { email: existing.email.toUpperCase(), role: "editor" } });
     expect(duplicate).toMatchObject({ status: 409, body: { code: "conflict" } });
 
-    const invalid = await call(createUserRoute, { body: { email: "nope", password: "x", role: "superadmin" } });
+    const invalid = await call(invite, { body: { email: "nope", role: "superadmin" } });
     expect(invalid.status).toBe(400);
-    expect(invalid.body.issues.map((issue: { path: string }) => issue.path).sort()).toEqual(["email", "password", "role"]);
+    expect(invalid.body.issues.map((issue: { path: string }) => issue.path).sort()).toEqual(["email", "role"]);
   });
 
   test("cannot lock themselves out", async () => {

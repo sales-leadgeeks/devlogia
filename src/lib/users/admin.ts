@@ -7,8 +7,10 @@ import { toRoleName } from "@/lib/roles";
 export const adminUserSelect = {
   id: true,
   email: true,
+  name: true,
   isActive: true,
   createdAt: true,
+  mfaEnabledAt: true,
   roles: { select: { role: { select: { name: true } } } },
 } satisfies Prisma.UserSelect;
 
@@ -22,6 +24,8 @@ export function toAdminUser(user: AdminUserRecord) {
   return {
     id: user.id,
     email: user.email,
+    name: user.name,
+    hasMfa: user.mfaEnabledAt !== null,
     isActive: user.isActive,
     createdAt: user.createdAt.toISOString(),
     role: roleOf(user),

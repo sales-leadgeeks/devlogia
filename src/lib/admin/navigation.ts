@@ -25,6 +25,7 @@ export const ADMIN_NAVIGATION: readonly AdminNavEntry[] = [
   { href: "/admin/users", label: "Users", action: "user:list" },
   { href: "/admin/audit", label: "Audit", action: "audit:view" },
   { href: "/admin/settings", label: "Settings", action: "settings:manage" },
+  { href: "/admin/account", label: "Your account" },
 ];
 
 /** Links the user can actually open: their role holds the action and the beta module is on. */

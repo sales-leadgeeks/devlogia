@@ -341,17 +341,29 @@ export function resetRateLimits() {
   lastRedisErrorLogAt = null;
 }
 
-export function resolveRateLimitKey(request: Request, fallback = "anonymous") {
-  const header =
-    request.headers.get("x-forwarded-for") ??
-    request.headers.get("x-real-ip") ??
-    request.headers.get("cf-connecting-ip");
-
-  if (!header) {
-    return fallback;
+/**
+ * The address of the client, as far as it can be trusted.
+ *
+ * Every proxy appends the address it saw to `X-Forwarded-For`, so only the last entries were written
+ * by proxies we run; everything before them comes from the client and can be made up.
+ * `TRUSTED_PROXY_HOPS` says how many proxies stand in front of the app: 1 by default, 2 for a CDN in
+ * front of a load balancer, 0 when clients connect directly and the headers mean nothing.
+ */
+export function clientAddress(headers: Headers): string | null {
+  const configured = Number(process.env.TRUSTED_PROXY_HOPS ?? 1);
+  const hops = Number.isInteger(configured) && configured >= 0 ? configured : 1;
+  if (hops === 0) {
+    return null;
   }
+  const forwarded = (headers.get("x-forwarded-for") ?? "")
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  return forwarded.at(-hops) ?? forwarded[0] ?? headers.get("x-real-ip") ?? headers.get("cf-connecting-ip");
+}
 
-  return header.split(",")[0].trim() || fallback;
+export function resolveRateLimitKey(request: Request, fallback = "anonymous") {
+  return clientAddress(request.headers) ?? fallback;
 }
 
 function hasValidInternalSecret(request: Request) {

@@ -25,3 +25,12 @@ export async function fetchJson<T>(input: string, init?: RequestInit): Promise<T
 
   return body as T;
 }
+
+/** Sends JSON and reads JSON. */
+export function sendJson<T = { success: true }>(method: "POST" | "PUT" | "PATCH" | "DELETE", input: string, body?: unknown) {
+  return fetchJson<T>(input, {
+    method,
+    credentials: "same-origin",
+    ...(body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+  });
+}

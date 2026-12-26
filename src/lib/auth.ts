@@ -1,34 +1,49 @@
-import type { NextAuthOptions, Session, User } from "next-auth";
+import type { NextAuthOptions, Session } from "next-auth";
 import { getServerSession } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
-import bcrypt from "bcrypt";
+import { headers } from "next/headers";
+import { cache } from "react";
 import { z } from "zod";
 
+import { authenticate, LoginError } from "@/lib/account/login";
+import { nextAuthOAuthProviders, signInWithOAuth } from "@/lib/account/oauth";
+import { createSession, loadSession, SESSION_MAX_AGE_SECONDS, type ClientInfo } from "@/lib/account/sessions";
+import { recordAuditLog } from "@/lib/audit";
+import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
+import { clientAddress } from "@/lib/ratelimit";
 import type { Role } from "@/lib/rbac";
 import { resolveHighestRole } from "@/lib/rbac";
 
 const credentialsSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(6),
+  email: z.string().trim().toLowerCase().pipe(z.email().max(191)),
+  password: z.string().min(1).max(200),
+  code: z.string().max(40).optional(),
 });
 
-type AuthorizedUser = Pick<User, "id" | "email" | "name"> & {
-  role: Role;
-  isActive: boolean;
-};
+async function readClient(): Promise<ClientInfo> {
+  try {
+    const list = await headers();
+    return { userAgent: list.get("user-agent"), ipAddress: clientAddress(list) };
+  } catch {
+    return { userAgent: null, ipAddress: null };
+  }
+}
 
-const roleNamesFromUser = (userRoles: Array<{ role: { name: string } }>) =>
-  userRoles.map((entry) => entry.role.name.toLowerCase());
-
+/**
+ * Sessions are signed cookies that point to a `UserSession` row. Each request loads that row with
+ * the account, so signing out elsewhere, a new role and a deactivation all take effect at once.
+ */
 export const authOptions: NextAuthOptions = {
   // Use inline secret with fallback - compatible with all runtimes
   secret: process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET,
   session: {
     strategy: "jwt",
+    maxAge: SESSION_MAX_AGE_SECONDS,
   },
   pages: {
     signIn: "/admin/login",
+    error: "/admin/login",
   },
   debug: process.env.NEXTAUTH_DEBUG === "true",
   providers: [
@@ -37,91 +52,76 @@ export const authOptions: NextAuthOptions = {
       credentials: {
         email: { label: "Email", type: "email", required: true },
         password: { label: "Password", type: "password", required: true },
+        code: { label: "Code", type: "text" },
       },
       async authorize(credentials) {
         const result = credentialsSchema.safeParse(credentials ?? {});
         if (!result.success) {
-          return null;
+          throw new LoginError("INVALID");
         }
-
-        const user = await prisma.user.findUnique({
-          where: { email: result.data.email.toLowerCase() },
-          include: { roles: { include: { role: true } } },
-        });
-
-        if (!user || !user.isActive) {
-          return null;
+        try {
+          return await authenticate({ ...result.data, ipAddress: (await readClient()).ipAddress });
+        } catch (error) {
+          if (!(error instanceof LoginError)) {
+            // NextAuth would put the message into the URL.
+            logger.error({ err: error }, "Sign-in failed unexpectedly");
+            throw new Error("UNAVAILABLE");
+          }
+          throw error;
         }
-
-        const isValid = await bcrypt.compare(result.data.password, user.passwordHash);
-        if (!isValid) {
-          return null;
-        }
-
-        const authorizedUser: AuthorizedUser = {
-          id: user.id,
-          email: user.email,
-          name: user.email,
-          role: resolveHighestRole(roleNamesFromUser(user.roles)),
-          isActive: user.isActive,
-        };
-
-        return authorizedUser;
       },
     }),
+    ...nextAuthOAuthProviders(),
   ],
   callbacks: {
-    async jwt({ token, user }) {
+    async signIn({ user, account, profile }) {
+      if (!account || account.type === "credentials") {
+        return true;
+      }
+      const result = await signInWithOAuth(account, profile);
+      if ("failure" in result) {
+        return `/admin/login?error=${result.failure}`;
+      }
+      // From here on `user` is our account, not the one at the provider.
+      user.id = result.userId;
+      return true;
+    },
+    async jwt({ token, user, account }) {
       if (user) {
-        token.sub = user.id;
-        token.email = user.email;
-        token.role = (user as AuthorizedUser).role;
-        token.isActive = (user as AuthorizedUser).isActive;
-      }
-
-      if (token.sub) {
-        const dbUser = await prisma.user.findUnique({
-          where: { id: token.sub },
-          include: { roles: { include: { role: true } } },
+        const { sessionId, tokenVersion } = await createSession(user.id, await readClient());
+        await recordAuditLog({
+          userId: user.id,
+          action: "auth:login",
+          targetId: user.id,
+          meta: { via: account?.provider ?? "credentials" },
         });
-
-        if (!dbUser) {
-          token.isActive = false;
-          token.role = "viewer";
-        } else {
-          token.isActive = dbUser.isActive;
-          token.role = resolveHighestRole(roleNamesFromUser(dbUser.roles));
-          token.email = dbUser.email;
-        }
+        // Nothing the provider sent is kept.
+        return { sub: user.id, sid: sessionId, ver: tokenVersion };
       }
 
-      return token;
+      const { sub, sid, ver } = token;
+      const loaded = sub && sid && typeof ver === "number" ? await loadSession({ userId: sub, sessionId: sid, tokenVersion: ver }) : null;
+      return loaded
+        ? { ...token, email: loaded.email, name: loaded.name, role: loaded.role, isActive: true }
+        : { ...token, isActive: false };
     },
     async session({ session, token }) {
-      if (session.user && token.sub) {
-        session.user.id = token.sub as string;
-        session.user.email = (token.email as string | undefined) ?? session.user.email ?? "";
-        session.user.role = (token.role as Role) ?? "viewer";
-        session.user.isActive = token.isActive !== false;
-      }
-
-      if (session.user && token.sub) {
-        const dbUser = await prisma.user.findUnique({
-          where: { id: token.sub as string },
-          include: { roles: { include: { role: true } } },
-        });
-
-        if (!dbUser) {
-          session.user.role = "viewer";
-          session.user.isActive = false;
-        } else {
-          session.user.role = resolveHighestRole(roleNamesFromUser(dbUser.roles));
-          session.user.isActive = dbUser.isActive;
-          session.user.email = dbUser.email;
-        }
-      }
-
+      session.user = {
+        id: token.sub ?? "",
+        email: token.email ?? "",
+        name: token.name || token.email,
+        role: token.role ?? "viewer",
+        isActive: token.isActive === true,
+        sessionId: token.sid,
+      };
       return session;
+    },
+  },
+  events: {
+    async signOut({ token }) {
+      if (token?.sid) {
+        await prisma.userSession.deleteMany({ where: { id: token.sid } });
+      }
     },
   },
 };
@@ -130,7 +130,7 @@ export const authOptions: NextAuthOptions = {
 export async function loadActiveUser(id: string): Promise<SessionWithUser["user"] | null> {
   const user = await prisma.user.findUnique({
     where: { id },
-    select: { id: true, email: true, isActive: true, roles: { select: { role: { select: { name: true } } } } },
+    select: { id: true, email: true, name: true, isActive: true, roles: { select: { role: { select: { name: true } } } } },
   });
   if (!user?.isActive) {
     return null;
@@ -138,17 +138,17 @@ export async function loadActiveUser(id: string): Promise<SessionWithUser["user"
   return {
     id: user.id,
     email: user.email,
-    name: user.email,
-    role: resolveHighestRole(roleNamesFromUser(user.roles)),
+    name: user.name || user.email,
+    role: resolveHighestRole(user.roles.map(({ role }) => role.name.toLowerCase())),
     isActive: true,
   };
 }
 
-/** The current session, or null when signed out, deactivated or deleted. */
-export async function auth() {
+/** The current session, or null when signed out, deactivated or deleted. Loaded once per page. */
+export const auth = cache(async () => {
   const session = await getServerSession(authOptions);
-  return session?.user && session.user.isActive !== false ? session : null;
-}
+  return session?.user?.isActive ? session : null;
+});
 
 export type SessionWithUser = Session & {
   user: Session["user"] & {

@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { signOutEverywhere } from "@/lib/account/sessions";
 import { badRequest, notFound } from "@/lib/api/errors";
 import { authorizeGlobal, route } from "@/lib/api/handler";
 import { recordAuditLog } from "@/lib/audit";
@@ -55,6 +56,10 @@ export const PATCH = route(
           },
           select: adminUserSelect,
         });
+        if (target.isActive && !nextActive) {
+          // Otherwise the old sessions would come back to life with the next activation.
+          await signOutEverywhere(tx, id);
+        }
         return { before: target, after: updated };
       },
       { isolationLevel: "Serializable" },
