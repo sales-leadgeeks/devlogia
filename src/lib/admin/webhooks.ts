@@ -1,6 +1,6 @@
-import type { WebhookDeliveryStatus } from "@prisma/client";
+import type { DeliveryStatus } from "@prisma/client";
 
-import { MAX_ATTEMPTS } from "@/lib/outbox";
+import { MAX_ATTEMPTS } from "@/lib/delivery-queue";
 import { findPage } from "@/lib/pagination";
 import { prisma } from "@/lib/prisma";
 
@@ -14,7 +14,7 @@ export function maskEndpoint(url: string) {
   return rest ? `${host}/…${rest.slice(-4)}` : host;
 }
 
-type ListOptions = { readonly status?: WebhookDeliveryStatus; readonly cursor?: string | null; readonly limit: number };
+type ListOptions = { readonly status?: DeliveryStatus; readonly cursor?: string | null; readonly limit: number };
 
 export async function listDeliveries({ status, cursor, limit }: ListOptions) {
   const { items, nextCursor } = await findPage({

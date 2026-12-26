@@ -9,7 +9,6 @@ const publishDueContentMock = vi.fn(async () => ({
 const revalidatePathMock = vi.fn();
 const processOutboxMock = vi.fn(async () => ({ events: 0, delivered: 0, retrying: 0, dead: 0 }));
 
-// The real client would load CRON_SECRET from a developer's .env file.
 vi.mock("@/lib/prisma", () => ({ isDatabaseEnabled: true, prisma: {} }));
 vi.mock("next/cache", () => ({ revalidatePath: revalidatePathMock }));
 vi.mock("next/server", async (original) => ({
@@ -23,7 +22,9 @@ vi.mock("@/lib/cms/scheduled-publishing", () => ({
 }));
 
 describe("/api/cron/publish-scheduled", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    // Importing the generated Prisma client reads .env, so that has to happen before the reset.
+    await import("./route");
     delete process.env.CRON_SECRET;
     publishDueContentMock.mockClear();
     revalidatePathMock.mockClear();

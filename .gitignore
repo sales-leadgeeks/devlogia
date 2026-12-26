@@ -62,3 +62,6 @@ prisma/sqlite/
 
 # temp configs + baseline migrations written by scripts/database/verify-migrations.mjs
 /.verify-migrations/
+
+# local email log
+.mail/

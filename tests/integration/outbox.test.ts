@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, test, vi, type Mock } from "vitest";
 
 import { POST as replayRoute } from "@/app/api/admin/webhooks/deliveries/[id]/replay/route";
 import { GET as listDeliveriesRoute } from "@/app/api/admin/webhooks/deliveries/route";
-import { MAX_ATTEMPTS, processOutbox, replayDelivery, retryDelayMs } from "@/lib/outbox";
+import { MAX_ATTEMPTS, retryDelayMs } from "@/lib/delivery-queue";
+import { processOutbox, replayDelivery } from "@/lib/outbox";
 import type { sendWebhook, WebhookResult } from "@/lib/webhooks";
 
 import { auditActions, createUser, prisma, unique } from "./helpers/fixtures";

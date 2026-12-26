@@ -1,4 +1,4 @@
-import { WebhookDeliveryStatus } from "@prisma/client";
+import { DeliveryStatus } from "@prisma/client";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -42,7 +42,7 @@ export default async function WebhooksPage({ searchParams }: WebhooksPageProps) 
   }
 
   const { status: rawStatus, cursor } = await searchParams;
-  const status = Object.values(WebhookDeliveryStatus).find((value) => value === rawStatus);
+  const status = Object.values(DeliveryStatus).find((value) => value === rawStatus);
   const [{ deliveries, nextCursor }, counts] = await Promise.all([
     listDeliveries({ status, cursor: typeof cursor === "string" ? cursor : null, limit: 25 }),
     prisma.webhookDelivery.groupBy({ by: ["status"], _count: { _all: true } }),
@@ -52,7 +52,7 @@ export default async function WebhooksPage({ searchParams }: WebhooksPageProps) 
   const total = counts.reduce((sum, row) => sum + row._count._all, 0);
   const filters = [
     { value: undefined, label: "All", count: total },
-    ...Object.values(WebhookDeliveryStatus).map((value) => ({
+    ...Object.values(DeliveryStatus).map((value) => ({
       value,
       label: STATUS[value].label,
       count: counts.find((row) => row.status === value)?._count._all ?? 0,
