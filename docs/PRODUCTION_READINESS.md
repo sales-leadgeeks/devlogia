@@ -63,7 +63,7 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 | 5.2  | Newsletter | done | `newsletter.test.ts` (15 tests), `newsletter.spec.ts` (subscribe, confirm, receive, unsubscribe) | Resend calls follow its official SDK. Buttondown's documentation was not reachable from the sandbox: test that copy with a real account |
 | 5.3  | Site pages and consent | done | `afa5ef0`, `site-pages.spec.ts` (4), `consent.test.tsx`, `contact.test.ts` | Legal texts are templates and say so; the owner has to complete them |
 | 5.4  | Languages | done | `afa5ef0`, `translations.test.ts` (7), `feeds.test.ts`, `languages.spec.ts` | The console and the developer pages are in English only. Emails about comment replies are in English |
-| 5.5  | Import and export                               | todo   |          |       |
+| 5.5  | Import and export | done | `readers.test.ts` (16), `import.test.ts` (11), `import-export.spec.ts` | Ghost exports leave out the address of the site, so the form asks for it. Users are matched by email, not created |
 | 5.6  | Analytics                                       | todo   |          |       |
 | 5.7  | AI                                              | todo   |          |       |
 | 5.8  | PWA                                             | todo   |          |       |
@@ -128,6 +128,8 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 - Addresses without a language are English and stay as they were; Indonesian pages start with `/id`. A post without a translation is shown in its original language with a note, and search engines are pointed to the original
 - Pages written in the console exist in one language. Only posts have translations
 - No pricing section on the front page: the billing plans belong to a beta module that is off by default
+- Imported posts belong to the account with the author's email address, or to the person who imports. Accounts are only created by invitation
+- New dependencies for the importer: `fast-xml-parser`, `fflate` and the remark/rehype packages that MDX already uses
 
 ## Owner actions
 
@@ -147,3 +149,4 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 ## Later
 
 Optional ideas that are deliberately not built.
+- Redirects from the old addresses of imported posts, and versions of translations
