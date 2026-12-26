@@ -1,6 +1,9 @@
 import { cronRoute } from "@/lib/api/cron";
-import { processOutboxEvents } from "@/lib/cms/scheduled-publishing";
+import { processOutbox } from "@/lib/outbox";
 
-export const GET = cronRoute(async () => ({ count: (await processOutboxEvents({ batchSize: 100 })).count }));
+export const GET = cronRoute(async () => {
+  const summary = await processOutbox({ batchSize: 100 });
+  return { count: summary.delivered, ...summary };
+});
 
 export const POST = GET;

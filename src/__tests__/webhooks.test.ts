@@ -2,7 +2,7 @@ import crypto from "crypto";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { triggerOutbound } from "@/lib/webhooks";
+import { sendWebhook, verifyWebhook, webhookEndpoints } from "@/lib/webhooks";
 import { resetRateLimits } from "@/lib/ratelimit";
 
 vi.mock("next/cache", () => ({
@@ -21,19 +21,57 @@ describe("webhooks", () => {
     global.fetch = originalFetch;
   });
 
-  it("triggers outbound webhooks for each configured URL", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true } as Response);
+  it("sends a signed event the receiver can verify", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
     global.fetch = fetchMock as unknown as typeof fetch;
-    process.env.WEBHOOKS_OUTBOUND_URLS = '["https://example.com/one","https://example.com/two"]';
+    process.env.WEBHOOKS_SIGNING_SECRET = "outbound-secret";
 
-    await triggerOutbound("post.published", { id: "post-1" });
+    const result = await sendWebhook("https://example.com/one", {
+      id: "evt_1",
+      type: "post.published",
+      payload: { id: "post-1" },
+    });
 
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(fetchMock).toHaveBeenCalledWith("https://example.com/one", expect.objectContaining({
-      method: "POST",
-      headers: expect.objectContaining({ "X-Devlogia-Event": "post.published" }),
-    }));
-    expect(fetchMock).toHaveBeenCalledWith("https://example.com/two", expect.any(Object));
+    expect(result).toMatchObject({ ok: true, status: 204, error: null });
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit & { headers: Record<string, string>; body: string }];
+    expect(url).toBe("https://example.com/one");
+    expect(init).toMatchObject({ method: "POST", redirect: "manual", body: JSON.stringify({ id: "post-1" }) });
+    expect(init.headers).toMatchObject({ "X-Devlogia-Event": "post.published", "X-Devlogia-Event-Id": "evt_1" });
+
+    const received = {
+      body: init.body,
+      timestamp: init.headers["X-Devlogia-Timestamp"],
+      signature: init.headers["X-Devlogia-Signature"],
+    };
+    expect(verifyWebhook(received, "outbound-secret")).toBe(true);
+    expect(verifyWebhook({ ...received, body: "{}" }, "outbound-secret")).toBe(false);
+    expect(verifyWebhook(received, "another-secret")).toBe(false);
+    expect(verifyWebhook(received, "outbound-secret", Date.now() + 10 * 60_000)).toBe(false);
+  });
+
+  it("reports every kind of failure instead of throwing", async () => {
+    process.env.WEBHOOKS_SIGNING_SECRET = "outbound-secret";
+    const send = () => sendWebhook("https://example.com/one", { id: "evt_1", type: "post.published", payload: {} });
+
+    global.fetch = vi.fn().mockResolvedValue(new Response(null, { status: 500 })) as unknown as typeof fetch;
+    expect(await send()).toMatchObject({ ok: false, status: 500, error: "Endpoint answered 500" });
+    global.fetch = vi.fn().mockResolvedValue(new Response(null, { status: 302 })) as unknown as typeof fetch;
+    expect(await send()).toMatchObject({ ok: false, status: 302 });
+    global.fetch = vi.fn().mockRejectedValue(new DOMException("slow", "TimeoutError")) as unknown as typeof fetch;
+    expect(await send()).toMatchObject({ ok: false, status: null, error: "No answer within 10 seconds" });
+    delete process.env.WEBHOOKS_SIGNING_SECRET;
+    expect(await send()).toMatchObject({ ok: false, error: expect.stringContaining("WEBHOOKS_SIGNING_SECRET") });
+  });
+
+  it("reads the configured endpoints and skips unusable ones", () => {
+    process.env.WEBHOOKS_OUTBOUND_URLS = '["https://example.com/one","https://example.com/two","https://example.com/one"]';
+    expect(webhookEndpoints()).toEqual(["https://example.com/one", "https://example.com/two"]);
+    process.env.WEBHOOKS_OUTBOUND_URLS = '["ftp://example.com", 7, "https://ok.example.com"]';
+    expect(webhookEndpoints()).toEqual(["https://ok.example.com"]);
+    for (const broken of ["", "https://example.com", "{}"]) {
+      process.env.WEBHOOKS_OUTBOUND_URLS = broken;
+      expect(webhookEndpoints()).toEqual([]);
+    }
   });
 
   it("validates inbound webhook signatures", async () => {

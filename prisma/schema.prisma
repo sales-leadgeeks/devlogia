@@ -114,6 +114,7 @@ model User {
   isActive        Boolean          @default(true)
   createdAt       DateTime         @default(now())
   posts           Post[]
+  pages           Page[]
   auditLogs       AuditLog[]
   roles           UserRole[]
   aiUsage         AIUsage[]
@@ -210,11 +211,15 @@ model Page {
   contentMdx String      @db.LongText
   status     PostStatus  @default(DRAFT)
   publishedAt DateTime?
+  /// Null for pages created before authorship was recorded, and after the account is deleted.
+  authorId   String?     @db.VarChar(191)
+  author     User?       @relation(fields: [authorId], references: [id], onDelete: SetNull)
   createdAt  DateTime    @default(now())
   updatedAt  DateTime    @updatedAt
   revisions  PageRevision[]
 
   @@index([status, publishedAt])
+  @@index([authorId])
 }
 
 model PostRevision {
@@ -286,9 +291,39 @@ model OutboxEvent {
   lastError String?
   createdAt DateTime @default(now())
   processedAt DateTime?
+  deliveries WebhookDelivery[]
 
   @@index([status, createdAt])
   @@index([eventType, status])
+}
+
+enum WebhookDeliveryStatus {
+  PENDING
+  DELIVERED
+  DEAD
+}
+
+/// One outbox event for one endpoint. Each endpoint succeeds, retries and fails on its own.
+model WebhookDelivery {
+  id            String                @id @default(cuid()) @db.VarChar(191)
+  eventId       String                @db.VarChar(191)
+  event         OutboxEvent           @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  url           String                @db.VarChar(512)
+  status        WebhookDeliveryStatus @default(PENDING)
+  attempts      Int                   @default(0)
+  nextAttemptAt DateTime              @default(now())
+  /// Set while a worker is sending. Expires, so a crashed worker does not block the delivery.
+  lockedUntil   DateTime?
+  responseCode  Int?
+  lastError     String?               @db.VarChar(512)
+  durationMs    Int?
+  deliveredAt   DateTime?
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+
+  @@index([status, nextAttemptAt])
+  @@index([eventId])
+  @@index([createdAt])
 }
 
 model HeadlineVariant {
