@@ -39,7 +39,7 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 | 1.6  | Draft preview access | done | `/api/draft`, its secret and cookie are gone; the editor only uses signed, 15-minute, per-post preview links |  |
 | 1.7  | Auth self-test and cron secrets | done | `/api/auth/self-test` removed; cron secret in headers only, compared in constant time (`publish-scheduled/route.test.ts`) |  |
 | 1.8  | Account security | done | `account.test.ts` (31 cases on MySQL: enumeration, lockout, races, code replay, session revocation, OAuth takeover), `account/__tests__/account.test.ts` (RFC 6238 vectors), `account.spec.ts` (invite to recovery in a browser); pages viewed at 390px and 1440px |  |
-| 1.9  | CSP and origin checks                           | todo   |          |       |
+| 1.9  | CSP and origin checks | done | `headers.test.ts`, `proxy.test.ts`, `security-headers.spec.ts` against the production build: no violations on 22 pages, nonce per response, injected markup and foreign origins refused | See Decisions for static pages |
 | 1.10 | Input validation and error format | done | Every handler uses `route()` with Zod schemas and one error format; `errors.test.ts`, `tests/integration/*` |  |
 | 1.11 | AI audit-log encryption | done | `encryption.test.ts`, `ai-audit.test.ts` (raw rows checked on MySQL, transactions included) | Existing plain rows stay readable and age out with 5.9 |
 | 1.12 | Environment validation                          | todo   |          |       |
@@ -113,6 +113,8 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 - A locked account answers like a wrong password. The owner gets an email, and a password reset ends the lock.
 - Passwords need 12 characters and must not be on a blocklist. There are no character class rules, following NIST SP 800-63B.
 - `uqr` was added for the QR code: it has no dependencies, and an own QR encoder would be more code to maintain.
+- Static and ISR pages keep `'unsafe-inline'` for script elements. Next.js writes page data into inline scripts there. A nonce would make them dynamic, and hashing the finished HTML would also allow whatever was injected into it. Instead they forbid event handlers and eval, and author content is reduced to an allowlist on the server.
+- Embedded code samples run in a sandboxed frame at `/sandbox` without network access.
 
 ## Owner actions
 
