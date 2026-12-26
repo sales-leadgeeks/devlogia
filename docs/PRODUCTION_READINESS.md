@@ -33,7 +33,7 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 | 0.4  | Dependency advisories | done | 7709b1b; `pnpm audit --prod` reports 0 critical, 0 high (15 moderate, 3 low); lint, typecheck, 433 unit tests, build and 28/28 E2E pass on the updated versions | Remaining moderate advisories sit in `@sentry/nextjs` 9 build and OpenTelemetry packages, `@tailwindcss/typography` and `uuid`; revisit with 6.1 |
 | 1.1  | Media import by URL | doing |  |  |
 | 1.2  | Upload content validation                       | todo   |          |       |
-| 1.3  | API cache headers                               | todo   |          |       |
+| 1.3  | API cache headers | done | `cache-policy.test.ts` covers every API route file; `api-cache-headers.spec.ts` checks the headers of the running production build | Reproduced: authenticated responses were `public, s-maxage=60`, and the config rule also overrode handlers that set `no-store` |
 | 1.4  | Privilege gaps G1 to G14                        | todo   |          |       |
 | 1.5  | API key gaps K1 to K3                           | todo   |          |       |
 | 1.6  | Draft preview access                            | todo   |          |       |

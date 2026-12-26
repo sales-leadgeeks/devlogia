@@ -5,6 +5,8 @@ import path from "node:path";
 import type { NextConfig } from "next";
 import createMDX from "@next/mdx";
 
+import { PRIVATE_CACHE_CONTROL, privateApiSource } from "./src/lib/api/cache-policy";
+
 if (!process.env.DATABASE_URL) {
   process.env.DATABASE_URL = "fake://stub";
 }
@@ -93,13 +95,9 @@ const nextConfig: NextConfig = {
         ],
       },
       {
-        source: "/api/(.*)",
-        headers: [
-          {
-            key: "Cache-Control",
-            value: "public, s-maxage=60, stale-while-revalidate=300",
-          },
-        ],
+        // Must stay last: the last matching rule wins.
+        source: privateApiSource(),
+        headers: [{ key: "Cache-Control", value: PRIVATE_CACHE_CONTROL }],
       },
     ];
   },
