@@ -36,7 +36,7 @@ export function PersonalizationSection() {
       <ScrollReveal direction="up">
         <div className="rounded-2xl border border-border bg-gradient-to-br from-primary/5 via-card to-muted/40 p-8 md:p-12 shadow-xl transition-all duration-300 hover:border-primary/30">
           <div className="grid gap-8 md:grid-cols-2 md:items-center">
-            <div className="space-y-6">
+            <div className="min-w-0 space-y-6">
               <div className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
                 ✨ Dynamic Feed Engine
               </div>
@@ -64,7 +64,7 @@ export function PersonalizationSection() {
             </div>
 
             {/* Interactive Demo Box */}
-            <div className="space-y-4 rounded-xl border border-border/80 bg-background/80 p-6 shadow-md backdrop-blur-sm">
+            <div className="min-w-0 space-y-4 rounded-xl border border-border/80 bg-background/80 p-6 shadow-md backdrop-blur-sm">
               <div className="flex items-center justify-between border-b border-border/60 pb-3">
                 <div className="flex items-center gap-2">
                   <span className="relative flex h-2.5 w-2.5">
@@ -81,7 +81,7 @@ export function PersonalizationSection() {
               </div>
 
               {/* Topic Selector Tabs */}
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 {demoRecommendations.map((item, idx) => (
                   <button
                     key={item.topic}

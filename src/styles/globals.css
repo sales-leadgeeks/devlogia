@@ -14,6 +14,8 @@
   --color-card: hsl(var(--card));
   --color-card-foreground: hsl(var(--card-foreground));
   --color-ring: hsl(var(--ring));
+  --color-input: hsl(var(--border));
+  --color-destructive: hsl(var(--destructive));
 }
 
 :root {
@@ -34,6 +36,7 @@
   --surface-subtle: 216 33% 96%;
   --accent-glow: 224 84% 62%;
   --success: 164 71% 32%;
+  --destructive: 0 74% 40%;
   --shadow-color: 222 47% 10%;
   --font-sans:
     "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue",
@@ -61,6 +64,7 @@
   --surface-subtle: 224 35% 12%;
   --accent-glow: 199 92% 66%;
   --success: 160 70% 46%;
+  --destructive: 0 91% 77%;
   --shadow-color: 224 80% 2%;
 }
 
@@ -78,12 +82,12 @@ body {
   background:
     radial-gradient(
       circle at 8% 0%,
-      hsla(var(--primary), 0.09),
+      hsl(var(--primary) / 0.09),
       transparent 24rem
     ),
     radial-gradient(
       circle at 92% 12%,
-      hsla(var(--secondary-foreground), 0.05),
+      hsl(var(--secondary-foreground) / 0.05),
       transparent 22rem
     ),
     hsl(var(--background));
@@ -131,23 +135,23 @@ main {
 }
 
 ::selection {
-  background: hsla(var(--primary), 0.2);
+  background: hsl(var(--primary) / 0.2);
   color: inherit;
 }
 
-.premium-surface {
-  background: hsla(var(--surface-elevated), 0.86);
-  border: 1px solid hsla(var(--border), 0.82);
+@utility premium-surface {
+  background: hsl(var(--surface-elevated) / 0.86);
+  border: 1px solid hsl(var(--border) / 0.82);
   box-shadow:
-    0 1px 2px hsla(var(--shadow-color), 0.04),
-    0 16px 48px hsla(var(--shadow-color), 0.07);
+    0 1px 2px hsl(var(--shadow-color) / 0.04),
+    0 16px 48px hsl(var(--shadow-color) / 0.07);
   backdrop-filter: blur(18px);
 }
 
 .editorial-grid {
   background-image:
-    linear-gradient(hsla(var(--foreground), 0.045) 1px, transparent 1px),
-    linear-gradient(90deg, hsla(var(--foreground), 0.045) 1px, transparent 1px);
+    linear-gradient(hsl(var(--foreground) / 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, hsl(var(--foreground) / 0.045) 1px, transparent 1px);
   background-size: 32px 32px;
 }
 
@@ -220,9 +224,9 @@ main {
 .animate-shimmer {
   background: linear-gradient(
     90deg,
-    hsla(var(--primary), 0) 0%,
-    hsla(var(--primary), 0.25) 50%,
-    hsla(var(--primary), 0) 100%
+    hsl(var(--primary) / 0) 0%,
+    hsl(var(--primary) / 0.25) 50%,
+    hsl(var(--primary) / 0) 100%
   );
   background-size: 200% 100%;
   animation: shimmer 3s infinite linear;
@@ -258,9 +262,9 @@ main {
 
 .interactive-card:hover {
   transform: translateY(-4px);
-  box-shadow: 0 12px 32px -8px hsla(var(--shadow-color), 0.12),
-              0 4px 12px -2px hsla(var(--shadow-color), 0.08);
-  border-color: hsla(var(--primary), 0.4);
+  box-shadow: 0 12px 32px -8px hsl(var(--shadow-color) / 0.12),
+              0 4px 12px -2px hsl(var(--shadow-color) / 0.08);
+  border-color: hsl(var(--primary) / 0.4);
 }
 
 .btn-interactive {
@@ -308,13 +312,15 @@ main {
   }
 }
 
-/* Accessibility: Disable heavy motion when prefers-reduced-motion is requested */
+/* Nothing moves for people who asked their system for less motion. */
 @media (prefers-reduced-motion: reduce) {
-  .animate-shimmer,
-  .animate-float,
-  .animate-pulse-subtle,
-  .animated-gradient-text {
-    animation: none !important;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 
   .interactive-card:hover,
@@ -324,3 +330,28 @@ main {
   }
 }
 
+
+/* Swagger UI brings its own light colors. Some of them are too pale to read. */
+.swagger-light {
+  color-scheme: light;
+
+  .swagger-ui .info a,
+  .swagger-ui .info .link,
+  .swagger-ui .info .url {
+    color: #1d5a9e;
+  }
+
+  .swagger-ui .info .title small,
+  .swagger-ui .info .title small.version-stamp {
+    background: #334155;
+  }
+
+  .swagger-ui .btn.authorize {
+    border-color: #0b6b45;
+    color: #0b6b45;
+  }
+
+  .swagger-ui .btn.authorize svg {
+    fill: #0b6b45;
+  }
+}

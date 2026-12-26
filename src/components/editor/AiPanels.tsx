@@ -41,7 +41,6 @@ const atCursor = (state: TextState): TextState => ({ ...state, start: state.end 
 export function AiPanels({ isEnabled, user, post, field, onChange, onKeywords }: AiPanelsProps) {
   const [previousContent, setPreviousContent] = useState<string | null>(null);
   const [faqs, setFaqs] = useState<readonly string[]>([]);
-  const isDisabled = !isEnabled || !can(user, "ai:use");
 
   function apply(mode: ApplyMode, text: string) {
     setPreviousContent(post.contentMdx);
@@ -66,10 +65,18 @@ export function AiPanels({ isEnabled, user, post, field, onChange, onKeywords }:
     }
   }
 
+  if (!can(user, "ai:use")) {
+    return null;
+  }
+  if (!isEnabled) {
+    // Buttons that never work would only be in the way.
+    return <p className="text-xs text-muted-foreground">AI help for writing is not set up on this site.</p>;
+  }
+
   return (
     <>
       <AssistantPanel
-        disabled={isDisabled}
+        disabled={false}
         postId={post.id}
         title={post.title}
         summary={post.summary}
@@ -88,13 +95,13 @@ export function AiPanels({ isEnabled, user, post, field, onChange, onKeywords }:
         </div>
       ) : null}
       <ToneStylePanel
-        disabled={isDisabled}
+        disabled={false}
         postId={post.id}
         content={post.contentMdx}
         onApply={(text) => apply("replace-all", text)}
       />
       <SeoOptimizerPanel
-        disabled={isDisabled}
+        disabled={false}
         postId={post.id}
         title={post.title}
         summary={post.summary}
@@ -117,7 +124,7 @@ export function AiPanels({ isEnabled, user, post, field, onChange, onKeywords }:
         </div>
       ) : null}
       <OutlineHeadlinePanel
-        disabled={isDisabled}
+        disabled={false}
         postId={post.id}
         title={post.title}
         summary={post.summary}

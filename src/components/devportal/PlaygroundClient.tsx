@@ -135,7 +135,11 @@ export function PlaygroundClient({ schemaUrl, tokenEndpoint, sandboxKey }: Playg
           {error}
         </div>
       ) : null}
-      <div ref={containerRef} className="min-h-[600px] overflow-hidden rounded-lg border border-border bg-background" />
+      <div
+        ref={containerRef}
+        // Swagger UI only comes in light colors.
+        className="swagger-light min-h-[600px] overflow-hidden rounded-lg border border-border bg-white text-slate-900"
+      />
     </div>
   );
 }

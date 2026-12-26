@@ -157,7 +157,7 @@ export function ContentField({ value, onChange, field }: ContentFieldProps) {
         <div aria-busy={preview.isLoading} className="min-h-[420px] rounded-lg border border-border bg-background p-6">
           {preview.isLoading ? <p className="text-sm text-muted-foreground">Rendering…</p> : null}
           {preview.error ? (
-            <p role="alert" className="whitespace-pre-wrap text-sm text-red-600 dark:text-red-400">
+            <p role="alert" className="whitespace-pre-wrap text-sm text-destructive">
               {preview.error}
             </p>
           ) : null}
@@ -172,7 +172,9 @@ export function ContentField({ value, onChange, field }: ContentFieldProps) {
               <button
                 key={command.id}
                 type="button"
-                aria-label={command.label}
+                // Voice control finds a button by what is written on it, so "H2" stays the name and the
+                // title explains it. A name may only add to the text, like "Bold" does to "B".
+                aria-label={/[a-z0-9]/i.test(command.symbol ?? "") && !command.label.startsWith(command.symbol ?? "") ? undefined : command.label}
                 title={command.shortcut ? `${command.label} (Ctrl+${command.shortcut.toUpperCase()})` : command.label}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => runCommand(command)}
@@ -238,7 +240,7 @@ export function ContentField({ value, onChange, field }: ContentFieldProps) {
       </p>
       {isUploading ? <p className="text-xs text-muted-foreground">Uploading image…</p> : null}
       {uploadError ? (
-        <p role="alert" className="text-xs text-red-600 dark:text-red-400">
+        <p role="alert" className="text-xs text-destructive">
           {uploadError}
         </p>
       ) : null}

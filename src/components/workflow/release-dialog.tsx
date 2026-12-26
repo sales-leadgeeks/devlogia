@@ -68,7 +68,7 @@ export function ReleaseDialog(props: ReleaseDialogProps) {
           <div className="space-y-2">
             <ScheduleField label="Publish at" value={publishAt} onChange={setPublishAt} />
             {publishAt && !hasValidTime ? (
-              <p role="alert" className="text-xs text-red-600 dark:text-red-400">
+              <p role="alert" className="text-xs text-destructive">
                 Choose a time in the future.
               </p>
             ) : null}

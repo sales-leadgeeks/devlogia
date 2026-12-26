@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { PageHeader } from "@/components/admin/PageHeader";
 import { AuthorSection } from "@/components/account/AuthorSection";
 import { MfaSection } from "@/components/account/MfaSection";
 import { PasswordSection } from "@/components/account/PasswordSection";
@@ -44,7 +45,7 @@ export default async function AccountPage() {
 
   return (
     <div className="space-y-8">
-      <h1 className="text-2xl font-semibold tracking-tight">Your account</h1>
+      <PageHeader title="Your account" />
       <div>
         <ProfileSection
           name={account.name ?? ""}

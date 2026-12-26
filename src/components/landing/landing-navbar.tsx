@@ -15,7 +15,6 @@ export function LandingNavbar() {
         <Link
           href="/"
           className="group flex items-center gap-3"
-          aria-label={`${siteConfig.name} home`}
         >
           <span className="grid h-9 w-9 place-items-center rounded-xl bg-foreground text-sm font-bold text-background shadow-lg shadow-foreground/10 transition-transform group-hover:-rotate-3">
             D

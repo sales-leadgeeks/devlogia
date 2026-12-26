@@ -1,6 +1,7 @@
 import type { CommentStatus } from "@prisma/client";
 import type { Metadata } from "next";
 
+import { PageHeader } from "@/components/admin/PageHeader";
 import { CommentsManager } from "@/components/admin/CommentsManager";
 import { DatabaseNotice } from "@/components/admin/DatabaseNotice";
 import { CursorNav, EmptyList, FilterTabs, ListSearch } from "@/components/admin/list-controls";
@@ -49,16 +50,20 @@ export default async function CommentsPage({ searchParams }: CommentsPageProps) 
 
   return (
     <div className="space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Comments moderation</h1>
-        <p className="text-sm text-muted-foreground">
-          {scope === "own" ? "The discussion on your posts." : "What readers write, before others can see it."}
-        </p>
-      </header>
+      <PageHeader title="Comments moderation">
+        {scope === "own" ? "The discussion on your posts." : "What readers write, before others can see it."}
+      </PageHeader>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <FilterTabs tabs={tabs.map((tab) => ({ ...tab, href: href({ status: tab.view }), isCurrent: view === tab.view }))} />
-        <ListSearch label="Search comments" placeholder="Name, email, text or post" query={search} keep={{ status: view }} />
+        <FilterTabs
+          tabs={tabs.map((tab) => ({ ...tab, href: href({ status: tab.view }), isCurrent: view === tab.view }))}
+        />
+        <ListSearch
+          label="Search comments"
+          placeholder="Name, email, text or post"
+          query={search}
+          keep={{ status: view }}
+        />
       </div>
 
       {comments.length > 0 ? (

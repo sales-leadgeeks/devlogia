@@ -76,7 +76,7 @@ export function InteractiveCodeBlock({ children, ...props }: React.ComponentProp
               type="button"
               onClick={() => void handleRunCode()}
               disabled={isRunning || !codeString.trim()}
-              className="flex items-center gap-1.5 rounded-lg bg-emerald-500/15 px-2.5 py-1 text-xs font-semibold text-emerald-600 transition hover:bg-emerald-500/25 dark:text-emerald-400"
+              className="flex items-center gap-1.5 rounded-lg bg-emerald-500/15 px-2.5 py-1 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-500/25 dark:text-emerald-300"
             >
               <span>{isRunning ? "Running…" : "Run code"}</span>
             </button>

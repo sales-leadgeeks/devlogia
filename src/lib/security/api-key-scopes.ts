@@ -61,6 +61,15 @@ export type ApiKeyRecord = {
   createdById?: string | null;
 };
 
+/** A record as the browser may see it: without `key`, which is the plaintext for environment keys. */
+export type PublicApiKey = Omit<ApiKeyRecord, "key">;
+
+export function withoutSecret(record: ApiKeyRecord): PublicApiKey {
+  const copy: Partial<ApiKeyRecord> = { ...record };
+  delete copy.key;
+  return copy as PublicApiKey;
+}
+
 export function maskKey(key: string): string {
   if (key.length <= 8) {
     return "••••••••";

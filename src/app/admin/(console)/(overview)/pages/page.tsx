@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { PageHeader } from "@/components/admin/PageHeader";
 import { DatabaseNotice } from "@/components/admin/DatabaseNotice";
 import { CursorNav, EmptyList, FilterTabs, ListSearch } from "@/components/admin/list-controls";
 import { buttonVariants } from "@/components/ui/button";
@@ -29,17 +30,20 @@ export default async function PagesPage({ searchParams }: { readonly searchParam
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Pages</h1>
-          <p className="text-sm text-muted-foreground">Standing content such as About and Contact.</p>
-        </div>
-        {can(user, "page:create") ? (
-          <Link href="/admin/pages/new" className={buttonVariants()}>
-            New page
-          </Link>
-        ) : null}
-      </header>
+      <PageHeader
+        title="Pages"
+        actions={
+          <>
+            {can(user, "page:create") ? (
+              <Link href="/admin/pages/new" className={buttonVariants()}>
+                New page
+              </Link>
+            ) : null}
+          </>
+        }
+      >
+        Standing content such as About and Contact.
+      </PageHeader>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <FilterTabs
           tabs={[
@@ -54,7 +58,9 @@ export default async function PagesPage({ searchParams }: { readonly searchParam
         <ListSearch label="Search pages" placeholder="Title or address" query={search} keep={{ status }} />
       </div>
       {pages.length === 0 ? (
-        <EmptyList>{search || status ? "No page matches." : "No pages yet. An About page is a good first one."}</EmptyList>
+        <EmptyList>
+          {search || status ? "No page matches." : "No pages yet. An About page is a good first one."}
+        </EmptyList>
       ) : (
         <ul className="divide-y divide-border rounded-xl border border-border">
           {pages.map((page) => (

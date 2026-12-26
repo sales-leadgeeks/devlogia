@@ -5,7 +5,7 @@ import { expectSaved, publishWithoutReview } from "./helpers";
 
 test("admin can create and publish a post", async ({ page }) => {
   await loginAsSuperadmin(page);
-  await expect(page.getByRole("heading", { name: /content health/i })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Recent updates" })).toBeVisible();
 
   await page.goto("/admin/posts/new");
   await expect(page.getByRole("heading", { name: /create a new post/i })).toBeVisible();

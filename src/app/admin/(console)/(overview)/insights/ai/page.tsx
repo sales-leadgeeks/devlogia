@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 
+import { PageHeader } from "@/components/admin/PageHeader";
 import { requirePageAccess } from "@/lib/auth/page-guard";
 import { buildMetadata } from "@/lib/seo";
 import { getCreatorInsightSnapshot } from "@/lib/personalization/insights";
@@ -18,12 +19,9 @@ export default async function AiInsightsPage() {
 
   return (
     <div className="space-y-8">
-      <header className="space-y-2">
-        <h1 className="text-lg font-semibold">AI predictive insights</h1>
-        <p className="text-sm text-muted-foreground">
-          Forecast click-through rates, dwell time, and engagement probability before you publish.
-        </p>
-      </header>
+      <PageHeader title="AI predictive insights">
+        Forecast click-through rates, dwell time, and engagement probability before you publish.
+      </PageHeader>
       <nav className="flex gap-4 text-sm">
         <Link href="/admin/insights" className="text-muted-foreground hover:text-foreground">
           Overview
@@ -36,10 +34,12 @@ export default async function AiInsightsPage() {
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
             <h2 className="text-base font-semibold">Upcoming performance</h2>
-            <p className="text-xs text-muted-foreground">Model: {snapshot.model} · Updated <LocalTime value={snapshot.refreshedAt} /></p>
+            <p className="text-xs text-muted-foreground">
+              Model: {snapshot.model} · Updated <LocalTime value={snapshot.refreshedAt} />
+            </p>
           </div>
         </div>
-        <div className="overflow-x-auto">
+        <div tabIndex={0} role="region" aria-label="Models" className="overflow-x-auto">
           <table className="min-w-full text-left text-sm">
             <thead className="text-xs uppercase text-muted-foreground">
               <tr>

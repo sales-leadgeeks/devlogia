@@ -35,7 +35,7 @@ export function DeveloperPortalLayout({ children, activePath }: DeveloperPortalL
       <aside className="w-full shrink-0 lg:w-64 lg:border-r lg:border-border lg:pr-6">
         <div className="sticky top-24 flex flex-col gap-6">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">Devlogia Developer Portal</h1>
+            <p className="text-lg font-semibold tracking-tight">Developer portal</p>
             <p className="mt-2 text-sm text-muted-foreground">
               Build, test, and launch integrations with docs, playground, submissions, and tooling in one place.
             </p>
@@ -70,7 +70,7 @@ export function DeveloperPortalLayout({ children, activePath }: DeveloperPortalL
           </nav>
         </div>
       </aside>
-      <main className="w-full flex-1 lg:pl-6">{children}</main>
+      <div className="min-w-0 flex-1 lg:pl-6">{children}</div>
     </div>
   );
 }

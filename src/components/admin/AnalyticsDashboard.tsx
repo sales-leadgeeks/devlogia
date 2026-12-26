@@ -66,7 +66,7 @@ export function AnalyticsDashboard() {
 
   if (state.status === "error") {
     return (
-      <div className="rounded-md border border-red-200 bg-red-50 p-6 text-sm text-red-700" role="alert" data-testid="analytics-error">
+      <div className="rounded-md border border-destructive/40 bg-destructive/10 p-6 text-sm text-destructive" role="alert" data-testid="analytics-error">
         <p className="font-semibold">Analytics unavailable</p>
         <p>{state.error}</p>
       </div>

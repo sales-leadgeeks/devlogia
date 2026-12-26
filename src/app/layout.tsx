@@ -3,10 +3,10 @@ import type { ReactNode } from "react";
 import { ThemeProvider } from "@/components/theme/theme-provider";
 import { ThemeScript } from "@/components/theme/theme-script";
 import { SkipLink } from "@/components/ui/skip-link";
+import { Toaster } from "@/components/ui/toaster";
 import { buildMetadata } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 import "@/styles/globals.css";
-import { Toaster } from "sonner";
 
 export const metadata = buildMetadata();
 
@@ -24,7 +24,7 @@ export default function RootLayout({ children }: RootLayoutProps) {
         <ThemeProvider>
           <SkipLink />
           {children}
-          <Toaster richColors position="top-center" toastOptions={{ duration: 3200 }} />
+          <Toaster />
         </ThemeProvider>
       </body>
     </html>

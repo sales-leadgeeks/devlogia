@@ -95,7 +95,7 @@ test("visual smoke screenshots", async ({ page }, testInfo) => {
   await loginAsSuperadmin(page);
   await expect(page).not.toHaveURL(/email=|password=/);
   await expect(
-    page.getByRole("heading", { name: /content health/i }),
+    page.getByRole("heading", { name: "Recent updates" }),
   ).toBeVisible();
   await attachScreenshot(page, testInfo, "admin-dashboard");
 

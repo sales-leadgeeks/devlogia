@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Analytics } from "@/components/analytics";
 import { JsonLd } from "@/components/json-ld";
 import { TelemetryProvider } from "@/components/telemetry-provider";
+import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { LandingNavbar } from "@/components/landing/landing-navbar";
 import { CommandPalette } from "@/components/navigation/CommandPalette";
 import { isBetaModuleEnabled } from "@/lib/feature-flags";
@@ -50,14 +51,14 @@ export function PublicShell({ children }: PublicShellProps) {
                     {siteConfig.name}
                   </span>
                 </div>
-                <p className="text-sm leading-7 text-background/65">
+                <p className="text-sm leading-7 text-background/75">
                   A publishing workspace for teams who believe thoughtful ideas
                   deserve exceptional presentation.
                 </p>
               </div>
               <div className="space-y-4">
-                <h3 className="text-sm font-semibold">Product</h3>
-                <ul className="space-y-3 text-sm text-background/60">
+                <h2 className="text-sm font-semibold">Product</h2>
+                <ul className="space-y-3 text-sm text-background/75">
                   <li>
                     <Link
                       href="/#features"
@@ -89,8 +90,8 @@ export function PublicShell({ children }: PublicShellProps) {
                 </ul>
               </div>
               <div className="space-y-4">
-                <h3 className="text-sm font-semibold">Resources</h3>
-                <ul className="space-y-3 text-sm text-background/60">
+                <h2 className="text-sm font-semibold">Resources</h2>
+                <ul className="space-y-3 text-sm text-background/75">
                   {showDeveloperDocs ? (
                     <li>
                       <Link
@@ -120,8 +121,8 @@ export function PublicShell({ children }: PublicShellProps) {
                 </ul>
               </div>
               <div className="space-y-4">
-                <h3 className="text-sm font-semibold">Company</h3>
-                <ul className="space-y-3 text-sm text-background/60">
+                <h2 className="text-sm font-semibold">Company</h2>
+                <ul className="space-y-3 text-sm text-background/75">
                   <li>
                     <Link
                       href="/subscribe"
@@ -141,8 +142,8 @@ export function PublicShell({ children }: PublicShellProps) {
                 </ul>
               </div>
               <div className="space-y-4">
-                <h3 className="text-sm font-semibold">Legal</h3>
-                <ul className="space-y-3 text-sm text-background/60">
+                <h2 className="text-sm font-semibold">Legal</h2>
+                <ul className="space-y-3 text-sm text-background/75">
                   <li>
                     <Link
                       href="/subscribe"
@@ -162,12 +163,12 @@ export function PublicShell({ children }: PublicShellProps) {
                 </ul>
               </div>
             </div>
-            <div className="flex flex-col gap-3 pt-8 text-xs text-background/50 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-3 pt-8 text-xs text-background/70 sm:flex-row sm:items-center sm:justify-between">
               <p>
                 © {new Date().getFullYear()} {siteConfig.name}. Built for deep
                 writing.
               </p>
-              <p>Clarity in every detail.</p>
+              <ThemeToggle />
             </div>
           </div>
         </footer>

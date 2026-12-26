@@ -175,9 +175,9 @@ export function FederationDashboard() {
       </div>
 
       {state.error && (
-        <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-red-900">
+        <div className="rounded-2xl border border-destructive/40 bg-destructive/10 p-4 text-destructive">
           <p className="text-sm font-medium">Federation data unavailable</p>
-          <p className="text-xs text-red-800/80">{state.error}</p>
+          <p className="text-xs text-destructive">{state.error}</p>
         </div>
       )}
 

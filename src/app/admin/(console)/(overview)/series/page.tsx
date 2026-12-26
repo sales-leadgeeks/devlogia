@@ -1,12 +1,16 @@
 import type { Metadata } from "next";
 
+import { PageHeader } from "@/components/admin/PageHeader";
 import { DatabaseNotice } from "@/components/admin/DatabaseNotice";
 import { SeriesManager } from "@/components/admin/SeriesManager";
 import { requirePageAccess } from "@/lib/auth/page-guard";
 import { isDatabaseEnabled, prisma } from "@/lib/prisma";
 import { buildMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = buildMetadata({ title: "Series", description: "Posts that belong together, in order." });
+export const metadata: Metadata = buildMetadata({
+  title: "Series",
+  description: "Posts that belong together, in order.",
+});
 
 export default async function SeriesPage() {
   await requirePageAccess("series:manage");
@@ -28,12 +32,9 @@ export default async function SeriesPage() {
   });
   return (
     <div className="space-y-6">
-      <header className="space-y-2">
-        <h1 className="text-2xl font-semibold tracking-tight">Series</h1>
-        <p className="text-sm text-muted-foreground">
-          Posts that belong together, in order. To start a series, enter its title in the settings of a post.
-        </p>
-      </header>
+      <PageHeader title="Series">
+        Posts that belong together, in order. To start a series, enter its title in the settings of a post.
+      </PageHeader>
       <SeriesManager series={series} />
     </div>
   );

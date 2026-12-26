@@ -121,6 +121,7 @@
   },
   "devDependencies": {
     "@apidevtools/swagger-parser": "^12.1.0",
+    "@axe-core/playwright": "4.14.1",
     "@mdx-js/loader": "^3.1.1",
     "@next/mdx": "^16.5.3",
     "@playwright/test": "1.63.0",

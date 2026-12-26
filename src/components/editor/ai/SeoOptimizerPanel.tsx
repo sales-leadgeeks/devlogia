@@ -84,7 +84,7 @@ export function SeoOptimizerPanel({ disabled, postId, title, summary, slug, cont
       <Button type="button" size="sm" onClick={runSeo} disabled={disabled || loading}>
         {loading ? "Optimizing…" : "Optimize SEO"}
       </Button>
-      {error ? <p className="text-xs text-red-500">{error}</p> : null}
+      {error ? <p className="text-xs text-destructive">{error}</p> : null}
       {suggestion ? (
         <div className="space-y-2 text-xs">
           <div className="space-y-1">
@@ -100,7 +100,7 @@ export function SeoOptimizerPanel({ disabled, postId, title, summary, slug, cont
             <Input value={suggestion.slug} readOnly />
             <p className="text-[11px] text-muted-foreground">Current slug: {slug || "(auto)"}</p>
             {suggestion.validation && !suggestion.validation.slugAvailable ? (
-              <p className="text-[11px] text-red-500">Slug adjusted to avoid duplication.</p>
+              <p className="text-[11px] text-destructive">Slug adjusted to avoid duplication.</p>
             ) : null}
           </div>
           <div className="space-y-1">

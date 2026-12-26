@@ -97,7 +97,7 @@ export function OutlineHeadlinePanel({ disabled, postId, title, summary, tags, o
         <Badge variant={disabled ? "warning" : "default"}>{disabled ? "Disabled" : "Active"}</Badge>
       </div>
       <p className="text-xs text-muted-foreground">Quickly scaffold outlines and headline variants ready for A/B testing.</p>
-      {error ? <p className="text-xs text-red-500">{error}</p> : null}
+      {error ? <p className="text-xs text-destructive">{error}</p> : null}
       <div className="space-y-2 rounded-md border border-dashed border-border p-3 text-xs">
         <div className="flex items-center justify-between">
           <h3 className="font-medium">Outline</h3>

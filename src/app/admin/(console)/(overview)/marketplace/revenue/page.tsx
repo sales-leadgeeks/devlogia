@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { PageHeader } from "@/components/admin/PageHeader";
 import { RevenueDashboard } from "@/components/admin/RevenueDashboard";
 import { requirePageAccess } from "@/lib/auth/page-guard";
 import { billingFrontendEnabled } from "@/lib/features";
@@ -20,13 +21,9 @@ export default async function MarketplaceRevenuePage() {
 
   return (
     <div className="space-y-8">
-      <header className="space-y-2">
-        <h1 className="text-lg font-semibold">Marketplace revenue</h1>
-        <p className="text-sm text-muted-foreground">
-          Review orders, revenue split, and payouts across all plugins and
-          extensions.
-        </p>
-      </header>
+      <PageHeader title="Marketplace revenue">
+        Review orders, revenue split, and payouts across all plugins and extensions.
+      </PageHeader>
       <RevenueDashboard />
     </div>
   );

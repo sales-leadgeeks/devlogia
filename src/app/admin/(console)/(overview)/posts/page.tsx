@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { PageHeader } from "@/components/admin/PageHeader";
 import { BulkPostManager } from "@/components/admin/BulkPostManager";
 import { DatabaseNotice } from "@/components/admin/DatabaseNotice";
 import { CursorNav, FilterTabs, ListSearch } from "@/components/admin/list-controls";
@@ -35,19 +36,20 @@ export default async function PostsPage({ searchParams }: { readonly searchParam
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Posts</h1>
-          <p className="text-sm text-muted-foreground">
-            {scope === "own" ? "Everything you have written." : "Draft, schedule, and publish posts from a single view."}
-          </p>
-        </div>
-        {can(user, "post:create") ? (
-          <Link href="/admin/posts/new" className={buttonVariants()}>
-            New post
-          </Link>
-        ) : null}
-      </div>
+      <PageHeader
+        title="Posts"
+        actions={
+          <>
+            {can(user, "post:create") ? (
+              <Link href="/admin/posts/new" className={buttonVariants()}>
+                New post
+              </Link>
+            ) : null}
+          </>
+        }
+      >
+        {scope === "own" ? "Everything you have written." : "Draft, schedule, and publish posts from a single view."}
+      </PageHeader>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <FilterTabs
           tabs={[

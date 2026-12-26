@@ -1,6 +1,6 @@
-
+import { PageHeader } from "@/components/admin/PageHeader";
 import { DatabaseNotice } from "@/components/admin/DatabaseNotice";
-import { CursorNav } from "@/components/admin/list-controls";
+import { CursorNav, EmptyList } from "@/components/admin/list-controls";
 import { requirePageAccess } from "@/lib/auth/page-guard";
 import { buildMetadata } from "@/lib/seo";
 import { listWorkspaces } from "@/lib/collaboration/workspace";
@@ -49,9 +49,9 @@ export default async function WorkspacesPage({ searchParams }: PageProps) {
 
   if (!selectedTenantId) {
     return (
-      <div className="space-y-4 rounded-lg border border-border bg-card p-6 text-sm text-muted-foreground">
-        <p className="font-medium text-foreground">No tenants found</p>
-        <p>Create a tenant to configure collaboration workspaces.</p>
+      <div className="space-y-6">
+        <PageHeader title="Collaboration dashboard" />
+        <EmptyList>There is no organization yet that could use this.</EmptyList>
       </div>
     );
   }
@@ -67,14 +67,14 @@ export default async function WorkspacesPage({ searchParams }: PageProps) {
 
   return (
     <div className="space-y-8">
-      <header className="space-y-3">
-        <div>
-          <h1 className="text-lg font-semibold">Collaboration dashboard</h1>
-          <p className="text-sm text-muted-foreground">
-            Review workspace membership, active sessions, and real-time presence health.
-          </p>
-        </div>
-        <form className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 sm:flex-row sm:items-end" method="get">
+      <div className="space-y-3">
+        <PageHeader title="Collaboration dashboard">
+          Review workspace membership, active sessions, and real-time presence health.
+        </PageHeader>
+        <form
+          className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 sm:flex-row sm:items-end"
+          method="get"
+        >
           <label className="flex w-full flex-col gap-1 text-sm sm:w-64">
             <span className="font-medium text-muted-foreground">Tenant</span>
             <select
@@ -106,7 +106,7 @@ export default async function WorkspacesPage({ searchParams }: PageProps) {
             Apply filters
           </button>
         </form>
-      </header>
+      </div>
 
       <section className="space-y-3">
         <header className="flex items-center justify-between">
@@ -115,7 +115,12 @@ export default async function WorkspacesPage({ searchParams }: PageProps) {
             Updated {filtered.length ? formatDate(filtered[0]?.createdAt ?? new Date()) : "recently"}
           </span>
         </header>
-        <div className="overflow-x-auto rounded-lg border border-border">
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label="Workspaces"
+          className="overflow-x-auto rounded-lg border border-border"
+        >
           <table className="min-w-full divide-y divide-border text-sm">
             <thead className="bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground">
               <tr>

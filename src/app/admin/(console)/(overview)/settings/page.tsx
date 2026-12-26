@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { PageHeader } from "@/components/admin/PageHeader";
 import { AIPrivacyForm } from "@/components/admin/AIPrivacyForm";
 import { CommentSettingsForm } from "@/components/admin/CommentSettingsForm";
 import { DatabaseNotice } from "@/components/admin/DatabaseNotice";
@@ -24,7 +25,7 @@ export default async function SettingsPage() {
 
   return (
     <div className="space-y-8">
-      <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
+      <PageHeader title="Settings" />
       <div>
         <Section title="Comments" description="Who may comment, and what readers see right away.">
           <CommentSettingsForm initial={comments} />

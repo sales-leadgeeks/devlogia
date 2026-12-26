@@ -111,7 +111,7 @@ export function ToneStylePanel({ disabled, postId, content, onApply }: ToneStyle
       <Button type="button" size="sm" onClick={runAnalysis} disabled={disabled || loading}>
         {loading ? "Analyzing…" : "Analyze tone"}
       </Button>
-      {error ? <p className="text-xs text-red-500">{error}</p> : null}
+      {error ? <p className="text-xs text-destructive">{error}</p> : null}
       {analysis ? (
         <div className="space-y-3 rounded-md border border-dashed border-border p-3 text-xs">
           <div className="flex flex-wrap items-center gap-2">

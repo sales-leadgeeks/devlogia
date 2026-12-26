@@ -69,7 +69,7 @@ export function NewsletterForm() {
       {message ? (
         <p
           id="newsletter-feedback"
-          className={`text-sm ${status === "error" ? "text-red-500" : "text-emerald-500"}`}
+          className={`text-sm ${status === "error" ? "text-destructive" : "text-emerald-500"}`}
           role={status === "error" ? "alert" : "status"}
         >
           {message}

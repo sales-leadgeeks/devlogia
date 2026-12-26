@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { PageHeader } from "@/components/admin/PageHeader";
 import { DatabaseNotice } from "@/components/admin/DatabaseNotice";
 import { CursorNav, ListSearch } from "@/components/admin/list-controls";
 import { UserRoleManager } from "@/components/admin/UserRoleManager";
@@ -24,14 +25,14 @@ export default async function UsersPage({ searchParams }: { readonly searchParam
   }
   const { user } = await requirePageAccess("user:list");
   const { search, cursor, href } = await readListParams(searchParams, "/admin/users");
-  const [{ users, nextCursor }, invites] = await Promise.all([listUsers({ search, cursor, limit: PAGE_SIZE }), listInvites()]);
+  const [{ users, nextCursor }, invites] = await Promise.all([
+    listUsers({ search, cursor, limit: PAGE_SIZE }),
+    listInvites(),
+  ]);
 
   return (
     <div className="space-y-8">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Team roles</h1>
-        <p className="text-sm text-muted-foreground">Who can work on this site, and what they may do.</p>
-      </header>
+      <PageHeader title="Team roles">Who can work on this site, and what they may do.</PageHeader>
       <UserRoleManager
         currentUserId={user.id}
         assignableRoles={assignableRoles(user.role)}

@@ -1,5 +1,6 @@
 import type { PostStatus } from "@prisma/client";
 
+import { PageHeader } from "@/components/admin/PageHeader";
 import { DatabaseNotice } from "@/components/admin/DatabaseNotice";
 import { EditorialReviewQueue, type ReviewItem } from "@/components/admin/EditorialReviewQueue";
 import { requirePageAccess } from "@/lib/auth/page-guard";
@@ -24,7 +25,11 @@ export default async function EditorialReviewsPage() {
   }
 
   const author = { select: { email: true } } as const;
-  const queue = { where: { status: { in: QUEUE_STATUSES } }, orderBy: { updatedAt: "asc" }, take: QUEUE_LIMIT } as const;
+  const queue = {
+    where: { status: { in: QUEUE_STATUSES } },
+    orderBy: { updatedAt: "asc" },
+    take: QUEUE_LIMIT,
+  } as const;
   const [posts, pages] = await Promise.all([
     prisma.post.findMany({
       ...queue,
@@ -50,18 +55,15 @@ export default async function EditorialReviewsPage() {
     tags: "tags" in row ? row.tags.map(({ tag }) => tag.name) : [],
     feedback: feedback.get(row.id) ?? null,
   });
-  const items = [...posts.map((post) => toItem("post", post)), ...pages.map((page) => toItem("page", page))].sort((a, b) =>
-    a.updatedAt.localeCompare(b.updatedAt),
+  const items = [...posts.map((post) => toItem("post", post)), ...pages.map((page) => toItem("page", page))].sort(
+    (a, b) => a.updatedAt.localeCompare(b.updatedAt),
   );
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Editorial Review Queue</h1>
-        <p className="text-sm text-muted-foreground">
-          Work that was submitted waits here until somebody other than its author approves it.
-        </p>
-      </div>
+      <PageHeader title="Editorial Review Queue">
+        Work that was submitted waits here until somebody other than its author approves it.
+      </PageHeader>
       <EditorialReviewQueue items={items} user={{ id: user.id, role: user.role }} />
     </div>
   );

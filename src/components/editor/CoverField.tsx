@@ -69,7 +69,7 @@ export function CoverField({ value, onChange }: CoverFieldProps) {
         {isUpdated && !isUploading && !error ? "Cover image updated." : ""}
       </p>
       {error ? (
-        <p role="alert" className="text-xs text-red-600 dark:text-red-400">
+        <p role="alert" className="text-xs text-destructive">
           {error}
         </p>
       ) : null}

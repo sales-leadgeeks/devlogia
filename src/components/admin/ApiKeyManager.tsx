@@ -1,417 +1,361 @@
 "use client";
 
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
+import { FormError } from "@/components/account/AuthCard";
+import { EmptyList } from "@/components/admin/list-controls";
+import { PageHeader } from "@/components/admin/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Dialog } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { LocalTime } from "@/components/ui/local-time";
-import { fetchJson } from "@/lib/client/fetch-json";
+import { Select } from "@/components/ui/select";
+import { sendJson } from "@/lib/client/fetch-json";
+import { useAction } from "@/lib/hooks/use-action";
 import {
   AVAILABLE_SCOPES,
   ROTATION_OVERLAP_HOURS,
-  type ApiKeyRecord,
   type ApiKeyScope,
+  type PublicApiKey,
 } from "@/lib/security/api-key-scopes";
 
 type ApiKeyManagerProps = {
-  initialKeys: ApiKeyRecord[];
+  readonly keys: readonly PublicApiKey[];
   /** Whether the signed-in user may issue, rotate and revoke keys. */
-  canManage: boolean;
+  readonly canManage: boolean;
   /** Scopes they may put on a key. */
-  grantableScopes: readonly ApiKeyScope[];
+  readonly grantableScopes: readonly ApiKeyScope[];
 };
 
-function errorMessage(error: unknown, fallback: string) {
-  return error instanceof Error && error.message ? error.message : fallback;
-}
+type Issued = { readonly name: string; readonly secret: string };
+type Confirmation = { readonly action: "rotate" | "revoke"; readonly key: PublicApiKey };
 
-export function ApiKeyManager({ initialKeys, canManage, grantableScopes }: ApiKeyManagerProps) {
+export function ApiKeyManager({ keys, canManage, grantableScopes }: ApiKeyManagerProps) {
+  const router = useRouter();
   const [now] = useState(() => Date.now());
-  const [keys, setKeys] = useState<ApiKeyRecord[]>(initialKeys);
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [nameInput, setNameInput] = useState("");
-  const [selectedScopes, setSelectedScopes] = useState<ApiKeyScope[]>(["posts:read"]);
-  const [expiresDays, setExpiresDays] = useState<number | null>(30);
-  const [isGenerating, setIsGenerating] = useState(false);
-  const [newlySecretKey, setNewlySecretKey] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [issued, setIssued] = useState<Issued | null>(null);
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const { isPending, error, run } = useAction();
 
-  const envKeys = keys.filter((k) => k.source === "env");
-  const managedKeys = keys.filter((k) => k.source === "managed");
-  const isExpired = (key: ApiKeyRecord) => key.expiresAt !== null && new Date(key.expiresAt).getTime() <= now;
+  const fromEnvironment = keys.filter((key) => key.source === "env");
+  const managed = keys.filter((key) => key.source === "managed");
+  const isExpired = (key: PublicApiKey) => key.expiresAt !== null && new Date(key.expiresAt).getTime() <= now;
 
-  function toggleScope(scope: ApiKeyScope) {
-    setSelectedScopes((prev) =>
-      prev.includes(scope) ? prev.filter((s) => s !== scope) : [...prev, scope],
+  async function confirm({ action, key }: Confirmation) {
+    const url = `/api/admin/api-keys/${key.id}`;
+    const result = await run(() =>
+      action === "rotate"
+        ? sendJson<{ secretKey: string }>("POST", `${url}/rotate`)
+        : sendJson<{ secretKey?: string }>("DELETE", url),
     );
-  }
-
-  async function handleIssueKey(e: React.FormEvent) {
-    e.preventDefault();
-    if (!nameInput.trim()) {
-      setError("Please provide a name for the API Key.");
-      return;
+    if (result) {
+      setConfirmation(null);
+      if (result.secretKey) {
+        setIssued({ name: key.name, secret: result.secretKey });
+      } else {
+        toast.success("Key revoked");
+      }
+      router.refresh();
     }
-    if (selectedScopes.length === 0) {
-      setError("Select at least one scope.");
-      return;
-    }
-
-    setIsGenerating(true);
-    setError(null);
-
-    try {
-      const data = await fetchJson<{ record: ApiKeyRecord; secretKey: string }>("/api/admin/api-keys", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: nameInput, scopes: selectedScopes, expiresDays }),
-      });
-
-      setKeys((prev) => [data.record, ...prev]);
-      setNewlySecretKey(data.secretKey);
-      setNameInput("");
-      setSelectedScopes(["posts:read"]);
-      setIsModalOpen(false);
-    } catch (err) {
-      setError(errorMessage(err, "Failed to issue key"));
-    } finally {
-      setIsGenerating(false);
-    }
-  }
-
-  async function handleRotate(record: ApiKeyRecord) {
-    if (
-      !confirm(
-        `Rotate "${record.name}"? You get a new secret now, and the current one stops working in ${ROTATION_OVERLAP_HOURS} hours.`,
-      )
-    ) {
-      return;
-    }
-
-    try {
-      const data = await fetchJson<{ record: ApiKeyRecord; previous: ApiKeyRecord; secretKey: string }>(
-        `/api/admin/api-keys/${record.id}/rotate`,
-        { method: "POST" },
-      );
-      setKeys((prev) => [data.record, ...prev.map((key) => (key.id === record.id ? data.previous : key))]);
-      setNewlySecretKey(data.secretKey);
-    } catch (err) {
-      toast.error(errorMessage(err, "Failed to rotate key"));
-    }
-  }
-
-  async function handleRevoke(id: string) {
-    if (!confirm("Are you sure you want to revoke this API key? Applications using it will lose access immediately.")) {
-      return;
-    }
-
-    try {
-      await fetchJson(`/api/admin/api-keys/${id}`, { method: "DELETE" });
-      setKeys((prev) => prev.map((k) => (k.id === id ? { ...k, status: "revoked" } : k)));
-    } catch (err) {
-      toast.error(errorMessage(err, "Failed to revoke key"));
-    }
-  }
-
-  function handleCopySecret() {
-    if (!newlySecretKey) return;
-    navigator.clipboard.writeText(newlySecretKey);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
   }
 
   return (
-    <div className="space-y-8">
-      {/* Header Actions */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-xl font-semibold tracking-tight text-foreground">
-            API Keys & Access Tokens
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            Manage environment keys and issue granular scoped access tokens for APIs, SDKs, and automated workflows.
-          </p>
-        </div>
-        {canManage ? (
-          <Button
-            type="button"
-            onClick={() => {
-              setIsModalOpen(true);
-              setNewlySecretKey(null);
-              setError(null);
-            }}
-            className="gap-2 rounded-xl text-xs font-semibold shadow-sm"
-          >
-            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-            </svg>
-            Issue Scoped API Key
-          </Button>
-        ) : null}
-      </div>
-
-      {/* Secret Key One-Time Display Card */}
-      {newlySecretKey ? (
-        <div className="rounded-3xl border border-green-500/40 bg-gradient-to-r from-green-500/10 via-emerald-500/5 to-card p-6 shadow-xl backdrop-blur-md">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-green-500/20 text-green-500">
-              <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-              </svg>
-            </div>
-            <div>
-              <h3 className="text-sm font-semibold text-foreground">API Key Issued Successfully</h3>
-              <p className="text-xs text-muted-foreground">
-                Copy your secret key now. It will not be shown again!
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
-            <code className="flex-1 overflow-x-auto rounded-xl border border-border bg-foreground p-3 font-mono text-xs text-background font-semibold">
-              {newlySecretKey}
-            </code>
-            <Button
-              type="button"
-              size="sm"
-              onClick={handleCopySecret}
-              className="gap-1.5 rounded-xl text-xs"
-            >
-              {copied ? "Copied!" : "Copy Key"}
+    <>
+      <PageHeader
+        title="API keys"
+        actions={
+          canManage ? (
+            <Button type="button" onClick={() => setIsFormOpen(true)}>
+              Issue a key
             </Button>
-          </div>
-        </div>
-      ) : null}
+          ) : null
+        }
+      >
+        For programs that read or write content. Every key can do only what its scopes allow.
+      </PageHeader>
 
-      {/* Section 1: Environment Keys */}
-      <section className="space-y-4">
-        <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
-          Environment-Configured Keys ({envKeys.length})
-        </h3>
-
-        {envKeys.length === 0 ? (
-          <p className="text-xs text-muted-foreground">No environment keys currently defined in process.env.</p>
+      <section aria-labelledby="managed-keys" className="space-y-3">
+        <h2 id="managed-keys" className="text-base font-semibold">
+          Issued keys
+        </h2>
+        {managed.length === 0 ? (
+          <EmptyList>
+            No keys yet.{canManage ? " Issue one for each program, so you can revoke them one by one." : ""}
+          </EmptyList>
         ) : (
-          <div className="grid gap-3">
-            {envKeys.map((key) => (
-              <div
-                key={key.id}
-                className="flex flex-col gap-3 rounded-2xl border border-border/80 bg-card/60 p-4 backdrop-blur-sm sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold text-foreground">{key.name}</span>
-                    <Badge variant="success">Active (ENV)</Badge>
-                  </div>
-                  <p className="font-mono text-xs text-muted-foreground">{key.displayKey}</p>
-                </div>
-                <div className="flex flex-wrap gap-1">
-                  {key.scopes.map((scope) => (
-                    <span
-                      key={scope}
-                      className="rounded-md bg-muted/80 px-2 py-0.5 text-[10px] font-medium text-foreground/80"
-                    >
-                      {scope}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* Section 2: Managed Issued Tokens */}
-      <section className="space-y-4">
-        <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
-          Issued Managed Tokens ({managedKeys.length})
-        </h3>
-
-        {managedKeys.length === 0 ? (
-          <div className="rounded-3xl border border-dashed border-border/80 p-8 text-center">
-            <p className="text-xs text-muted-foreground">No managed API keys issued yet. Click &quot;Issue Scoped API Key&quot; above to generate one.</p>
-          </div>
-        ) : (
-          <div className="grid gap-3">
-            {managedKeys.map((key) => (
-              <div
-                key={key.id}
-                className="flex flex-col gap-4 rounded-2xl border border-border/80 bg-card/80 p-4 shadow-xs transition hover:shadow-md sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold text-foreground">{key.name}</span>
-                    {key.status === "revoked" ? (
-                      <Badge variant="warning">Revoked</Badge>
-                    ) : isExpired(key) ? (
-                      <Badge variant="warning">Expired</Badge>
-                    ) : (
-                      <Badge variant="success">Active</Badge>
-                    )}
-                  </div>
-                  <p className="font-mono text-xs text-muted-foreground">{key.displayKey}</p>
-                  <div className="flex flex-wrap gap-2 text-[11px] text-muted-foreground pt-1">
-                    <span>Created: <LocalTime value={key.createdAt} format="date" /></span>
-                    <span>Last used: {key.lastUsedAt ? <LocalTime value={key.lastUsedAt} /> : "Never"}</span>
-                    {key.expiresAt ? (
-                      <span>Expires: <LocalTime value={key.expiresAt} format="date" /></span>
-                    ) : (
-                      <span>Expires: Never</span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3">
-                  <div className="flex flex-wrap gap-1">
-                    {key.scopes.map((scope) => (
-                      <span
-                        key={scope}
-                        className="rounded-md bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary"
-                      >
-                        {scope}
-                      </span>
-                    ))}
-                  </div>
-
-                  {canManage && key.status === "active" && !isExpired(key) ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => void handleRotate(key)}
-                      className="rounded-xl text-xs"
-                    >
-                      Rotate
-                    </Button>
-                  ) : null}
-                  {canManage && key.status === "active" ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => handleRevoke(key.id)}
-                      className="rounded-xl text-xs text-red-600 hover:bg-red-50 dark:text-red-400"
-                    >
-                      Revoke Key
-                    </Button>
-                  ) : null}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* Modal: Issue Key Dialog */}
-      {isModalOpen ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-          <div className="w-full max-w-lg space-y-6 rounded-3xl border border-border bg-card p-6 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-border/80 pb-4">
-              <h3 className="text-base font-semibold text-foreground">Issue Scoped API Key</h3>
-              <button
-                type="button"
-                onClick={() => setIsModalOpen(false)}
-                className="text-muted-foreground hover:text-foreground text-sm"
-              >
-                ✕
-              </button>
-            </div>
-
-            {error ? <p className="text-xs text-red-500">{error}</p> : null}
-
-            <form onSubmit={handleIssueKey} className="space-y-5">
-              <div className="space-y-1.5">
-                <label htmlFor="key-name" className="block text-xs font-semibold text-foreground">
-                  Key Name / Application Label
-                </label>
-                <input
-                  id="key-name"
-                  type="text"
-                  value={nameInput}
-                  onChange={(e) => setNameInput(e.target.value)}
-                  placeholder="e.g. CI/CD Deployment Script, Mobile App SDK"
-                  className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                  required
-                />
-              </div>
-
-              {/* Scopes Selection */}
-              <div className="space-y-2">
-                <span className="block text-xs font-semibold text-foreground">
-                  Select Granted Scopes
-                </span>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {AVAILABLE_SCOPES.filter(({ scope }) => grantableScopes.includes(scope)).map(({ scope, label, description }) => {
-                    const isChecked = selectedScopes.includes(scope);
-                    return (
-                      <label
-                        key={scope}
-                        className={`flex cursor-pointer items-start gap-2 rounded-xl border p-2.5 transition ${
-                          isChecked
-                            ? "border-primary bg-primary/5"
-                            : "border-border/80 bg-background/50"
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={isChecked}
-                          onChange={() => toggleScope(scope)}
-                          className="mt-0.5 h-3.5 w-3.5 rounded border-border"
-                        />
-                        <div>
-                          <p className="text-xs font-medium text-foreground">{label}</p>
-                          <p className="text-[10px] text-muted-foreground line-clamp-1">{description}</p>
-                        </div>
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Expiration Selector */}
-              <div className="space-y-1.5">
-                <label htmlFor="key-expiration" className="block text-xs font-semibold text-foreground">
-                  Expiration Timeframe
-                </label>
-                <select
-                  id="key-expiration"
-                  value={expiresDays === null ? "never" : String(expiresDays)}
-                  onChange={(e) =>
-                    setExpiresDays(e.target.value === "never" ? null : Number(e.target.value))
+          <ul className="divide-y divide-border rounded-xl border border-border">
+            {managed.map((key) => {
+              const isActive = key.status === "active" && !isExpired(key);
+              return (
+                <KeyRow
+                  key={key.id}
+                  record={key}
+                  badge={
+                    <Badge variant={isActive ? "success" : "warning"}>
+                      {key.status === "revoked" ? "Revoked" : isExpired(key) ? "Expired" : "Active"}
+                    </Badge>
                   }
-                  className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                >
-                  <option value="7">7 Days</option>
-                  <option value="30">30 Days (Default)</option>
-                  <option value="90">90 Days</option>
-                  <option value="365">1 Year</option>
-                  {grantableScopes.includes("admin:full") ? <option value="never">Never Expire</option> : null}
-                </select>
-              </div>
+                  details={
+                    <>
+                      Created <LocalTime value={key.createdAt} format="date" />, last used{" "}
+                      {key.lastUsedAt ? <LocalTime value={key.lastUsedAt} /> : "never"},{" "}
+                      {key.expiresAt ? (
+                        <>
+                          expires <LocalTime value={key.expiresAt} format="date" />
+                        </>
+                      ) : (
+                        "never expires"
+                      )}
+                    </>
+                  }
+                  actions={
+                    canManage && key.status === "active" ? (
+                      <>
+                        {isActive ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setConfirmation({ action: "rotate", key })}
+                          >
+                            Rotate<span className="sr-only"> {key.name}</span>
+                          </Button>
+                        ) : null}
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setConfirmation({ action: "revoke", key })}
+                        >
+                          Revoke<span className="sr-only"> {key.name}</span>
+                        </Button>
+                      </>
+                    ) : null
+                  }
+                />
+              );
+            })}
+          </ul>
+        )}
+      </section>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-border/80">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => setIsModalOpen(false)}
-                  className="rounded-xl text-xs"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={isGenerating}
-                  className="rounded-xl text-xs font-semibold"
-                >
-                  {isGenerating ? "Generating Key…" : "Generate Scoped Key"}
-                </Button>
-              </div>
-            </form>
-          </div>
-        </div>
+      {fromEnvironment.length > 0 ? (
+        <section aria-labelledby="environment-keys" className="space-y-3">
+          <h2 id="environment-keys" className="text-base font-semibold">
+            Keys from the environment
+          </h2>
+          <p className="text-sm text-muted-foreground">Set on the server. Change them there.</p>
+          <ul className="divide-y divide-border rounded-xl border border-border">
+            {fromEnvironment.map((key) => (
+              <KeyRow key={key.id} record={key} badge={<Badge variant="success">Active</Badge>} />
+            ))}
+          </ul>
+        </section>
       ) : null}
-    </div>
+
+      {isFormOpen ? (
+        <IssueDialog
+          grantableScopes={grantableScopes}
+          onClose={() => setIsFormOpen(false)}
+          onIssued={(result) => {
+            setIsFormOpen(false);
+            setIssued(result);
+            router.refresh();
+          }}
+        />
+      ) : null}
+      {issued ? <SecretDialog issued={issued} onClose={() => setIssued(null)} /> : null}
+      {confirmation ? (
+        <ConfirmDialog
+          title={
+            confirmation.action === "rotate"
+              ? `Rotate “${confirmation.key.name}”?`
+              : `Revoke “${confirmation.key.name}”?`
+          }
+          description={
+            confirmation.action === "rotate"
+              ? `You get a new secret now. The current one keeps working for ${ROTATION_OVERLAP_HOURS} hours, so you can replace it without a gap.`
+              : "Programs that use this key lose access immediately. This cannot be undone."
+          }
+          confirmLabel={confirmation.action === "rotate" ? "Rotate key" : "Revoke key"}
+          isDestructive={confirmation.action === "revoke"}
+          isBusy={isPending}
+          onClose={() => setConfirmation(null)}
+          onConfirm={() => void confirm(confirmation)}
+        >
+          {error ? <FormError>{error}</FormError> : null}
+        </ConfirmDialog>
+      ) : null}
+    </>
+  );
+}
+
+type KeyRowProps = {
+  readonly record: PublicApiKey;
+  readonly badge: ReactNode;
+  readonly details?: ReactNode;
+  readonly actions?: ReactNode;
+};
+
+function KeyRow({ record, badge, details, actions }: KeyRowProps) {
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-3 px-4 py-4">
+      <div className="min-w-0 space-y-1.5">
+        <p className="flex flex-wrap items-center gap-2 font-medium">
+          {record.name} {badge}
+        </p>
+        <p className="break-all font-mono text-xs text-muted-foreground">{record.displayKey}</p>
+        <p className="text-xs text-muted-foreground">Scopes: {record.scopes.join(", ")}</p>
+        {details ? <p className="text-xs text-muted-foreground">{details}</p> : null}
+      </div>
+      {actions ? <div className="flex gap-2">{actions}</div> : null}
+    </li>
+  );
+}
+
+type IssueDialogProps = {
+  readonly grantableScopes: readonly ApiKeyScope[];
+  readonly onClose: () => void;
+  readonly onIssued: (issued: Issued) => void;
+};
+
+function IssueDialog({ grantableScopes, onClose, onIssued }: IssueDialogProps) {
+  const [name, setName] = useState("");
+  const [scopes, setScopes] = useState<readonly ApiKeyScope[]>(["posts:read"]);
+  const [expiresDays, setExpiresDays] = useState("30");
+  const { isPending, error, run } = useAction();
+
+  async function issue() {
+    const result = await run(() =>
+      sendJson<{ secretKey: string }>("POST", "/api/admin/api-keys", {
+        name,
+        scopes,
+        expiresDays: expiresDays === "never" ? null : Number(expiresDays),
+      }),
+    );
+    if (result) {
+      onIssued({ name, secret: result.secretKey });
+    }
+  }
+
+  return (
+    <Dialog
+      title="Issue an API key"
+      onClose={onClose}
+      footer={
+        <>
+          <Button type="button" variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" form="issue-key" disabled={isPending || scopes.length === 0}>
+            {isPending ? "Issuing…" : "Issue key"}
+          </Button>
+        </>
+      }
+    >
+      <form
+        id="issue-key"
+        className="space-y-5"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void issue();
+        }}
+      >
+        <div className="space-y-2">
+          <Label htmlFor="key-name">What is it for?</Label>
+          <Input
+            id="key-name"
+            required
+            maxLength={120}
+            placeholder="Deployment script"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </div>
+        <fieldset className="space-y-2">
+          <legend className="mb-2 text-sm font-medium">Scopes</legend>
+          {AVAILABLE_SCOPES.filter(({ scope }) => grantableScopes.includes(scope)).map(
+            ({ scope, label, description }) => (
+              <label
+                key={scope}
+                className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3 has-checked:border-primary has-checked:bg-primary/5"
+              >
+                <input
+                  type="checkbox"
+                  className="mt-1 size-4"
+                  checked={scopes.includes(scope)}
+                  onChange={(event) =>
+                    setScopes(event.target.checked ? [...scopes, scope] : scopes.filter((item) => item !== scope))
+                  }
+                />
+                <span>
+                  <span className="block font-medium">{label}</span>
+                  <span className="block text-xs text-muted-foreground">{description}</span>
+                </span>
+              </label>
+            ),
+          )}
+        </fieldset>
+        <div className="space-y-2">
+          <Label htmlFor="key-expiration">Expires after</Label>
+          <Select id="key-expiration" value={expiresDays} onChange={(event) => setExpiresDays(event.target.value)}>
+            <option value="7">7 days</option>
+            <option value="30">30 days</option>
+            <option value="90">90 days</option>
+            <option value="365">1 year</option>
+            {grantableScopes.includes("admin:full") ? <option value="never">Never</option> : null}
+          </Select>
+        </div>
+        <FormError>{error}</FormError>
+      </form>
+    </Dialog>
+  );
+}
+
+function SecretDialog({ issued, onClose }: { readonly issued: Issued; readonly onClose: () => void }) {
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(issued.secret);
+      toast.success("Key copied");
+    } catch {
+      toast.error("Copying is blocked in this browser. Select the key and copy it by hand.");
+    }
+  }
+
+  return (
+    <Dialog
+      // Not closed by a click next to it: the key would be gone.
+      isAlert
+      title={`Key for “${issued.name}”`}
+      description="Copy it now. It is stored in a form nobody can read, so it cannot be shown again."
+      onClose={onClose}
+      footer={
+        <>
+          <Button type="button" variant="outline" onClick={() => void copy()}>
+            Copy key
+          </Button>
+          <Button type="button" onClick={onClose}>
+            I have stored it
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-2">
+        <Label htmlFor="new-key">Key</Label>
+        <Input
+          id="new-key"
+          readOnly
+          value={issued.secret}
+          className="font-mono text-xs"
+          onFocus={(event) => event.target.select()}
+        />
+      </div>
+    </Dialog>
   );
 }

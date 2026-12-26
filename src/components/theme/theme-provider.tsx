@@ -4,7 +4,7 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
+  useLayoutEffect,
   useMemo,
   useSyncExternalStore,
   type ReactNode,
@@ -68,7 +68,9 @@ const getServerTheme = (): Theme => "light";
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const theme = useSyncExternalStore(subscribe, readTheme, getServerTheme);
 
-  useEffect(() => {
+  // Before the first paint. Next.js builds "not found" pages in the browser, where `ThemeScript` does
+  // not run, and a normal effect would let the light theme flash.
+  useLayoutEffect(() => {
     document.documentElement.dataset.theme = readTheme();
   }, [theme]);
 

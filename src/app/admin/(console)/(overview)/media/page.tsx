@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { PageHeader } from "@/components/admin/PageHeader";
 import { DatabaseNotice } from "@/components/admin/DatabaseNotice";
 import { CursorNav, EmptyList, ListSearch } from "@/components/admin/list-controls";
 import { MediaLibrary } from "@/components/admin/MediaLibrary";
@@ -32,23 +33,35 @@ export default async function MediaPage({ searchParams }: { readonly searchParam
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">Media library</h1>
-          <p className="text-sm text-muted-foreground">
-            {scope === "own" ? "Files you uploaded." : "Every uploaded file."} Images get their description for readers here.
-          </p>
-        </div>
-        <ListSearch label="Search media" placeholder="Alt text, path or type" query={search} />
-      </header>
+      <PageHeader
+        title="Media library"
+        actions={
+          <>
+            <ListSearch label="Search media" placeholder="Alt text, path or type" query={search} />
+          </>
+        }
+      >
+        {scope === "own" ? "Files you uploaded." : "Every uploaded file."} Images get their description for readers
+        here.
+      </PageHeader>
       {media.length > 0 ? (
         <MediaLibrary
           media={media.map(({ id, path, mimeType, sizeBytes, publicUrl, alt, unused, width, height }) => ({
-            id, path, mimeType, sizeBytes, publicUrl, alt, unused, width, height,
+            id,
+            path,
+            mimeType,
+            sizeBytes,
+            publicUrl,
+            alt,
+            unused,
+            width,
+            height,
           }))}
         />
       ) : (
-        <EmptyList>{search ? "No media matches your search." : "Nothing here yet. Images you add to a post appear here."}</EmptyList>
+        <EmptyList>
+          {search ? "No media matches your search." : "Nothing here yet. Images you add to a post appear here."}
+        </EmptyList>
       )}
       <CursorNav cursor={cursor} nextCursor={nextCursor} href={href} />
     </div>

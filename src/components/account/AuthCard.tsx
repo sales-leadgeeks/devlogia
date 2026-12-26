@@ -17,7 +17,7 @@ export function AuthCard({ title, description, children }: AuthCardProps) {
 
 export function FormError({ children }: { readonly children: ReactNode }) {
   return children ? (
-    <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+    <p role="alert" className="text-sm text-destructive">
       {children}
     </p>
   ) : null;

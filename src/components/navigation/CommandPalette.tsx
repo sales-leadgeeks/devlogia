@@ -49,7 +49,7 @@ export function CommandPaletteTrigger() {
           window.dispatchEvent(new CustomEvent(OPEN_EVENT));
         }
       }}
-      className="flex h-9 items-center gap-2 rounded-full border border-border bg-background px-3 text-sm text-muted-foreground transition hover:border-foreground hover:text-foreground hover:no-underline"
+      className="flex h-9 items-center gap-2 rounded-full border border-current/25 px-3 text-sm transition hover:border-current/60 hover:no-underline"
     >
       <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4 fill-none stroke-current" strokeWidth="1.5" strokeLinecap="round">
         <circle cx="7" cy="7" r="4.5" />

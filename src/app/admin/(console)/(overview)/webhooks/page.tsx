@@ -1,6 +1,7 @@
 import { DeliveryStatus } from "@prisma/client";
 import type { Metadata } from "next";
 
+import { PageHeader } from "@/components/admin/PageHeader";
 import { DatabaseNotice } from "@/components/admin/DatabaseNotice";
 import { CursorNav, EmptyList, FilterTabs } from "@/components/admin/list-controls";
 import { ReplayButton } from "@/components/admin/ReplayButton";
@@ -61,12 +62,9 @@ export default async function WebhooksPage({ searchParams }: WebhooksPageProps) 
 
   return (
     <div className="space-y-6">
-      <header className="space-y-2">
-        <h1 className="text-2xl font-semibold tracking-tight">Webhooks</h1>
-        <p className="text-sm text-muted-foreground">
-          Other systems hear about published and unpublished content. Failed deliveries are repeated with growing pauses.
-        </p>
-      </header>
+      <PageHeader title="Webhooks">
+        Other systems hear about published and unpublished content. Failed deliveries are repeated with growing pauses.
+      </PageHeader>
 
       <section aria-labelledby="endpoints" className="rounded-xl border border-border p-4">
         <h2 id="endpoints" className="text-sm font-semibold">
@@ -84,18 +82,24 @@ export default async function WebhooksPage({ searchParams }: WebhooksPageProps) 
           </p>
         )}
         {endpoints.length > 0 && !isSigned ? (
-          <p role="alert" className="mt-3 text-sm text-red-700 dark:text-red-300">
+          <p role="alert" className="mt-3 text-sm text-destructive">
             Nothing is sent because <code>WEBHOOKS_SIGNING_SECRET</code> is not set.
           </p>
         ) : null}
       </section>
 
       <FilterTabs
-        tabs={filters.map(({ value, ...filter }) => ({ ...filter, href: href({ status: value }), isCurrent: status === value }))}
+        tabs={filters.map(({ value, ...filter }) => ({
+          ...filter,
+          href: href({ status: value }),
+          isCurrent: status === value,
+        }))}
       />
 
       {deliveries.length === 0 ? (
-        <EmptyList>{status ? "No deliveries with this status." : "No deliveries yet. Publishing a post creates the first one."}</EmptyList>
+        <EmptyList>
+          {status ? "No deliveries with this status." : "No deliveries yet. Publishing a post creates the first one."}
+        </EmptyList>
       ) : (
         <ul className="divide-y divide-border rounded-xl border border-border">
           {deliveries.map((delivery) => (

@@ -5,9 +5,7 @@ import { createPostViaApi, loginAsSuperadmin, uniquePostName } from "./helpers";
 // Complements visual-smoke.spec.ts (dashboard, posts, pages, users, media,
 // analytics) with the admin surfaces it does not cover.
 test.describe("admin console smoke", () => {
-  test("posts bulk bar, SEO overrides, comments, audit and settings render", async ({
-    page,
-  }) => {
+  test("posts bulk bar, SEO overrides, comments, audit and settings render", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await loginAsSuperadmin(page);
 
@@ -28,30 +26,27 @@ test.describe("admin console smoke", () => {
     await expect(page.getByText(/^\d+ posts? selected$/)).toBeVisible();
 
     await page.goto("/admin/posts/new");
-    await expect(
-      page.getByRole("heading", { name: /create a new post/i }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: /create a new post/i })).toBeVisible();
     await page.getByText("Search and sharing").click();
     await expect(page.getByLabel("SEO title")).toBeVisible();
 
     await page.goto("/admin/comments");
-    await expect(
-      page.getByRole("heading", { name: /comments moderation/i }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: /comments moderation/i })).toBeVisible();
     for (const status of ["all", "pending", "approved", "spam"]) {
-      await expect(
-        page.getByRole("link", { name: new RegExp(`^${status} \\(\\d+\\)$`, "i") }),
-      ).toBeVisible();
+      await expect(page.getByRole("link", { name: new RegExp(`^${status} \\(\\d+\\)$`, "i") })).toBeVisible();
     }
 
     await page.goto("/admin/audit");
-    await expect(
-      page.getByRole("heading", { name: /audit trail/i }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: /audit trail/i })).toBeVisible();
+
+    // Keys from the environment are listed, but their plaintext must not reach the browser.
+    const keysPage = await page.goto("/admin/api-keys");
+    await expect(page.getByRole("heading", { name: "Keys from the environment" })).toBeVisible();
+    const environmentKey = process.env.DEVPORTAL_SANDBOX_API_KEY ?? "sandbox_dev_key";
+    expect(await keysPage!.text()).not.toContain(environmentKey);
+    expect(await page.content()).not.toContain(environmentKey);
 
     await page.goto("/admin/settings");
-    await expect(
-      page.getByRole("heading", { name: "AI Privacy", exact: true }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: "AI Privacy", exact: true })).toBeVisible();
   });
 });

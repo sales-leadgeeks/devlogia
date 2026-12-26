@@ -46,7 +46,7 @@ function SaveStatus({ saveState, lastSavedAt, isDirty, isAutosaved }: Pick<Workf
     return <>Saving…</>;
   }
   if (saveState.status === "error") {
-    return <span className="text-red-700 dark:text-red-300">Not saved. {saveState.message}</span>;
+    return <span className="text-destructive">Not saved. {saveState.message}</span>;
   }
   if (saveState.status === "conflict") {
     return <>Not saved. Somebody else changed it.</>;

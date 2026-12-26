@@ -324,7 +324,7 @@ export function AssistantPanel({ disabled, postId, title, summary, tags, content
         ) : null}
       </div>
 
-      {error ? <p className="text-xs text-red-500">{error}</p> : null}
+      {error ? <p className="text-xs text-destructive">{error}</p> : null}
 
       <div className="space-y-2">
         <Label htmlFor="ai-output">AI output</Label>

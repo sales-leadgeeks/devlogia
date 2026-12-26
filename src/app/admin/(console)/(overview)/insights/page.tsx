@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 
+import { PageHeader } from "@/components/admin/PageHeader";
 import { InsightsDashboard } from "@/components/admin/InsightsDashboard";
 import { InsightsReportGenerator } from "@/components/admin/InsightsReportGenerator";
 import { requirePageAccess } from "@/lib/auth/page-guard";
@@ -16,12 +17,9 @@ export default async function InsightsPage() {
 
   return (
     <div className="space-y-8">
-      <header className="space-y-2">
-        <h1 className="text-lg font-semibold">Reader engagement insights</h1>
-        <p className="text-sm text-muted-foreground">
-          Monitor behavioral analytics, sentiment shifts, and generate weekly AI summaries for your editorial team.
-        </p>
-      </header>
+      <PageHeader title="Reader engagement insights">
+        Monitor behavioral analytics, sentiment shifts, and generate weekly AI summaries for your editorial team.
+      </PageHeader>
       <nav className="flex gap-4 text-sm">
         <Link href="/admin/insights" className="font-medium text-foreground">
           Overview

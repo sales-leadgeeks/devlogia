@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { PageHeader } from "@/components/admin/PageHeader";
 import { AnalyticsDashboard } from "@/components/admin/AnalyticsDashboard";
 import { requirePageAccess } from "@/lib/auth/page-guard";
 import { buildMetadata } from "@/lib/seo";
@@ -14,12 +15,9 @@ export default async function AnalyticsPage() {
 
   return (
     <div className="space-y-8">
-      <header className="space-y-2">
-        <h1 className="text-lg font-semibold">Analytics overview</h1>
-        <p className="text-sm text-muted-foreground">
-          Track post engagement, user activity, and trending tags with 30-second refreshes.
-        </p>
-      </header>
+      <PageHeader title="Analytics overview">
+        Track post engagement, user activity, and trending tags with 30-second refreshes.
+      </PageHeader>
       <AnalyticsDashboard />
     </div>
   );

@@ -1,6 +1,6 @@
-
+import { PageHeader } from "@/components/admin/PageHeader";
 import { DatabaseNotice } from "@/components/admin/DatabaseNotice";
-import { CursorNav } from "@/components/admin/list-controls";
+import { CursorNav, EmptyList } from "@/components/admin/list-controls";
 import { requirePageAccess } from "@/lib/auth/page-guard";
 import { buildMetadata } from "@/lib/seo";
 import { listAIExtensions } from "@/lib/ai/extensions";
@@ -42,16 +42,21 @@ export default async function AiExtensionHubPage({ searchParams }: PageProps) {
 
   if (!selectedTenantId) {
     return (
-      <div className="space-y-4 rounded-lg border border-border bg-card p-6 text-sm text-muted-foreground">
-        <p className="font-medium text-foreground">No tenants found</p>
-        <p>Create a tenant to start publishing AI extensions.</p>
+      <div className="space-y-6">
+        <PageHeader title="AI Extension Hub" />
+        <EmptyList>There is no organization yet that could use this.</EmptyList>
       </div>
     );
   }
 
   const cursor = parseSearchParam(resolvedSearchParams?.cursor) ?? null;
   const [{ extensions: filteredExtensions, nextCursor }, quota] = await Promise.all([
-    listAIExtensions({ tenantId: selectedTenantId, includeInactive, search: query || undefined, cursor: cursor ?? undefined }),
+    listAIExtensions({
+      tenantId: selectedTenantId,
+      includeInactive,
+      search: query || undefined,
+      cursor: cursor ?? undefined,
+    }),
     getTenantQuotaStatus(selectedTenantId),
   ]);
 
@@ -68,14 +73,14 @@ export default async function AiExtensionHubPage({ searchParams }: PageProps) {
 
   return (
     <div className="space-y-8">
-      <header className="space-y-3">
-        <div>
-          <h1 className="text-lg font-semibold">AI Extension Hub</h1>
-          <p className="text-sm text-muted-foreground">
-            Manage AI capabilities available to your tenant teams and monitor monthly quota consumption.
-          </p>
-        </div>
-        <form className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 sm:flex-row sm:items-end" method="get">
+      <div className="space-y-3">
+        <PageHeader title="AI Extension Hub">
+          Manage AI capabilities available to your tenant teams and monitor monthly quota consumption.
+        </PageHeader>
+        <form
+          className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 sm:flex-row sm:items-end"
+          method="get"
+        >
           <label className="flex w-full flex-col gap-1 text-sm sm:w-64">
             <span className="font-medium text-muted-foreground">Tenant</span>
             <select
@@ -111,7 +116,7 @@ export default async function AiExtensionHubPage({ searchParams }: PageProps) {
             Apply filters
           </button>
         </form>
-      </header>
+      </div>
 
       <section className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-lg border border-border bg-card p-4 shadow-sm">
@@ -132,14 +137,15 @@ export default async function AiExtensionHubPage({ searchParams }: PageProps) {
           <p className="text-xs uppercase tracking-wide text-muted-foreground">Utilization</p>
           <div className="mt-3 flex items-center gap-3">
             <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
-              <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${utilizationPercent}%` }} />
+              <div
+                className="h-full rounded-full bg-primary transition-all"
+                style={{ width: `${utilizationPercent}%` }}
+              />
             </div>
             <span className="text-sm font-medium text-foreground">{utilizationPercent}%</span>
           </div>
           {quota.warnings.length ? (
-            <p className="mt-2 text-xs text-amber-600">
-              {quota.warnings[0]?.message ?? "Quota warning active."}
-            </p>
+            <p className="mt-2 text-xs text-amber-600">{quota.warnings[0]?.message ?? "Quota warning active."}</p>
           ) : null}
         </div>
       </section>
@@ -148,10 +154,16 @@ export default async function AiExtensionHubPage({ searchParams }: PageProps) {
         <header className="flex items-center justify-between">
           <h2 className="text-base font-semibold">Extensions ({filteredExtensions.length})</h2>
           <span className="text-xs text-muted-foreground">
-            Updated {filteredExtensions.length ? formatDate(filteredExtensions[0]?.updatedAt ?? new Date()) : "recently"}
+            Updated{" "}
+            {filteredExtensions.length ? formatDate(filteredExtensions[0]?.updatedAt ?? new Date()) : "recently"}
           </span>
         </header>
-        <div className="overflow-x-auto rounded-lg border border-border">
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label="AI extensions"
+          className="overflow-x-auto rounded-lg border border-border"
+        >
           <table className="min-w-full divide-y divide-border text-sm">
             <thead className="bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground">
               <tr>
@@ -194,9 +206,7 @@ export default async function AiExtensionHubPage({ searchParams }: PageProps) {
                     <td className="px-4 py-3 text-center">
                       <span
                         className={`inline-flex items-center rounded-full px-2 py-1 text-xs font-medium ${
-                          extension.active
-                            ? "bg-emerald-100 text-emerald-700"
-                            : "bg-zinc-200 text-zinc-700"
+                          extension.active ? "bg-emerald-100 text-emerald-700" : "bg-zinc-200 text-zinc-700"
                         }`}
                       >
                         {extension.active ? "Active" : "Inactive"}
