@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { RevenueSummary } from "@/lib/billing/revenue";
+import { LocalTime } from "@/components/ui/local-time";
 
 const currency = new Intl.NumberFormat(undefined, { style: "currency", currency: "USD" });
 const number = new Intl.NumberFormat();
@@ -198,7 +199,7 @@ export function RevenueDashboard() {
                   <td className="px-4 py-2">{formatCurrency(order.authorAmountCents, order.currency)}</td>
                   <td className="px-4 py-2 uppercase">{order.status.toLowerCase()}</td>
                   <td className="px-4 py-2 text-xs text-muted-foreground">
-                    {new Date(order.createdAt).toLocaleString()}
+                    <LocalTime value={order.createdAt} />
                   </td>
                 </tr>
               ))}

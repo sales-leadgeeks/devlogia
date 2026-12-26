@@ -1,4 +1,6 @@
 import Link from "next/link";
+
+import { formatDate } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollReveal } from "@/components/ui/scroll-reveal";
@@ -79,7 +81,7 @@ export function FeaturedArticles({ articles }: FeaturedArticlesProps) {
 
               <div className="mt-6 flex items-center justify-between border-t border-border/60 pt-4 text-xs">
                 <span className="text-muted-foreground">
-                  {post.publishedAt ? new Date(post.publishedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "Recently published"}
+                  {post.publishedAt ? formatDate(post.publishedAt) : "Recently published"}
                 </span>
                 <Link href={`/blog/${post.slug}`} className="inline-flex items-center gap-1 font-semibold text-primary hover:underline">
                   <span>Read Article</span>

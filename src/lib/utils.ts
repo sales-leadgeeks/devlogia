@@ -6,12 +6,14 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+/** Calendar date in UTC, so the server, the CDN cache and the browser all print the same day. */
 export function formatDate(date: Date | string, locale = "en-US") {
   const value = typeof date === "string" ? new Date(date) : date;
   return new Intl.DateTimeFormat(locale, {
     year: "numeric",
     month: "long",
     day: "numeric",
+    timeZone: "UTC",
   }).format(value);
 }
 

@@ -6,7 +6,7 @@ import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { formatDate } from "@/lib/utils";
+import { LocalTime } from "@/components/ui/local-time";
 
 export type AdminPostListProps = {
   id: string;
@@ -140,7 +140,7 @@ export function BulkPostManager({ posts: initialPosts }: BulkPostManagerProps) {
                     </Link>
                     <p className="text-sm text-muted-foreground">/{post.slug}</p>
                     {post.summary ? <p className="text-sm text-muted-foreground">{post.summary}</p> : null}
-                    <p className="text-xs text-muted-foreground">Updated {formatDate(new Date(post.updatedAt))}</p>
+                    <p className="text-xs text-muted-foreground">Updated <LocalTime value={post.updatedAt} format="date" /></p>
                     {post.tags.length ? (
                       <div className="flex flex-wrap gap-2 pt-2">
                         {post.tags.map(({ tag }) => (

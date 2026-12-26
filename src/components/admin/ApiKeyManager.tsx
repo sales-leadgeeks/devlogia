@@ -4,6 +4,7 @@ import { useState } from "react";
 import { AVAILABLE_SCOPES, type ApiKeyRecord, type ApiKeyScope } from "@/lib/security/api-key-scopes";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { LocalTime } from "@/components/ui/local-time";
 
 type ApiKeyManagerProps = {
   initialKeys: ApiKeyRecord[];
@@ -227,9 +228,9 @@ export function ApiKeyManager({ initialKeys }: ApiKeyManagerProps) {
                   </div>
                   <p className="font-mono text-xs text-muted-foreground">{key.displayKey}</p>
                   <div className="flex flex-wrap gap-2 text-[11px] text-muted-foreground pt-1">
-                    <span>Created: {new Date(key.createdAt).toLocaleDateString()}</span>
+                    <span>Created: <LocalTime value={key.createdAt} format="date" /></span>
                     {key.expiresAt ? (
-                      <span>Expires: {new Date(key.expiresAt).toLocaleDateString()}</span>
+                      <span>Expires: <LocalTime value={key.expiresAt} format="date" /></span>
                     ) : (
                       <span>Expires: Never</span>
                     )}

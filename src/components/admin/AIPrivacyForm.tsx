@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { LocalTime } from "@/components/ui/local-time";
 
 type Preferences = {
   personalizationOptOut: boolean;
@@ -82,7 +83,7 @@ export function AIPrivacyForm({ initial }: AIPrivacyFormProps) {
       </div>
       <div className="rounded-lg border border-border/60 bg-background/60 p-3 text-xs text-muted-foreground">
         <p>
-          Segment: {state.segment ?? "unknown"} · Last refresh: {state.lastInsightRefresh ? new Date(state.lastInsightRefresh).toLocaleString() : "n/a"}
+          Segment: {state.segment ?? "unknown"} · Last refresh: {state.lastInsightRefresh ? <LocalTime value={state.lastInsightRefresh} /> : "n/a"}
         </p>
       </div>
       <div className="flex flex-wrap gap-3 pt-2">

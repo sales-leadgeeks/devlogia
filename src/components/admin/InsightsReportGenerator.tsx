@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { LocalTime } from "@/components/ui/local-time";
 
 type GeneratorState = {
   status: "idle" | "loading" | "ready" | "error";
@@ -90,7 +91,7 @@ export function InsightsReportGenerator({ range = 30 }: InsightsReportGeneratorP
         <p className="text-sm text-muted-foreground">Reports summarize insights across the selected range.</p>
       ) : null}
       {state.generatedAt ? (
-        <p className="mt-2 text-xs text-muted-foreground">Generated {new Date(state.generatedAt).toLocaleString()}</p>
+        <p className="mt-2 text-xs text-muted-foreground">Generated <LocalTime value={state.generatedAt} /></p>
       ) : null}
     </section>
   );

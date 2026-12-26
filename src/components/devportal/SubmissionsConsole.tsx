@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { LocalTime } from "@/components/ui/local-time";
 import { cn } from "@/lib/utils";
 
 export type SubmissionSummary = {
@@ -195,11 +196,11 @@ export function SubmissionsConsole() {
                   </div>
                   <div>
                     <dt className="font-medium text-foreground">Submitted</dt>
-                    <dd>{new Date(submission.createdAt).toLocaleString()}</dd>
+                    <dd><LocalTime value={submission.createdAt} /></dd>
                   </div>
                   <div>
                     <dt className="font-medium text-foreground">Updated</dt>
-                    <dd>{new Date(submission.updatedAt).toLocaleString()}</dd>
+                    <dd><LocalTime value={submission.updatedAt} /></dd>
                   </div>
                 </dl>
                 {submission.notes ? (

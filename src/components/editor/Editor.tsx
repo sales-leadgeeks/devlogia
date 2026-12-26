@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { LocalTime } from "@/components/ui/local-time";
 import type { EditorPost, EditorRevision, PostStatus } from "@/components/editor/types";
 import type { Role } from "@/lib/rbac";
 import { postStatusValues } from "@/lib/validations/post";
@@ -20,6 +21,7 @@ import { ToneStylePanel } from "@/components/editor/ai/ToneStylePanel";
 import { SeoOptimizerPanel } from "@/components/editor/ai/SeoOptimizerPanel";
 import { OutlineHeadlinePanel } from "@/components/editor/ai/OutlineHeadlinePanel";
 import { RevisionDiffModal } from "@/components/editor/RevisionDiffModal";
+import { ScheduleField } from "@/components/editor/ScheduleField";
 
 type PostEditorProps = {
   initialPost?: EditorPost;
@@ -28,6 +30,31 @@ type PostEditorProps = {
   role: Role;
   aiEnabled: boolean;
 };
+
+/** The primary button publishes, unless the author picked the scheduled status. */
+function getPrimaryStatus(canPublish: boolean, status: PostStatus): PostStatus {
+  if (!canPublish) {
+    return "DRAFT";
+  }
+  return status === "SCHEDULED" ? "SCHEDULED" : "PUBLISHED";
+}
+
+function getPrimaryLabel(canPublish: boolean, status: PostStatus) {
+  if (!canPublish) {
+    return "Save draft";
+  }
+  if (status === "SCHEDULED") {
+    return "Schedule post";
+  }
+  return status === "PUBLISHED" ? "Update post" : "Publish";
+}
+
+function getPrimaryPublishedAt(status: PostStatus, publishedAt: string | null) {
+  if (status === "PUBLISHED") {
+    return publishedAt ?? new Date().toISOString();
+  }
+  return status === "SCHEDULED" ? publishedAt : null;
+}
 
 export function PostEditor({ initialPost, initialRevisions = [], mode, role, aiEnabled }: PostEditorProps) {
   const {
@@ -76,7 +103,7 @@ export function PostEditor({ initialPost, initialRevisions = [], mode, role, aiE
 
   const canPublish = role !== "writer";
   const aiAvailable = aiEnabled && role !== "writer";
-  const primaryLabel = canPublish ? (post.status === "PUBLISHED" ? "Update post" : "Publish") : "Save draft";
+  const primaryLabel = getPrimaryLabel(canPublish, post.status);
   const isPrimarySaving = actionState === "saving";
   const primaryVariant = actionState === "error" ? "destructive" : "default";
   const selectionText = useMemo(() => {
@@ -187,14 +214,11 @@ export function PostEditor({ initialPost, initialRevisions = [], mode, role, aiE
     cancelAutosave();
 
     const previous = latestState.current;
-    const desiredStatus = canPublish ? "PUBLISHED" : "DRAFT";
+    const desiredStatus = getPrimaryStatus(canPublish, previous.status);
     const nextState: EditorPost = {
       ...previous,
       status: desiredStatus,
-      publishedAt:
-        desiredStatus === "PUBLISHED"
-          ? previous.publishedAt ?? new Date().toISOString()
-          : null,
+      publishedAt: getPrimaryPublishedAt(desiredStatus, previous.publishedAt),
     };
 
     latestState.current = nextState;
@@ -348,9 +372,7 @@ export function PostEditor({ initialPost, initialRevisions = [], mode, role, aiE
           <p className="font-medium">Draf lokal ditemukan</p>
           <p className="mt-1 text-xs">
             Versi ini tersimpan pada {" "}
-            {new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(
-              new Date(pendingRestore.autosavedAt),
-            )}
+            <LocalTime value={pendingRestore.autosavedAt} />
             . Pulihkan untuk melanjutkan dari titik terakhir.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
@@ -441,7 +463,7 @@ export function PostEditor({ initialPost, initialRevisions = [], mode, role, aiE
         </div>
       ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-[2fr,1fr]">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="space-y-6">
           <div className="space-y-2">
             <Label htmlFor="title">Title</Label>
@@ -650,22 +672,7 @@ export function PostEditor({ initialPost, initialRevisions = [], mode, role, aiE
               </div>
             ) : null}
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="publishedAt">Published at</Label>
-            <Input
-              id="publishedAt"
-              name="publishedAt"
-              type="datetime-local"
-              value={post.publishedAt ? new Date(post.publishedAt).toISOString().slice(0, 16) : ""}
-              onChange={(event) =>
-                updateField(
-                  "publishedAt",
-                  event.target.value ? new Date(event.target.value).toISOString() : null,
-                )
-              }
-            />
-            <p className="text-xs text-muted-foreground">Leave blank to auto-fill when publishing.</p>
-          </div>
+          <ScheduleField value={post.publishedAt} onChange={(next) => updateField("publishedAt", next)} />
 
           {/* Custom SEO & Meta Overrides */}
           <div className="space-y-4 rounded-xl border border-border bg-muted/20 p-4">
@@ -728,7 +735,7 @@ export function PostEditor({ initialPost, initialRevisions = [], mode, role, aiE
                       <span>
                         <span className="block font-medium">{revision.title}</span>
                         <span className="text-muted-foreground">
-                          {revision.reason} · {new Date(revision.createdAt).toLocaleString()}
+                          {revision.reason} · <LocalTime value={revision.createdAt} />
                         </span>
                       </span>
                       <div className="flex items-center gap-1">
@@ -756,7 +763,7 @@ export function PostEditor({ initialPost, initialRevisions = [], mode, role, aiE
               <div>
                 <h3 className="text-lg font-semibold">{previewRevision.title}</h3>
                 <p className="text-xs text-muted-foreground">
-                  Reason: <span className="font-medium text-foreground">{previewRevision.reason}</span> · Status: <span className="font-medium text-foreground">{previewRevision.status}</span> · Saved: {new Date(previewRevision.createdAt).toLocaleString()}
+                  Reason: <span className="font-medium text-foreground">{previewRevision.reason}</span> · Status: <span className="font-medium text-foreground">{previewRevision.status}</span> · Saved: <LocalTime value={previewRevision.createdAt} />
                 </p>
               </div>
               <Button type="button" variant="ghost" size="sm" onClick={() => setPreviewRevision(null)}>
@@ -831,7 +838,7 @@ export function PostEditor({ initialPost, initialRevisions = [], mode, role, aiE
                   Are you sure you want to restore revision <span className="font-semibold text-foreground">&quot;{restoreConfirmRevision.title}&quot;</span>?
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Reason: <span className="font-medium text-foreground">{restoreConfirmRevision.reason}</span> · Status: <span className="font-medium text-foreground">{restoreConfirmRevision.status}</span> · Saved: {new Date(restoreConfirmRevision.createdAt).toLocaleString()}
+                  Reason: <span className="font-medium text-foreground">{restoreConfirmRevision.reason}</span> · Status: <span className="font-medium text-foreground">{restoreConfirmRevision.status}</span> · Saved: <LocalTime value={restoreConfirmRevision.createdAt} />
                 </p>
               </div>
               <Button type="button" variant="ghost" size="sm" onClick={() => setRestoreConfirmRevision(null)}>

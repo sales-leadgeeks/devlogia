@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
+import { LocalTime } from "@/components/ui/local-time";
 import type { Role } from "@/lib/rbac";
 import { toast } from "sonner";
 
@@ -271,7 +272,7 @@ export function UserRoleManager({ users, currentUserId }: Props) {
                       ))}
                     </Select>
                   </td>
-                  <td className="px-4 py-3 text-muted-foreground">{formatDate(user.createdAt)}</td>
+                  <td className="px-4 py-3 text-muted-foreground"><LocalTime value={user.createdAt} format="date" /></td>
                   <td className="px-4 py-3 text-right space-x-2">
                     <Button
                       type="button"
@@ -302,9 +303,4 @@ export function UserRoleManager({ users, currentUserId }: Props) {
       </div>
     </div>
   );
-}
-
-function formatDate(value: string) {
-  const date = new Date(value);
-  return date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }

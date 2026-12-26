@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState, useTransition } from "react"
 import { Area, AreaChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 import type { InsightsSummary } from "@/lib/analytics/insights";
+import { LocalTime } from "@/components/ui/local-time";
 
 const chartColorSessions = "var(--chart-1, #6366f1)";
 const chartColorSentiment = "var(--chart-2, #22c55e)";
@@ -270,7 +271,7 @@ export function InsightsDashboard({ range = 30 }: InsightsDashboardProps) {
                 <p className="mt-1 text-muted-foreground">{entry.message}</p>
                 <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
                   <span>Sentiment: {entry.sentiment.label}</span>
-                  <time dateTime={entry.createdAt}>{new Date(entry.createdAt).toLocaleString()}</time>
+                  <LocalTime value={entry.createdAt} />
                 </div>
               </li>
             ))}

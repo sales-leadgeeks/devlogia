@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { LocalTime } from "@/components/ui/local-time";
 
 export type AdminCommentItem = {
   id: string;
@@ -162,7 +163,7 @@ export function CommentsManager({ initialComments }: CommentsManagerProps) {
                     <span className="text-muted-foreground">({comment.authorEmail})</span>
                     <span className="text-muted-foreground">•</span>
                     <span className="text-muted-foreground">
-                      {new Date(comment.createdAt).toLocaleString()}
+                      <LocalTime value={comment.createdAt} />
                     </span>
                     <Badge
                       variant={

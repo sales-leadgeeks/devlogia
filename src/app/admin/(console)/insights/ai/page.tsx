@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { buildMetadata } from "@/lib/seo";
 import { getCreatorInsightSnapshot } from "@/lib/personalization/insights";
+import { LocalTime } from "@/components/ui/local-time";
 
 export const metadata: Metadata = buildMetadata({
   title: "AI Insights",
@@ -39,7 +40,7 @@ export default async function AiInsightsPage() {
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
             <h2 className="text-base font-semibold">Upcoming performance</h2>
-            <p className="text-xs text-muted-foreground">Model: {snapshot.model} · Updated {new Date(snapshot.refreshedAt).toLocaleString()}</p>
+            <p className="text-xs text-muted-foreground">Model: {snapshot.model} · Updated <LocalTime value={snapshot.refreshedAt} /></p>
           </div>
         </div>
         <div className="overflow-x-auto">

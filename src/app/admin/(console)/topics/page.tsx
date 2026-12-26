@@ -4,6 +4,7 @@ import type { Prisma } from "@prisma/client";
 
 import { auth } from "@/lib/auth";
 import { buildMetadata } from "@/lib/seo";
+import { formatDate } from "@/lib/utils";
 
 /** Type for topic clusters with nested post relations from Prisma query */
 type TopicClusterWithPosts = Prisma.TopicClusterGetPayload<{
@@ -122,7 +123,7 @@ export default async function TopicsPage() {
                         <time
                           dateTime={relation.post.publishedAt.toISOString()}
                         >
-                          {relation.post.publishedAt.toLocaleDateString()}
+                          {formatDate(relation.post.publishedAt)}
                         </time>
                       ) : null}
                     </div>
