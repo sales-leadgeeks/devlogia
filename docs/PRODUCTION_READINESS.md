@@ -1,0 +1,93 @@
+# Production readiness ledger
+
+Working ledger for taking Devlogia to production-ready. It tracks every backlog item with evidence, the decisions made along the way, and the steps only the repository owner can perform.
+
+- Branch: `claude/dreamy-euler-mxdqxy` (assigned by the environment), based on `main` at `f830f7d`.
+- Resume rule: read this file and `git log` first, then continue with the first item that is not `done` or `blocked`.
+- Status values: `todo`, `doing`, `done`, `blocked`.
+- Unfixed vulnerabilities are referred to by ID and a neutral title only.
+
+## Baseline (2026-12-26, before any change)
+
+Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker), Chromium 159 (sandbox build, driven by the pinned Playwright 1.56.1).
+
+| Gate                                          | Result                                                                          |
+| --------------------------------------------- | ------------------------------------------------------------------------------- |
+| `pnpm lint`                                   | pass                                                                            |
+| `pnpm typecheck`                              | pass                                                                            |
+| `pnpm test -- --coverage`                     | pass, 75 files / 408 tests, 61.86% lines of the files loaded by tests           |
+| `pnpm build`                                  | pass                                                                            |
+| `pnpm openapi:validate`                       | pass                                                                            |
+| `node scripts/database/verify-migrations.mjs` | pass                                                                            |
+| `CI=1 pnpm test:e2e`                          | fail, 26 passed / 1 failed (`scheduled-publishing.spec.ts`, item 0.1)           |
+| `pnpm audit --prod`                           | fail, 126 advisories: 6 critical, 51 high, 60 moderate, 9 low (item 0.4)        |
+| GitHub Actions                                | no workflow registered on this fork, so no CI run exists (see Owner actions)    |
+
+## Backlog
+
+| ID   | Item                                            | Status | Evidence | Notes |
+| ---- | ----------------------------------------------- | ------ | -------- | ----- |
+| 0.1  | Scheduled publishing E2E spec                   | todo   |          |       |
+| 0.2  | Editor schedule field timezone                  | todo   |          |       |
+| 0.3  | E2E runner exit code, `db:fresh`                | todo   |          |       |
+| 0.4  | Dependency advisories                           | todo   |          |       |
+| 1.1  | Media import by URL                             | todo   |          |       |
+| 1.2  | Upload content validation                       | todo   |          |       |
+| 1.3  | API cache headers                               | todo   |          |       |
+| 1.4  | Privilege gaps G1 to G14                        | todo   |          |       |
+| 1.5  | API key gaps K1 to K3                           | todo   |          |       |
+| 1.6  | Draft preview access                            | todo   |          |       |
+| 1.7  | Auth self-test and cron secrets                 | todo   |          |       |
+| 1.8  | Account security                                | todo   |          |       |
+| 1.9  | CSP and origin checks                           | todo   |          |       |
+| 1.10 | Input validation and error format               | todo   |          |       |
+| 1.11 | AI audit-log encryption                         | todo   |          |       |
+| 1.12 | Environment validation                          | todo   |          |       |
+| 2.1  | Post lifecycle state machine                    | todo   |          |       |
+| 2.2  | Public visibility filter                        | todo   |          |       |
+| 2.3  | Webhook delivery through the outbox             | todo   |          |       |
+| 2.4  | Comment moderation                              | todo   |          |       |
+| 2.5  | Edit-conflict detection and resolution          | todo   |          |       |
+| 2.6  | Page scheduling, revisions and review           | todo   |          |       |
+| 3.1  | Full-text search                                | todo   |          |       |
+| 3.2  | Pagination, indexes and query plans             | todo   |          |       |
+| 3.3  | Embedding fallback                              | todo   |          |       |
+| 3.4  | Images                                          | todo   |          |       |
+| 3.5  | Caching, Lighthouse, code splitting             | todo   |          |       |
+| 4.1  | Loading, error and not-found states             | todo   |          |       |
+| 4.2  | WCAG 2.2 AA, dialog primitive, axe              | todo   |          |       |
+| 4.3  | Design pass                                     | todo   |          |       |
+| 4.4  | Editor split and writing tools                  | todo   |          |       |
+| 4.5  | Role-aware navigation, profile and security     | todo   |          |       |
+| 5.1  | Reader features                                 | todo   |          |       |
+| 5.2  | Newsletter                                      | todo   |          |       |
+| 5.3  | Site pages and consent                          | todo   |          |       |
+| 5.4  | Languages                                       | todo   |          |       |
+| 5.5  | Import and export                               | todo   |          |       |
+| 5.6  | Analytics                                       | todo   |          |       |
+| 5.7  | AI                                              | todo   |          |       |
+| 5.8  | PWA                                             | todo   |          |       |
+| 5.9  | GDPR                                            | todo   |          |       |
+| 5.10 | Landing page claims                             | todo   |          |       |
+| 5.11 | Beta modules                                    | todo   |          |       |
+| 6.1  | Logs, Sentry context and metrics                | todo   |          |       |
+| 6.2  | Jobs                                            | todo   |          |       |
+| 6.3  | Docker image                                    | todo   |          |       |
+| 6.4  | CI                                              | todo   |          |       |
+| 6.5  | Backup, rollout rehearsal, load test            | todo   |          |       |
+| 7.1  | OpenAPI coverage and SDK alignment              | todo   |          |       |
+| 7.2  | Handler tests, role matrix, coverage thresholds | todo   |          |       |
+| 7.3  | E2E journeys                                    | todo   |          |       |
+| 7.4  | Documentation                                   | todo   |          |       |
+
+## Decisions
+
+- Work happens on the environment-assigned branch instead of `feat/production-ready`, as the mission allows.
+
+## Owner actions
+
+1. Enable GitHub Actions for this fork (Actions tab, "I understand my workflows, go ahead and enable them"). The API reports zero registered workflows, so pushes do not start CI.
+
+## Later
+
+Optional ideas that are deliberately not built.
