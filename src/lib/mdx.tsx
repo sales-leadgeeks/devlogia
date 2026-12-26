@@ -3,6 +3,7 @@ import rehypeAutolinkHeadings from "rehype-autolink-headings";
 import rehypeSlug from "rehype-slug";
 import remarkGfm from "remark-gfm";
 
+import { rehypeSanitizeMdx } from "@/lib/mdx-sanitize";
 import { mdxComponents } from "@/mdx-components";
 
 export async function renderMdx(source: string) {
@@ -13,7 +14,7 @@ export async function renderMdx(source: string) {
       parseFrontmatter: false,
       mdxOptions: {
         remarkPlugins: [remarkGfm],
-        rehypePlugins: [rehypeSlug, [rehypeAutolinkHeadings, { behavior: "wrap" }]],
+        rehypePlugins: [rehypeSanitizeMdx, rehypeSlug, [rehypeAutolinkHeadings, { behavior: "wrap" }]],
       },
     },
   });
