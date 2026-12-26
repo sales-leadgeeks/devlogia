@@ -111,6 +111,11 @@ model User {
   id                   String            @id @default(cuid()) @db.VarChar(191)
   email                String            @unique @db.VarChar(191)
   name                 String?           @db.VarChar(120)
+  /// The public author page. Only authors who set one have a page.
+  slug                 String?           @unique @db.VarChar(120)
+  bio                  String?           @db.VarChar(500)
+  avatarUrl            String?           @db.VarChar(512)
+  websiteUrl           String?           @db.VarChar(512)
   passwordHash         String
   isActive             Boolean           @default(true)
   createdAt            DateTime          @default(now())
@@ -289,7 +294,31 @@ model Post {
   reactions        PostReaction[]
   bookmarks        Bookmark[]
 
-  @@index([status, publishedAt])
+  /// Counted on every save, so that lists can show a reading time without loading the text.
+  wordCount      Int     @default(0)
+  seriesId       String? @db.VarChar(191)
+  series         Series? @relation(fields: [seriesId], references: [id], onDelete: SetNull)
+  /// The part number within the series.
+  seriesPosition Int?
+
+  @@index([status, publishedAt, id])
+  @@index([updatedAt, id])
+  @@index([status, updatedAt])
+  @@index([authorId, updatedAt])
+  @@index([seriesId, seriesPosition])
+  @@fulltext([title])
+  @@fulltext([title, summary, contentMdx])
+}
+
+/// Posts that belong together and have an order.
+model Series {
+  id          String   @id @default(cuid()) @db.VarChar(191)
+  slug        String   @unique @db.VarChar(191)
+  title       String   @db.VarChar(191)
+  description String?  @db.VarChar(500)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  posts       Post[]
 }
 
 model Tag {
@@ -306,6 +335,7 @@ model PostTag {
   tag    Tag    @relation(fields: [tagId], references: [id])
 
   @@id([postId, tagId])
+  @@index([tagId, postId])
 }
 
 model Page {
@@ -365,25 +395,37 @@ model PageRevision {
 }
 
 model Media {
-  id        String   @id @default(cuid()) @db.VarChar(191)
-  path      String   @db.VarChar(512)
-  mimeType  String   @db.VarChar(191)
-  sizeBytes Int
-  checksum  String   @db.Char(64)
-  publicUrl String   @db.VarChar(2048)
-  alt       String?  @db.VarChar(256)
-  ownerId   String?  @db.VarChar(191)
-  createdAt DateTime @default(now())
+  id          String   @id @default(cuid()) @db.VarChar(191)
+  path        String   @db.VarChar(512)
+  mimeType    String   @db.VarChar(191)
+  sizeBytes   Int
+  checksum    String   @db.Char(64)
+  publicUrl   String   @db.VarChar(2048)
+  alt         String?  @db.VarChar(256)
+  ownerId     String?  @db.VarChar(191)
+  createdAt   DateTime @default(now())
+  width       Int?
+  height      Int?
+  /// A tiny version of the image as a data URL, shown while the real one loads.
+  blurDataUrl String?  @db.VarChar(2000)
+
+  @@index([createdAt, id])
+  @@index([ownerId, createdAt])
+  @@index([publicUrl(length: 191)])
 }
 
 model AuditLog {
   id        String   @id @default(cuid()) @db.VarChar(191)
   userId    String?  @db.VarChar(191)
   user      User?    @relation(fields: [userId], references: [id])
-  action    String
-  targetId  String?
+  action    String   @db.VarChar(191)
+  targetId  String?  @db.VarChar(191)
   meta      Json?
   createdAt DateTime @default(now())
+
+  @@index([createdAt, id])
+  @@index([targetId, action, createdAt])
+  @@index([userId, createdAt])
 }
 
 model OutboxEvent {
