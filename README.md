@@ -78,7 +78,7 @@ How it works:
 pnpm install
 cp .env.example .env   # keep the mysql:// DATABASE_URL
 pnpm db:up             # Docker Compose MySQL 8
-pnpm db:reset          # apply migrations + deterministic seed
+pnpm db:fresh          # create, migrate and seed a new local database; prints its DATABASE_URL
 pnpm dev
 ```
 
@@ -228,8 +228,9 @@ When `DATABASE_URL` is absent, build-time read helpers return empty results so s
 | `pnpm typecheck`                     | Run TypeScript without emitting files                                     |
 | `pnpm test` / `pnpm test:watch`      | Run Vitest once or in watch mode                                          |
 | `pnpm test:e2e`                      | Run Playwright; the configured dev server starts automatically            |
-| `pnpm test:e2e:full`                 | Start MySQL, reset/seed the test DB, then run all Playwright specs        |
+| `pnpm test:e2e:full`                 | Create a fresh local database, then run all Playwright specs against it   |
 | `pnpm db:up` / `pnpm db:down`        | Start or stop the optional Docker Compose MySQL services                  |
+| `pnpm db:fresh`                      | Create, migrate and seed a new, uniquely named local database             |
 | `pnpm db:reset`                      | Reset the configured database with migrations and deterministic seed data |
 | `pnpm db:backup` / `pnpm db:restore` | Create or restore a MySQL logical backup                                  |
 | `pnpm openapi:generate`              | Regenerate `openapi.yaml` after API changes                               |

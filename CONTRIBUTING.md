@@ -54,6 +54,7 @@ For major UI updates, capture a screenshot and attach it to the PR.
 - `pnpm test:e2e` runs the Playwright specs. You do not need a separate dev server: `playwright.config.ts` starts one automatically (`next dev` locally, `pnpm start` in CI). The prerequisite is a seeded database:
   - SQLite: `pnpm db:local`, then `pnpm test:e2e:local`.
   - MySQL: `pnpm db:up && pnpm db:reset && pnpm test:e2e`.
+- `pnpm test:e2e:full` creates a fresh local database, runs every spec against it, and fails if the database is unreachable.
 - CI runs against MySQL 8 and is the authoritative gate; a green local SQLite run does not guarantee a green CI run.
 - `pnpm analyze` builds the Next.js bundle with the analyzer enabled — helpful when working on performance issues.
 
@@ -61,6 +62,7 @@ For major UI updates, capture a screenshot and attach it to the PR.
 
 - `pnpm db:local` regenerates the SQLite schema and client, resets `prisma/sqlite/dev.db`, and seeds it.
 - `pnpm db:reset` drops, migrates, and re-seeds the configured database (for a `file:` URL it uses `prisma db push --force-reset` instead of migrations). Use it whenever you need a clean slate.
+- `pnpm db:fresh` creates, migrates, and seeds a new, uniquely named local database and prints the `DATABASE_URL` to use. It never drops or reuses a database, and it is safe for AI agents. Pass `--name <database>` to choose the name.
 - `pnpm db:up` / `pnpm db:down` manage the optional Docker Compose MySQL 8 stack.
 
 ## 📦 OpenAPI outputs

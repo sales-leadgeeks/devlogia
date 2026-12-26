@@ -27,10 +27,10 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 
 | ID   | Item                                            | Status | Evidence | Notes |
 | ---- | ----------------------------------------------- | ------ | -------- | ----- |
-| 0.1  | Scheduled publishing E2E spec                   | todo   |          |       |
-| 0.2  | Editor schedule field timezone                  | todo   |          |       |
-| 0.3  | E2E runner exit code, `db:fresh`                | todo   |          |       |
-| 0.4  | Dependency advisories                           | todo   |          |       |
+| 0.1  | Scheduled publishing E2E spec | done | d00e9b1; `scheduled-publishing.spec.ts` 2/2 passed with `CI=1` against `pnpm start` | Also fixed: a slug visited before publication stayed a cached 404 |
+| 0.2  | Editor schedule field timezone | done | b982a68, 5238036; `datetime-local.test.ts`, `local-time.test.tsx`, the spec above in UTC+7; no hydration errors at 390px and 1440px, light and dark |  |
+| 0.3  | E2E runner exit code, `db:fresh` | done | `db-fresh.test.ts` 10/10; `pnpm db:fresh` run on MySQL and SQLite; `pnpm test:e2e:full -- scheduled` 2/2 | `test:e2e:full` no longer resets the database named in `DATABASE_URL` |
+| 0.4  | Dependency advisories | doing |  |  |
 | 1.1  | Media import by URL                             | todo   |          |       |
 | 1.2  | Upload content validation                       | todo   |          |       |
 | 1.3  | API cache headers                               | todo   |          |       |
@@ -83,6 +83,7 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 ## Decisions
 
 - Work happens on the environment-assigned branch instead of `feat/production-ready`, as the mission allows.
+- `test:e2e:full` runs on a fresh local database instead of resetting the configured one: it cannot wipe a shared server, and AI agents can run it.
 
 ## Owner actions
 

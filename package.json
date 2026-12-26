@@ -26,6 +26,7 @@
     "format:write": "prettier --write \"**/*.{ts,tsx,md,mdx,json,yml,yaml}\"",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
+    "db:fresh": "node scripts/database/db-fresh.mjs",
     "db:reset": "tsx scripts/database/db-reset.ts",
     "db:sqlite:schema": "node scripts/database/generate-sqlite-schema.mjs",
     "db:local": "node scripts/database/local-db.mjs setup",

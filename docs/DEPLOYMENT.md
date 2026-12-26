@@ -55,7 +55,7 @@ The script validates its required environment, then performs linting, unit tests
 After deployment:
 
 1. Hit `/api/_version` and `/api/health` to confirm the new build and schema version.
-2. Run targeted CMS/blog end-to-end tests (`pnpm test:e2e` or `pnpm test:e2e:full` against the staging database).
+2. Run the CMS/blog end-to-end tests locally or in CI with `pnpm test:e2e:full`. The specs create and delete content and always use a fresh local database; never point them at staging or production.
 3. Inspect the Playwright HTML report and all 19 visual smoke captures. Curated examples and the regeneration command are documented in the [root README](../README.md).
 4. Ensure Logtail and Sentry receive sample events.
 
