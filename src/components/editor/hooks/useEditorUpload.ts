@@ -1,7 +1,7 @@
 import { type ChangeEvent, useRef, useState } from "react";
 
 import type { UploadState } from "@/components/editor/types";
-import { fetchJson } from "@/lib/client/fetch-json";
+import { ApiError, fetchJson } from "@/lib/client/fetch-json";
 
 export type UploadedImage = {
   readonly url: string;
@@ -60,7 +60,8 @@ export function useEditorUpload({ onUploaded }: { onUploaded: (image: UploadedIm
       setUploadMessage(messages.success);
     } catch (error) {
       console.error("Upload failed", error);
-      fail(messages.failure);
+      // The API explains what is wrong with a file; other errors only mean something to a developer.
+      fail(error instanceof ApiError ? `${messages.failure} ${error.message}` : messages.failure);
     }
   }
 

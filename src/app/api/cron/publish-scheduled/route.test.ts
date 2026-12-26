@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 const publishDueScheduledPostsMock = vi.fn(async () => ({ published: 3, slugs: ["one", "two", "three"] }));
 const revalidatePathMock = vi.fn();
 
+// The real client would load CRON_SECRET from a developer's .env file.
+vi.mock("@/lib/prisma", () => ({ isDatabaseEnabled: true, prisma: {} }));
 vi.mock("next/cache", () => ({ revalidatePath: revalidatePathMock }));
 
 vi.mock("@/lib/cms/scheduled-publishing", () => ({
@@ -49,6 +51,21 @@ describe("/api/cron/publish-scheduled", () => {
     expect(resAuthorized.status).toBe(200);
     const body = await resAuthorized.json();
     expect(body.publishedCount).toBe(3);
+  });
+
+  test("takes the secret from a header, never from the URL, and refuses to run open in production", async () => {
+    process.env.CRON_SECRET = "super-secret-token";
+    const { GET } = await import("./route");
+    const url = "http://localhost:3001/api/cron/publish-scheduled";
+
+    expect((await GET(new Request(`${url}?secret=super-secret-token`))).status).toBe(401);
+    expect((await GET(new Request(url, { headers: { "x-cron-secret": "super-secret-token" } }))).status).toBe(200);
+    expect((await GET(new Request(url, { headers: { "x-cron-secret": "super-secret-toke" } }))).status).toBe(401);
+
+    delete process.env.CRON_SECRET;
+    vi.stubEnv("NODE_ENV", "production");
+    expect((await GET(new Request(url))).status).toBe(401);
+    vi.unstubAllEnvs();
   });
 
   test("clears the cached pages of every post it published", async () => {

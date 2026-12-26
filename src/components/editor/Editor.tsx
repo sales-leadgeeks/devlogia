@@ -2,6 +2,7 @@
 
 import { type SyntheticEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 
 import { useEditorDraft } from "@/components/editor/hooks/useEditorDraft";
 import { useEditorPreview } from "@/components/editor/hooks/useEditorPreview";
@@ -13,6 +14,7 @@ import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { LocalTime } from "@/components/ui/local-time";
 import type { EditorPost, EditorRevision, PostStatus } from "@/components/editor/types";
+import { fetchJson } from "@/lib/client/fetch-json";
 import type { Role } from "@/lib/rbac";
 import { postStatusValues } from "@/lib/validations/post";
 import { slugify } from "@/lib/utils";
@@ -281,35 +283,27 @@ export function PostEditor({ initialPost, initialRevisions = [], mode, role, aiE
   }
 
   async function handleSharePreview() {
+    if (!post.id) {
+      return;
+    }
+
     setActionState("saving");
     try {
-      const response = await fetch(`/api/admin/posts/${post.id ?? "draft"}/preview-token`, {
+      const data = await fetchJson<{ previewUrl: string }>(`/api/admin/posts/${post.id}/preview-token`, {
         method: "POST",
-        credentials: "include",
-      }).catch(() => null);
-
-      let url = "";
-      if (response && response.ok) {
-        const data = await response.json();
-        url = data.previewUrl;
-      }
-
-      if (!url) {
-        const origin = typeof window !== "undefined" ? window.location.origin : "";
-        url = `${origin}/api/draft?secret=devlogia-draft-secret-token&slug=${encodeURIComponent(post.slug || "draft")}`;
-      }
-
+      });
+      const url = new URL(data.previewUrl, window.location.origin).toString();
       setPreviewUrl(url);
-      if (navigator.clipboard) {
-        await navigator.clipboard.writeText(url).catch(() => {});
-      }
       setActionState("success");
+      // The link is on screen either way, so a blocked clipboard is not an error.
+      await navigator.clipboard?.writeText(url).catch(() => {});
     } catch (error) {
       console.error("Preview link failed", error);
-      const origin = typeof window !== "undefined" ? window.location.origin : "";
-      const fallbackUrl = `${origin}/api/draft?secret=devlogia-draft-secret-token&slug=${encodeURIComponent(post.slug || "draft")}`;
-      setPreviewUrl(fallbackUrl);
-      setActionState("success");
+      setPreviewUrl(null);
+      setActionState("error");
+      toast.error("Could not create a preview link", {
+        description: error instanceof Error ? error.message : undefined,
+      });
     }
   }
 
