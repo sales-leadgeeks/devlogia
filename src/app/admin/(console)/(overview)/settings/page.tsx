@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { PageHeader } from "@/components/admin/PageHeader";
 import { AIPrivacyForm } from "@/components/admin/AIPrivacyForm";
+import { NewsletterSettingsForm } from "@/components/admin/NewsletterSettingsForm";
 import { CommentSettingsForm } from "@/components/admin/CommentSettingsForm";
 import { DatabaseNotice } from "@/components/admin/DatabaseNotice";
 import { Section } from "@/components/account/Section";
@@ -21,7 +22,11 @@ export default async function SettingsPage() {
     return <DatabaseNotice title="Settings unavailable" />;
   }
   const { user } = await requirePageAccess("settings:manage");
-  const [preferences, comments] = await Promise.all([getPrivacyPreferences(user.id), readSettings("comments")]);
+  const [preferences, comments, newsletter] = await Promise.all([
+    getPrivacyPreferences(user.id),
+    readSettings("comments"),
+    readSettings("newsletter"),
+  ]);
 
   return (
     <div className="space-y-8">
@@ -29,6 +34,9 @@ export default async function SettingsPage() {
       <div>
         <Section title="Comments" description="Who may comment, and what readers see right away.">
           <CommentSettingsForm initial={comments} />
+        </Section>
+        <Section title="Newsletter" description="What subscribers get without anybody pressing a button.">
+          <NewsletterSettingsForm initial={newsletter} />
         </Section>
         <Section
           title="AI Privacy"

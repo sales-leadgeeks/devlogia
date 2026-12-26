@@ -1,0 +1,290 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+
+import { DELETE as cancelRoute, POST as announceRoute } from "@/app/api/admin/newsletter/announcements/[postId]/route";
+import { GET as exportSubscribers } from "@/app/api/admin/newsletter/export/route";
+import { DELETE as deleteSubscriber } from "@/app/api/admin/newsletter/subscribers/[id]/route";
+import { GET as listSubscribers } from "@/app/api/admin/newsletter/subscribers/route";
+import { POST as confirm } from "@/app/api/subscribe/confirm/route";
+import { POST as subscribe } from "@/app/api/subscribe/route";
+import { PATCH as changePreferences, POST as unsubscribe } from "@/app/api/unsubscribe/newsletter/route";
+import { posts } from "@/lib/cms/posts";
+import { processBulkEmails } from "@/lib/email";
+import { advanceAnnouncements, sendDigests, syncSubscribers } from "@/lib/newsletter/sending";
+import { writeSettings } from "@/lib/settings";
+
+import { emailsTo, lastLinkSecret } from "./helpers/email";
+import { auditActions, createPost, createUser, prisma, unique } from "./helpers/fixtures";
+import { call } from "./helpers/request";
+import { signIn, signOut } from "./helpers/session";
+
+const DAY = 86_400_000;
+const newAddress = () => `${unique("reader")}@devlogia.test`;
+const find = (email: string) => prisma.subscriber.findUnique({ where: { email } });
+
+const createSubscriber = (data: Partial<Parameters<typeof prisma.subscriber.create>[0]["data"]> = {}) =>
+  prisma.subscriber.create({
+    data: { email: newAddress(), status: "ACTIVE", confirmedAt: new Date(Date.now() - 30 * DAY), lastDigestAt: new Date(Date.now() - 30 * DAY), ...data } as never,
+  });
+
+const livePost = async (data = {}) =>
+  createPost(await createUser("writer"), { status: "PUBLISHED", publishedAt: new Date(), title: unique("News"), ...data });
+
+beforeEach(() => vi.stubEnv("EMAIL_PROVIDER", "log"));
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+describe("subscribing", () => {
+  test("sends nothing but a confirmation until the address is confirmed", async () => {
+    const email = newAddress();
+    expect((await call(subscribe, { body: { email: email.toUpperCase(), frequency: "WEEKLY", locale: "id" } })).body).toEqual({ ok: true });
+    expect(await find(email)).toMatchObject({ status: "PENDING", frequency: "WEEKLY", locale: "id" });
+    expect((await emailsTo(email)).map(({ kind }) => kind)).toEqual(["newsletter-confirm"]);
+
+    const token = await lastLinkSecret(email);
+    expect((await call(confirm, { body: { token: `${token}x` } })).status).toBe(400);
+    expect((await call(confirm, { body: { token } })).status).toBe(200);
+    expect(await find(email)).toMatchObject({ status: "ACTIVE", confirmedAt: expect.any(Date), syncedAt: null });
+    // A second click on the same link changes nothing.
+    expect((await call(confirm, { body: { token } })).status).toBe(200);
+  });
+
+  test("answers the same for every address and never bothers people twice", async () => {
+    const [known, waiting] = [await createSubscriber({ frequency: "EVERY_POST" }), newAddress()];
+    for (const email of [known.email, waiting, waiting]) {
+      const { status, body } = await call(subscribe, { body: { email, frequency: "WEEKLY" } });
+      expect([status, body]).toEqual([200, { ok: true }]);
+    }
+    expect(await emailsTo(known.email)).toEqual([]);
+    expect(await find(known.email)).toMatchObject({ frequency: "EVERY_POST" });
+    expect(await emailsTo(waiting)).toHaveLength(1);
+  });
+
+  test("ignores programs that fill in the hidden field", async () => {
+    const email = newAddress();
+    expect((await call(subscribe, { body: { email, website: "https://spam.example" } })).body).toEqual({ ok: true });
+    expect(await find(email)).toBeNull();
+  });
+
+  test("somebody who left can come back, but an old link does not bring them back", async () => {
+    const email = newAddress();
+    await call(subscribe, { body: { email } });
+    const old = await lastLinkSecret(email);
+    const { id } = (await find(email))!;
+    await prisma.subscriber.update({ where: { id }, data: { status: "UNSUBSCRIBED", confirmationSentAt: new Date(Date.now() - DAY) } });
+    expect((await call(confirm, { body: { token: old } })).status).toBe(400);
+
+    await call(subscribe, { body: { email } });
+    expect((await call(confirm, { body: { token: await lastLinkSecret(email) } })).status).toBe(200);
+  });
+});
+
+describe("leaving", () => {
+  test("works from the mail program, without a session, and stops what is waiting", async () => {
+    const { id, email } = await createSubscriber();
+    const { title } = await livePost();
+    await prisma.announcement.create({ data: { postId: (await prisma.post.findFirstOrThrow({ where: { title } })).id } });
+    await advanceAnnouncements();
+    const link = /<([^>]+)>/.exec((await emailsTo(email)).find(({ subject }) => subject === title)!.headers!["List-Unsubscribe"])![1];
+
+    signOut();
+    const response = await call(unsubscribe, {
+      path: new URL(link).pathname + new URL(link).search,
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    });
+    expect(response.status).toBe(200);
+    expect(await prisma.subscriber.findUnique({ where: { id } })).toMatchObject({ status: "UNSUBSCRIBED", unsubscribedAt: expect.any(Date) });
+    expect(await prisma.emailMessage.count({ where: { recipient: email, status: "PENDING" } })).toBe(0);
+  });
+
+  test("the frequency can be changed with the link, and only with it", async () => {
+    const { email } = await createSubscriber();
+    await prisma.announcement.create({ data: { postId: (await livePost()).id } });
+    await advanceAnnouncements();
+    const token = await lastLinkSecret(email);
+    const change = (value: string) =>
+      call(changePreferences, { method: "PATCH", path: `/api/unsubscribe/newsletter?token=${value}`, body: { frequency: "WEEKLY" } });
+    expect((await change("made.up")).status).toBe(400);
+    expect((await change(token)).status).toBe(200);
+    expect(await find(email)).toMatchObject({ frequency: "WEEKLY" });
+  });
+});
+
+describe("announcing posts", () => {
+  test("every subscriber gets a post once, however often and by how many runners the job runs", async () => {
+    const people = [await createSubscriber(), await createSubscriber(), await createSubscriber()];
+    const weekly = await createSubscriber({ frequency: "WEEKLY" });
+    const pending = await createSubscriber({ status: "PENDING", confirmedAt: null });
+    const post = await livePost();
+    await prisma.announcement.create({ data: { postId: post.id } });
+
+    await Promise.all([advanceAnnouncements(), advanceAnnouncements()]);
+    await advanceAnnouncements();
+
+    const received = async (email: string) => (await emailsTo(email)).filter(({ subject }) => subject === post.title).length;
+    expect(await Promise.all(people.map(({ email }) => received(email)))).toEqual([1, 1, 1]);
+    expect(await received(weekly.email)).toBe(0);
+    expect(await received(pending.email)).toBe(0);
+    const announcement = await prisma.announcement.findUniqueOrThrow({ where: { postId: post.id } });
+    expect(announcement.sentAt).not.toBeNull();
+    expect(announcement.recipients).toBeGreaterThanOrEqual(3);
+
+    const late = await createSubscriber({ confirmedAt: new Date() });
+    await advanceAnnouncements();
+    expect(await received(late.email)).toBe(0);
+  });
+
+  test("starts by itself when a new post goes live, but not for old ones or when it is turned off", async () => {
+    const admin = await createUser("admin");
+    const publish = async (publishedAt?: Date) => {
+      const post = await createPost(admin);
+      const change = { actor: admin, id: post.id, transition: { action: "publish", override: true, publishAt: publishedAt } } as const;
+      await posts.save({ ...change, content: {}, reason: "manual" } as never);
+      return prisma.announcement.findUnique({ where: { postId: post.id } });
+    };
+    expect(await publish()).not.toBeNull();
+    expect(await publish(new Date(Date.now() - 10 * DAY))).toBeNull();
+
+    await writeSettings("newsletter", { announcePosts: false }, admin.id);
+    expect(await publish()).toBeNull();
+    await writeSettings("newsletter", { announcePosts: true }, admin.id);
+  });
+
+  test("an administrator can start and stop it", async () => {
+    const admin = await createUser("admin");
+    signIn(admin);
+    const post = await livePost();
+    const [start, stop] = [announceRoute, cancelRoute].map((handler, index) => () =>
+      call(handler, { method: index === 0 ? "POST" : "DELETE", params: { postId: post.id } }),
+    );
+    expect((await start()).status).toBe(200);
+    expect((await start()).status).toBe(409);
+    expect((await stop()).status).toBe(200);
+    const { email } = await createSubscriber();
+    await advanceAnnouncements();
+    expect((await emailsTo(email)).map(({ subject }) => subject)).not.toContain(post.title);
+    expect((await stop()).status).toBe(409);
+    expect((await start()).status).toBe(200);
+    expect(await auditActions(post.id)).toEqual(["newsletter:announce", "newsletter:cancel", "newsletter:announce"]);
+
+    const draft = await createPost(admin);
+    expect((await call(announceRoute, { method: "POST", params: { postId: draft.id } })).status).toBe(404);
+    signIn(await createUser("editor"));
+    expect((await start()).status).toBe(403);
+  });
+});
+
+describe("weekly digest", () => {
+  test("collects what is new since the last one and comes at most once a week", async () => {
+    const post = await livePost();
+    const [due, recent, everyPost] = [
+      await createSubscriber({ frequency: "WEEKLY", lastDigestAt: new Date(Date.now() - 8 * DAY) }),
+      await createSubscriber({ frequency: "WEEKLY", lastDigestAt: new Date(Date.now() - 6 * DAY) }),
+      await createSubscriber(),
+    ];
+    await Promise.all([sendDigests(), sendDigests()]);
+    await sendDigests();
+
+    const [digest, ...others] = (await emailsTo(due.email)).filter(({ kind }) => kind === "newsletter-digest");
+    expect(others).toEqual([]);
+    expect(digest.text).toContain(`/blog/${post.slug}`);
+    expect(digest.headers).toHaveProperty("List-Unsubscribe-Post", "List-Unsubscribe=One-Click");
+    for (const { email } of [recent, everyPost]) {
+      expect((await emailsTo(email)).filter(({ kind }) => kind === "newsletter-digest")).toEqual([]);
+    }
+  });
+});
+
+describe("delivery", () => {
+  test("sends newsletters in batches and keeps going when one address is refused", async () => {
+    vi.stubEnv("EMAIL_PROVIDER", "resend");
+    vi.stubEnv("RESEND_API_KEY", "key");
+    vi.stubEnv("EMAIL_FROM", "news@example.com");
+    const [good, bad] = [await createSubscriber(), await createSubscriber()];
+    const post = await livePost();
+    await prisma.announcement.create({ data: { postId: post.id } });
+    await advanceAnnouncements();
+
+    type Sent = { to: string[]; headers: Record<string, string> };
+    const batches: Sent[][] = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      expect(url).toBe("https://api.resend.com/emails/batch");
+      expect(new Headers(init.headers).get("idempotency-key")).toMatch(/^[0-9a-f]{64}$/);
+      const emails = JSON.parse(String(init.body)) as Sent[];
+      batches.push(emails);
+      const errors = emails.flatMap(({ to }, index) => (to[0] === bad.email ? [{ index, message: "Invalid address" }] : []));
+      return Response.json({ data: [], errors });
+    });
+    await processBulkEmails();
+
+    const sent = batches.flat();
+    expect(sent.filter(({ to }) => to[0] === good.email).length).toBeGreaterThanOrEqual(1);
+    expect(sent.every(({ headers }) => headers["List-Unsubscribe"].startsWith("<http"))).toBe(true);
+    expect((await emailsTo(good.email)).every(({ status }) => status === "DELIVERED")).toBe(true);
+    expect((await emailsTo(bad.email)).every(({ status }) => status === "DEAD")).toBe(true);
+  });
+});
+
+describe("external newsletter service", () => {
+  const sync = async (provider: "resend" | "buttondown", answer: (method: string, url: string) => number) => {
+    vi.stubEnv("NEWSLETTER_PROVIDER", provider);
+    vi.stubEnv("RESEND_API_KEY", "key");
+    vi.stubEnv("RESEND_AUDIENCE_ID", "aud");
+    vi.stubEnv("BUTTONDOWN_API_KEY", "key");
+    const calls: Array<[string, string, unknown]> = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      calls.push([init.method!, decodeURIComponent(url), JSON.parse(String(init.body))]);
+      return new Response("{}", { status: answer(init.method!, url) });
+    });
+    await syncSubscribers();
+    return calls;
+  };
+
+  test("hears about new and lost subscribers once", async () => {
+    await prisma.subscriber.updateMany({ data: { syncedAt: new Date() } });
+    const [active, gone, pending] = [
+      await createSubscriber(),
+      await createSubscriber({ status: "UNSUBSCRIBED" }),
+      await createSubscriber({ status: "PENDING" }),
+    ];
+    const calls = await sync("resend", (method) => (method === "PATCH" ? 404 : 201));
+    const about = (email: string) => calls.filter(([, url, body]) => url.includes(email) || JSON.stringify(body).includes(email));
+    expect(about(active.email).map(([method, , body]) => [method, body])).toEqual([
+      ["PATCH", { unsubscribed: false }],
+      ["POST", { email: active.email, unsubscribed: false }],
+    ]);
+    expect(about(gone.email).map(([method, , body]) => [method, body])).toEqual([["PATCH", { unsubscribed: true }]]);
+    expect(about(pending.email)).toEqual([]);
+    expect((await find(active.email))?.syncedAt).not.toBeNull();
+  });
+
+  test("a refused change is tried again", async () => {
+    const { email } = await createSubscriber();
+    await sync("buttondown", () => 500);
+    expect((await find(email))?.syncedAt).toBeNull();
+  });
+});
+
+describe("the list in the console", () => {
+  test("search, export and delete, for administrators only", async () => {
+    const { id, email } = await createSubscriber({ email: `=cmd-${unique("x")}@devlogia.test` });
+    signIn(await createUser("admin"));
+    const found = await call(listSubscribers, { path: `/api/admin/newsletter/subscribers?q=${encodeURIComponent(email)}` });
+    expect(found.body.subscribers).toMatchObject([{ id, email, status: "ACTIVE" }]);
+
+    const file = await call(exportSubscribers);
+    expect(file.headers.get("content-disposition")).toContain("subscribers.csv");
+    expect(file.body).toContain(`\r\n'${email},ACTIVE,EVERY_POST,en,`);
+
+    expect((await call(deleteSubscriber, { method: "DELETE", params: { id } })).status).toBe(200);
+    expect((await call(deleteSubscriber, { method: "DELETE", params: { id } })).status).toBe(404);
+    expect(await find(email)).toBeNull();
+
+    signIn(await createUser("editor"));
+    for (const request of [call(listSubscribers), call(exportSubscribers), call(deleteSubscriber, { method: "DELETE", params: { id } })]) {
+      expect((await request).status).toBe(403);
+    }
+  });
+});

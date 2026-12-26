@@ -47,6 +47,8 @@ export type ContentAdapter<Row extends ContentRow, Input> = {
   snapshot(tx: Tx, row: Row, userId: string | null, reason: RevisionReason): Promise<void>;
   loadRevision(tx: Tx, id: string, revisionId: string): Promise<Input | null>;
   remove(tx: Tx, id: string): Promise<void>;
+  /** When it becomes visible to readers, in the same transaction. */
+  onPublished?(tx: Tx, row: Row): Promise<void>;
   publicPath(slug: string): string;
 };
 
@@ -188,6 +190,9 @@ export function createContentEngine<Row extends ContentRow, Input>(adapter: Cont
       });
     }
 
+    if (goesLive) {
+      await adapter.onPublished?.(tx, after);
+    }
     if (goesLive || leavesLive) {
       await queueEvent(tx, goesLive ? "published" : "unpublished", after);
     }

@@ -20,6 +20,10 @@ const GROUPS = {
     /** Sends the author of a post an email when a comment waits for a decision. */
     notifyAuthors: z.boolean().default(true),
   }),
+  newsletter: z.object({
+    /** Sends every new post to the subscribers. When off, somebody starts it by hand. */
+    announcePosts: z.boolean().default(true),
+  }),
 } as const;
 
 export type SettingsGroup = keyof typeof GROUPS;

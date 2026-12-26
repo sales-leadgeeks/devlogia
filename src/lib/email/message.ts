@@ -4,6 +4,8 @@ export type EmailMessage = {
   readonly heading: string;
   readonly paragraphs: readonly string[];
   readonly action?: { readonly label: string; readonly url: string };
+  /** A list of links, such as the articles of a digest. */
+  readonly items?: ReadonlyArray<{ readonly title: string; readonly text: string; readonly url: string }>;
   /** Why somebody gets this and what to do when it was not them. */
   readonly footer: string;
 };
@@ -22,17 +24,20 @@ export function escapeHtml(value: string) {
 
 /** Renders a message as plain text and as HTML that works in old mail clients and in dark mode. */
 export function renderEmail(message: EmailMessage, siteName: string): RenderedEmail {
-  const { heading, paragraphs, action, footer } = message;
+  const { heading, paragraphs, action, items = [], footer } = message;
   // A line break in a subject would add headers in transports that build the message themselves.
   const subject = message.subject.replace(/\s+/g, " ").trim();
   const text = [
     heading,
     ...paragraphs,
+    ...items.map((item) => [item.title, item.text, item.url].filter(Boolean).join("\n")),
     ...(action ? [`${action.label}:\n${action.url}`] : []),
     `--\n${footer}\n${siteName}`,
   ].join("\n\n");
 
   const paragraph = (content: string) => `<p style="margin:0 0 16px">${escapeHtml(content)}</p>`;
+  const listItem = (item: { title: string; text: string; url: string }) =>
+    `<h2 style="margin:24px 0 4px;font-size:18px;line-height:1.4"><a href="${escapeHtml(item.url)}" style="color:#1d4ed8">${escapeHtml(item.title)}</a></h2>${item.text ? paragraph(item.text) : ""}`;
   const html = `<!doctype html>
 <html lang="en">
 <head>
@@ -46,6 +51,7 @@ export function renderEmail(message: EmailMessage, siteName: string): RenderedEm
 <p style="margin:0 0 24px;font-weight:600">${escapeHtml(siteName)}</p>
 <h1 style="margin:0 0 16px;font-size:22px;line-height:1.3">${escapeHtml(heading)}</h1>
 ${paragraphs.map(paragraph).join("\n")}
+${items.map(listItem).join("\n")}
 ${
   action
     ? `<p style="margin:24px 0"><a href="${escapeHtml(action.url)}" style="display:inline-block;padding:12px 20px;border-radius:8px;background:#1d4ed8;color:#ffffff;font-weight:600;text-decoration:none">${escapeHtml(action.label)}</a></p>

@@ -30,6 +30,7 @@ export const ADMIN_NAVIGATION: readonly AdminNavGroup[] = [
       { href: "/admin/analytics", label: "Analytics", action: "analytics:view" },
       { href: "/admin/insights", label: "Insights", action: "insights:view" },
       { href: "/admin/topics", label: "Topics", action: "topic:view" },
+      { href: "/admin/newsletter", label: "Newsletter", action: "newsletter:view" },
     ],
   },
   {
@@ -43,6 +44,7 @@ export const ADMIN_NAVIGATION: readonly AdminNavGroup[] = [
       { href: "/admin/federation", label: "Federation", action: "federation:view", module: "federation" },
       { href: "/admin/ai/extensions", label: "AI extensions", action: "ai:extensions:view", module: "extensions" },
       { href: "/admin/marketplace/revenue", label: "Revenue", action: "billing:view", module: "marketplace" },
+      { href: "/admin/system", label: "System", action: "system:view" },
       { href: "/admin/settings", label: "Settings", action: "settings:manage" },
     ],
   },

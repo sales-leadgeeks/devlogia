@@ -1,9 +1,9 @@
 import type { Prisma } from "@prisma/client";
 import { after } from "next/server";
 
-import { deliverDue, type QueueSummary } from "@/lib/delivery-queue";
+import { deliverDue, deliverDueTogether, type QueueSummary } from "@/lib/delivery-queue";
 import { renderEmail, type EmailMessage, type RenderedEmail } from "@/lib/email/message";
-import { emailTransport, isEmailEnabled } from "@/lib/email/transport";
+import { emailTransport, isEmailEnabled, MAX_BATCH } from "@/lib/email/transport";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { decrypt, encrypt } from "@/lib/security/encryption";
@@ -39,6 +39,70 @@ export async function queueEmail(
   });
 }
 
+type BulkEmail = {
+  readonly kind: string;
+  readonly to: string;
+  readonly subscriberId: string;
+  readonly message: EmailMessage;
+  readonly headers: Readonly<Record<string, string>>;
+};
+
+/** Queues a newsletter for many people. These wait until everything somebody is waiting for is sent. */
+export async function queueBulkEmail(db: Database, emails: readonly BulkEmail[]) {
+  await db.emailMessage.createMany({
+    data: emails.map(({ kind, to, subscriberId, message, headers }) => ({
+      kind,
+      recipient: to,
+      subscriberId,
+      isBulk: true,
+      content: encrypt("email", JSON.stringify({ ...renderEmail(message, siteConfig.name), headers })),
+    })),
+  });
+}
+
+/** Leaves time for the rest of the job. What is left goes out with the next run. */
+const BULK_BUDGET_MS = 20_000;
+
+/** Sends queued newsletters, a hundred per request to the provider. */
+export async function processBulkEmails(): Promise<QueueSummary> {
+  const total = { delivered: 0, retrying: 0, dead: 0 };
+  const transport = emailTransport();
+  if (!transport) {
+    return total;
+  }
+  const deadline = Date.now() + BULK_BUDGET_MS;
+  for (;;) {
+    const { claimed, ...summary } = await deliverDueTogether(
+      {
+        findDue: ({ where, ...query }) => prisma.emailMessage.findMany({ ...query, where: { ...where, isBulk: true } }),
+        updateMany: (query) => prisma.emailMessage.updateMany(query),
+        async sendAll(rows) {
+          const results = await transport.sendBatch(
+            rows.map(({ id, recipient, content }) => ({
+              ...(JSON.parse(decrypt("email", content ?? "")) as RenderedEmail),
+              id,
+              to: recipient,
+            })),
+          );
+          return results.map((result) => ({
+            ...result,
+            columns: result.ok || result.isPermanent ? { content: null, ...(result.ok ? { sentAt: new Date() } : {}) } : {},
+          }));
+        },
+        onFailure: ({ id, kind }, failure) => logger.warn({ emailId: id, kind, ...failure }, "Email delivery failed"),
+      },
+      MAX_BATCH,
+    );
+    total.delivered += summary.delivered;
+    total.retrying += summary.retrying;
+    total.dead += summary.dead;
+    // After a failed batch the provider has a problem. The next run tries again.
+    if (claimed < MAX_BATCH || summary.retrying > 0 || Date.now() > deadline) {
+      return total;
+    }
+  }
+}
+
 /** Sends due emails and repeats failed ones. */
 export async function processEmails(batchSize = 50): Promise<QueueSummary> {
   const transport = emailTransport();
@@ -48,7 +112,7 @@ export async function processEmails(batchSize = 50): Promise<QueueSummary> {
 
   return deliverDue(
     {
-      findDue: (query) => prisma.emailMessage.findMany(query),
+      findDue: ({ where, ...query }) => prisma.emailMessage.findMany({ ...query, where: { ...where, isBulk: false } }),
       updateMany: (query) => prisma.emailMessage.updateMany(query),
       async send({ id, recipient, content }) {
         let rendered: RenderedEmail;

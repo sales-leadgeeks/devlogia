@@ -14,6 +14,8 @@ export const AUDIT_AREAS = {
   auth: "Sign-in and security",
   api_key: "API keys",
   webhook: "Webhooks",
+  newsletter: "Newsletter",
+  job: "Jobs",
   settings: "Settings",
   content: "Exports",
   workspace: "Workspaces",

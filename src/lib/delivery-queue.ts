@@ -67,57 +67,91 @@ export type QueueSummary = {
 
 const isFree = (now: Date) => [{ lockedUntil: null }, { lockedUntil: { lt: now } }];
 
-export async function deliverDue<Row extends QueueRow, Columns extends object>(
-  queue: DeliveryQueue<Row, Columns>,
-  batchSize: number,
-): Promise<QueueSummary> {
+type Store<Row extends QueueRow, Columns extends object> = Pick<DeliveryQueue<Row, Columns>, "findDue" | "updateMany" | "onFailure">;
+
+const findDue = <Row extends QueueRow, Columns extends object>(queue: Store<Row, Columns>, batchSize: number) => {
   const now = new Date();
-  const due = await queue.findDue({
+  return queue.findDue({
     where: { status: DeliveryStatus.PENDING, nextAttemptAt: { lte: now }, OR: isFree(now) },
     orderBy: { nextAttemptAt: "asc" },
     take: batchSize,
   });
+};
 
+/** Takes a row for this worker. False when another one was faster. */
+async function claim<Row extends QueueRow, Columns extends object>(queue: Store<Row, Columns>, row: Row) {
+  const now = new Date();
+  const { count } = await queue.updateMany({
+    where: { id: row.id, status: DeliveryStatus.PENDING, attempts: row.attempts, OR: isFree(now) },
+    data: { attempts: { increment: 1 }, lockedUntil: new Date(now.getTime() + LEASE_MS) } as QueueColumns & Partial<Columns>,
+  });
+  return count === 1;
+}
+
+/** Stores the result of a claimed row and returns which counter it belongs to. */
+async function record<Row extends QueueRow, Columns extends object>(
+  queue: Store<Row, Columns>,
+  row: Row,
+  result: SendResult<Columns>,
+): Promise<keyof QueueSummary> {
+  const attempts = row.attempts + 1;
+  const status = result.ok
+    ? DeliveryStatus.DELIVERED
+    : result.isPermanent || attempts >= MAX_ATTEMPTS
+      ? DeliveryStatus.DEAD
+      : DeliveryStatus.PENDING;
+
+  // `attempts` identifies this claim: if the lease ran out and another worker took over, its
+  // result counts and this one is dropped.
+  await queue.updateMany({
+    where: { id: row.id, attempts, status: DeliveryStatus.PENDING },
+    data: {
+      ...result.columns,
+      status,
+      lockedUntil: null,
+      lastError: result.error?.slice(0, 512) ?? null,
+      ...(status === DeliveryStatus.PENDING ? { nextAttemptAt: new Date(Date.now() + retryDelayMs(attempts)) } : {}),
+    } as QueueColumns & Partial<Columns>,
+  });
+  if (!result.ok) {
+    queue.onFailure?.(row, { attempts, status, error: result.error });
+  }
+  return status === DeliveryStatus.DELIVERED ? "delivered" : status === DeliveryStatus.DEAD ? "dead" : "retrying";
+}
+
+/** Sends due rows one by one, a few at the same time. */
+export async function deliverDue<Row extends QueueRow, Columns extends object>(
+  queue: DeliveryQueue<Row, Columns>,
+  batchSize: number,
+): Promise<QueueSummary> {
+  const due = await findDue(queue, batchSize);
   const summary = { delivered: 0, retrying: 0, dead: 0 };
   const worker = async () => {
     for (let row = due.shift(); row; row = due.shift()) {
-      const { id } = row;
-      const claimedAt = new Date();
-      const claim = await queue.updateMany({
-        where: { id, status: DeliveryStatus.PENDING, attempts: row.attempts, OR: isFree(claimedAt) },
-        data: { attempts: { increment: 1 }, lockedUntil: new Date(claimedAt.getTime() + LEASE_MS) } as QueueColumns &
-          Partial<Columns>,
-      });
-      if (claim.count === 0) {
-        continue;
-      }
-
-      const attempts = row.attempts + 1;
-      const result = await queue.send(row);
-      const status = result.ok
-        ? DeliveryStatus.DELIVERED
-        : result.isPermanent || attempts >= MAX_ATTEMPTS
-          ? DeliveryStatus.DEAD
-          : DeliveryStatus.PENDING;
-
-      // `attempts` identifies this claim: if the lease ran out and another worker took over, its
-      // result counts and this one is dropped.
-      await queue.updateMany({
-        where: { id, attempts, status: DeliveryStatus.PENDING },
-        data: {
-          ...result.columns,
-          status,
-          lockedUntil: null,
-          lastError: result.error?.slice(0, 512) ?? null,
-          ...(status === DeliveryStatus.PENDING ? { nextAttemptAt: new Date(Date.now() + retryDelayMs(attempts)) } : {}),
-        } as QueueColumns & Partial<Columns>,
-      });
-      summary[status === DeliveryStatus.DELIVERED ? "delivered" : status === DeliveryStatus.DEAD ? "dead" : "retrying"] += 1;
-      if (!result.ok) {
-        queue.onFailure?.(row, { attempts, status, error: result.error });
+      if (await claim(queue, row)) {
+        summary[await record(queue, row, await queue.send(row))] += 1;
       }
     }
   };
   await Promise.all(Array.from({ length: CONCURRENCY }, worker));
   return summary;
+}
+
+/** Sends due rows in one request, for receivers that take many at once. */
+export async function deliverDueTogether<Row extends QueueRow, Columns extends object>(
+  queue: Store<Row, Columns> & { sendAll(rows: readonly Row[]): Promise<ReadonlyArray<SendResult<Columns>>> },
+  batchSize: number,
+): Promise<QueueSummary & { readonly claimed: number }> {
+  const rows: Row[] = [];
+  for (const row of await findDue(queue, batchSize)) {
+    if (await claim(queue, row)) {
+      rows.push(row);
+    }
+  }
+  const summary = { delivered: 0, retrying: 0, dead: 0 };
+  const results = rows.length > 0 ? await queue.sendAll(rows) : [];
+  for (const [index, row] of rows.entries()) {
+    summary[await record(queue, row, results[index])] += 1;
+  }
+  return { ...summary, claimed: rows.length };
 }

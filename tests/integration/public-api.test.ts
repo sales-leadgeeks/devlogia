@@ -137,20 +137,20 @@ describe("reading", () => {
 
 describe("newsletter", () => {
   test("degrades cleanly without a provider", async () => {
-    vi.stubEnv("NEWSLETTER_PROVIDER", "");
+    vi.stubEnv("EMAIL_PROVIDER", "none");
     expect((await call(subscribe, { body: { email: "a@example.com" } })).status).toBe(503);
     expect((await call(subscribe, { body: { email: "not an email" } })).status).toBe(400);
   });
 
-  test("does not reveal existing subscribers or provider errors", async () => {
+  test("does not depend on an external newsletter service", async () => {
+    vi.stubEnv("EMAIL_PROVIDER", "log");
     vi.stubEnv("NEWSLETTER_PROVIDER", "buttondown");
     vi.stubEnv("BUTTONDOWN_API_KEY", "key");
-    vi.stubGlobal("fetch", vi.fn(async () => new Response("already subscribed", { status: 409 })));
-    expect((await call(subscribe, { body: { email: "a@example.com" } })).body).toEqual({ ok: true });
-    vi.stubGlobal("fetch", vi.fn(async () => new Response("key abc is invalid", { status: 401 })));
-    const failed = await call(subscribe, { body: { email: "a@example.com" } });
-    expect(failed.status).toBe(502);
-    expect(JSON.stringify(failed.body)).not.toContain("abc");
+    const fetchMock = vi.fn(async () => new Response("key abc is invalid", { status: 401 }));
+    vi.stubGlobal("fetch", fetchMock);
+    // The service hears about it later, once the address is confirmed.
+    expect((await call(subscribe, { body: { email: `${unique("a")}@example.com` } })).body).toEqual({ ok: true });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 

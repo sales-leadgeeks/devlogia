@@ -12,7 +12,7 @@ export function ThemeToggle() {
       type="button"
       aria-pressed={isDark}
       onClick={toggleTheme}
-      className="inline-flex h-8 shrink-0 items-center whitespace-nowrap gap-2 rounded-full border border-current/30 px-3 text-xs font-medium transition hover:border-current/70"
+      className="inline-flex h-8 w-fit shrink-0 items-center whitespace-nowrap gap-2 rounded-full border border-current/30 px-3 text-xs font-medium transition hover:border-current/70"
     >
       <svg aria-hidden="true" viewBox="0 0 16 16" className="size-3.5 fill-current">
         {isDark ? (

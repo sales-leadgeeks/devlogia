@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { createContentEngine, nextUpdatedAt, type ContentAdapter, type RevisionReason, type Tx } from "@/lib/cms/engine";
 import { ensureUniqueSlug } from "@/lib/cms/slugs";
 import { countWords } from "@/lib/markdown/words";
+import { announceIfWanted } from "@/lib/newsletter/announce";
 import { slugify, tagSlug } from "@/lib/utils";
 
 const include = {
@@ -225,6 +226,8 @@ export const postAdapter: ContentAdapter<PostRow, PostContent> = {
     await tx.postRevision.deleteMany({ where: { postId: id } });
     await tx.post.delete({ where: { id } });
   },
+
+  onPublished: (tx, row) => announceIfWanted(tx, row),
 
   publicPath: (slug) => `/blog/${slug}`,
 };

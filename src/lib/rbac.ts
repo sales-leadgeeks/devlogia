@@ -56,6 +56,11 @@ const PERMISSIONS = {
   "comment:moderate": { any: EDITORIAL, own: ["writer"] },
   "comment:delete": { any: EDITORIAL },
 
+  "newsletter:view": { any: ADMINS },
+  "newsletter:manage": { any: ADMINS },
+  "system:view": { any: ADMINS },
+  "system:manage": { any: ADMINS },
+
   "user:list": { any: USER_MANAGERS },
   "user:create": { any: USER_MANAGERS },
   "user:invite": { any: USER_MANAGERS },

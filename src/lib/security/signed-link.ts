@@ -7,7 +7,7 @@ import { safeEqual } from "@/lib/security/constant-time";
  * proves that the site made the link. It does not hide the value and does not expire, so use it only
  * where following an old link is harmless. Links that open an account use `AccountToken`.
  */
-type LinkPurpose = "comment-replies" | "newsletter" | "digest";
+type LinkPurpose = "comment-replies" | "newsletter" | "newsletter-confirm";
 
 function sign(purpose: LinkPurpose, value: string) {
   const secret = process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET;

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { route } from "@/lib/api/handler";
 import { readSettings, settingsSchema, writeSettings, type SettingsGroup } from "@/lib/settings";
 
-const paramsSchema = z.object({ group: z.enum(["comments"] satisfies SettingsGroup[]) });
+const paramsSchema = z.object({ group: z.enum(["comments", "newsletter"] satisfies SettingsGroup[]) });
 
 export const GET = route({ access: "settings:manage", params: paramsSchema }, async ({ params: { group } }) => ({
   settings: await readSettings(group),

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -11,7 +12,14 @@ export type OutgoingEmail = RenderedEmail & {
 };
 
 export type EmailResult = { readonly ok: boolean; readonly error: string | null; readonly isPermanent?: boolean };
-export type EmailTransport = { readonly name: string; send(email: OutgoingEmail): Promise<EmailResult> };
+export type EmailTransport = {
+  readonly name: string;
+  send(email: OutgoingEmail): Promise<EmailResult>;
+  /** Sends up to `MAX_BATCH` emails in one request. The results are in the same order. */
+  sendBatch(emails: readonly OutgoingEmail[]): Promise<EmailResult[]>;
+};
+
+export const MAX_BATCH = 100;
 
 const TIMEOUT_MS = 15_000;
 
@@ -46,6 +54,38 @@ function resendTransport(apiKey: string, from: string): EmailTransport {
         isPermanent: response.status === 400 || response.status === 422,
       };
     },
+    async sendBatch(emails) {
+      const all = (result: EmailResult) => emails.map(() => result);
+      let response: Response;
+      try {
+        response = await fetch("https://api.resend.com/emails/batch", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+            // The same emails in the same order make the same key, so a repeated request is not sent twice.
+            "Idempotency-Key": createHash("sha256").update(emails.map(({ id }) => id).join()).digest("hex"),
+            // One wrong address must not hold up the other 99.
+            "x-batch-validation": "permissive",
+          },
+          body: JSON.stringify(emails.map(({ to, subject, text, html, headers }) => ({ from, to: [to], subject, text, html, headers }))),
+          signal: AbortSignal.timeout(TIMEOUT_MS),
+        });
+      } catch {
+        return all({ ok: false, error: "The email provider could not be reached" });
+      }
+      const body = (await response.json().catch(() => null)) as {
+        message?: unknown;
+        errors?: ReadonlyArray<{ index: number; message: string }>;
+      } | null;
+      if (!response.ok) {
+        return all({ ok: false, error: `Resend answered ${response.status}${typeof body?.message === "string" ? `: ${body.message}` : ""}` });
+      }
+      const refused = new Map((body?.errors ?? []).map(({ index, message }) => [index, message]));
+      return emails.map((_, index) =>
+        refused.has(index) ? { ok: false, error: `Resend refused it: ${refused.get(index)}`, isPermanent: true } : { ok: true, error: null },
+      );
+    },
   };
 }
 
@@ -54,8 +94,9 @@ function resendTransport(apiKey: string, from: string): EmailTransport {
  * `EMAIL_LOG_DIR`, to a JSON file per message.
  */
 function logTransport(): EmailTransport {
-  return {
+  const transport: EmailTransport = {
     name: "log",
+    sendBatch: (emails) => Promise.all(emails.map((email) => transport.send(email))),
     async send({ id, to, subject, text, headers }) {
       logger.info({ to, subject, text }, "Email (not sent, EMAIL_PROVIDER is log)");
       const directory = process.env.EMAIL_LOG_DIR;
@@ -71,6 +112,7 @@ function logTransport(): EmailTransport {
       return { ok: true, error: null };
     },
   };
+  return transport;
 }
 
 /**

@@ -17,5 +17,5 @@ export async function emailsTo(recipient: string) {
 /** The secret in the last link that was sent. */
 export async function lastLinkSecret(recipient: string) {
   const emails = await emailsTo(recipient);
-  return /[?&]token=([\w-]+)/.exec(emails.at(-1)?.text ?? "")?.[1] ?? "";
+  return /[?&]token=([\w.-]+)/.exec(emails.at(-1)?.text ?? "")?.[1] ?? "";
 }

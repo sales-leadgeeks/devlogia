@@ -4,8 +4,8 @@ import { expect } from "@playwright/test";
 
 type LoggedEmail = { to: string; subject: string; text: string };
 
-/** Waits for an email the app wrote to its log folder and returns the link in it. */
-export async function linkFromEmail(to: string, subject: RegExp) {
+/** Waits for an email the app wrote to its log folder and returns the first link in it, or the first to `target`. */
+export async function linkFromEmail(to: string, subject: RegExp, target = "/") {
   const directory = path.resolve(process.env.EMAIL_LOG_DIR ?? ".mail");
   let link: string | undefined;
   await expect
@@ -14,7 +14,7 @@ export async function linkFromEmail(to: string, subject: RegExp) {
       for (const name of names) {
         const email = JSON.parse(await readFile(path.join(directory, name), "utf8")) as Partial<LoggedEmail>;
         if (email.to === to && subject.test(email.subject ?? "")) {
-          link = /https?:\/\/\S+/.exec(email.text ?? "")?.[0];
+          link = email.text?.match(/https?:\/\/\S+/g)?.find((url) => new URL(url).pathname.startsWith(target));
           return link;
         }
       }
