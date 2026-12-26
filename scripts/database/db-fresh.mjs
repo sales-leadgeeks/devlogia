@@ -128,11 +128,11 @@ async function createMysqlDatabase(plan) {
 }
 
 /**
- * Creates, migrates and seeds the database. Returns the plan plus the environment to use it with.
+ * Creates, migrates and, unless `seed` is false, seeds the database. Returns the plan plus the environment to use it with.
  *
- * @param {{ env?: Record<string, string | undefined>, name?: string, quiet?: boolean }} [options]
+ * @param {{ env?: Record<string, string | undefined>, name?: string, quiet?: boolean, seed?: boolean }} [options]
  */
-export async function createFreshDatabase({ env = process.env, name, quiet = false } = {}) {
+export async function createFreshDatabase({ env = process.env, name, quiet = false, seed = true } = {}) {
   const plan = planFreshDatabase(env.DATABASE_URL, { name });
   const childEnv = { ...env, DATABASE_URL: plan.url };
   delete childEnv.PRISMA_SCHEMA;
@@ -150,7 +150,9 @@ export async function createFreshDatabase({ env = process.env, name, quiet = fal
     await createMysqlDatabase(plan);
     await run("pnpm", ["exec", "prisma", "migrate", "deploy"], childEnv, { quiet });
   }
-  await run("pnpm", ["prisma:seed"], childEnv, { quiet });
+  if (seed) {
+    await run("pnpm", ["prisma:seed"], childEnv, { quiet });
+  }
 
   return { ...plan, env: childEnv };
 }

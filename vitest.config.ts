@@ -3,22 +3,42 @@ import path from "node:path";
 
 export default defineConfig({
   test: {
-    environment: "jsdom",
     globals: true,
     setupFiles: ["./vitest.setup.ts"],
     coverage: {
       reporter: ["text", "lcov"],
       reportsDirectory: "./coverage",
     },
-    include: [
-      "src/**/*.test.{ts,tsx}",
-      "src/**/*.spec.{ts,tsx}",
-      "tests/**/*.test.{ts,tsx}",
-      "tests/**/*.spec.{ts,tsx}",
-      "packages/sdk/src/**/*.test.ts",
-      "packages/sdk/src/**/*.spec.ts",
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "unit",
+          environment: "jsdom",
+          include: [
+            "src/**/*.test.{ts,tsx}",
+            "src/**/*.spec.{ts,tsx}",
+            "tests/**/*.test.{ts,tsx}",
+            "tests/**/*.spec.{ts,tsx}",
+            "packages/sdk/src/**/*.test.ts",
+            "packages/sdk/src/**/*.spec.ts",
+          ],
+          exclude: [...configDefaults.exclude, "tests/e2e/**", "tests/integration/**"],
+        },
+      },
+      {
+        // Runs the real route handlers against a real database created for this run.
+        extends: true,
+        test: {
+          name: "integration",
+          environment: "node",
+          include: ["tests/integration/**/*.test.ts"],
+          globalSetup: ["./tests/integration/global-setup.ts"],
+          setupFiles: ["./tests/integration/setup.ts"],
+          testTimeout: 15_000,
+        },
+      },
     ],
-    exclude: [...configDefaults.exclude, "tests/e2e/**"],
   },
   resolve: {
     alias: {
