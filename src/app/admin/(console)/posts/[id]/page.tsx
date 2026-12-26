@@ -5,6 +5,8 @@ import type { Prisma } from "@prisma/client";
 
 import { PostEditor } from "@/components/editor/Editor";
 import { auth } from "@/lib/auth";
+import { requirePageAccess } from "@/lib/auth/page-guard";
+import { can } from "@/lib/rbac";
 import { buildMetadata } from "@/lib/seo";
 
 type PageProps = {
@@ -23,10 +25,11 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   try {
     const post = await prisma.post.findUnique({
       where: { id },
-      select: { title: true },
+      select: { title: true, authorId: true },
     });
+    const session = await auth();
 
-    if (!post) {
+    if (!post || !can(session?.user, "post:view", post)) {
       return buildMetadata({ title: "Post not found" });
     }
 
@@ -56,7 +59,7 @@ export default async function EditPostPage({ params }: PageProps) {
     );
   }
 
-  const session = await auth();
+  const { user } = await requirePageAccess("post:view");
   let loadError: unknown | null = null;
   type EditablePost = Prisma.PostGetPayload<{ include: { tags: { include: { tag: true } } } }>;
   let post: EditablePost | null = null;
@@ -91,7 +94,7 @@ export default async function EditPostPage({ params }: PageProps) {
     notFound();
   }
 
-  if (session?.user?.role === "writer" && post.authorId !== session.user.id) {
+  if (!can(user, "post:view", post)) {
     notFound();
   }
 
@@ -108,7 +111,6 @@ export default async function EditPostPage({ params }: PageProps) {
     updatedAt: post.updatedAt.toISOString(),
   } as const;
 
-  const role = session?.user?.role ?? "writer";
   const aiEnabled = (process.env.AI_PROVIDER ?? "none").toLowerCase() !== "none";
 
   return (
@@ -116,7 +118,7 @@ export default async function EditPostPage({ params }: PageProps) {
       mode="edit"
       initialPost={initialPost}
       initialRevisions={revisions.map((revision) => ({ ...revision, createdAt: revision.createdAt.toISOString() }))}
-      role={role}
+      role={user.role}
       aiEnabled={aiEnabled}
     />
   );

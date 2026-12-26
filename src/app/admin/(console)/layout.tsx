@@ -4,8 +4,9 @@ import { AdminNavigation } from "@/components/admin/admin-navigation";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { SignOutButton } from "@/components/forms/sign-out-button";
 import { CommandPalette, CommandPaletteTrigger } from "@/components/navigation/CommandPalette";
+import { adminNavigationFor } from "@/lib/admin/navigation";
 import { auth } from "@/lib/auth";
-import { getHiddenBetaHrefs, isBetaModuleEnabled } from "@/lib/feature-flags";
+import { getHiddenBetaHrefs } from "@/lib/feature-flags";
 import { siteConfig } from "@/lib/seo";
 
 type AdminLayoutProps = {
@@ -18,31 +19,8 @@ export const dynamic = "force-dynamic";
 export default async function AdminLayout({ children }: AdminLayoutProps) {
   const session = await auth();
 
-  const role = session?.user?.role;
   const maintenanceMode = process.env.MAINTENANCE_MODE === "true";
-  const navItems = [
-    { href: "/admin/dashboard", label: "Dashboard" },
-    { href: "/admin/posts", label: "Posts" },
-    { href: "/admin/reviews", label: "Reviews" },
-    { href: "/admin/pages", label: "Pages" },
-    { href: "/admin/comments", label: "Comments" },
-    { href: "/admin/media", label: "Media" },
-  ];
-
-  if (role === "superadmin" || role === "admin" || role === "tenantAdmin") {
-    navItems.splice(1, 0, { href: "/admin/insights", label: "Insights" });
-    navItems.splice(2, 0, { href: "/admin/analytics", label: "Analytics" });
-    if (isBetaModuleEnabled("federation")) {
-      navItems.splice(3, 0, { href: "/admin/federation", label: "Federation" });
-    }
-    navItems.push({ href: "/admin/api-keys", label: "API Keys" });
-    navItems.push({ href: "/admin/topics", label: "Topics" });
-    navItems.push({ href: "/admin/users", label: "Users" });
-    navItems.push({ href: "/admin/audit", label: "Audit" });
-    navItems.push({ href: "/admin/settings", label: "Settings" });
-  } else if (role === "editor") {
-    navItems.push({ href: "/admin/topics", label: "Topics" });
-  }
+  const navItems = adminNavigationFor(session?.user);
 
   return (
     <div className="fixed inset-0 overflow-hidden bg-background">

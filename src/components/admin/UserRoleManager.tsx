@@ -8,10 +8,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { LocalTime } from "@/components/ui/local-time";
+import { fetchJson } from "@/lib/client/fetch-json";
 import type { Role } from "@/lib/rbac";
 import { toast } from "sonner";
 
-const ROLE_OPTIONS: Role[] = ["tenantAdmin", "admin", "editor", "writer", "viewer"];
 const ROLE_LABELS: Record<Role, string> = {
   superadmin: "Superadmin",
   tenantAdmin: "Tenant admin",
@@ -32,6 +32,9 @@ type UserSummary = {
 type Props = {
   users: UserSummary[];
   currentUserId: string;
+  /** Roles the signed-in user may hand out. Accounts with any other role are read-only. */
+  assignableRoles: readonly Role[];
+  canDelete: boolean;
 };
 
 type RoleDraft = Record<string, Role>;
@@ -48,7 +51,7 @@ const INITIAL_CREATE_DRAFT: CreateDraft = {
   role: "editor",
 };
 
-export function UserRoleManager({ users, currentUserId }: Props) {
+export function UserRoleManager({ users, currentUserId, assignableRoles, canDelete }: Props) {
   const [draftRoles, setDraftRoles] = useState<RoleDraft>(() =>
     Object.fromEntries(users.map((user) => [user.id, user.role])),
   );
@@ -103,6 +106,30 @@ export function UserRoleManager({ users, currentUserId }: Props) {
       console.error(error);
       setDraftRoles((prev) => ({ ...prev, [userId]: user.role }));
       toast.error("Unable to update role", {
+        description: error instanceof Error ? error.message : "Update failed.",
+      });
+    } finally {
+      setPendingId(null);
+    }
+  }
+
+  async function handleActiveChange(user: UserSummary) {
+    const isActive = !user.isActive;
+    if (!isActive && !window.confirm(`Deactivate ${user.email}? They are signed out and cannot sign in again until reactivated.`)) {
+      return;
+    }
+
+    setPendingId(user.id);
+    try {
+      const data = await fetchJson<{ user: UserSummary }>(`/api/admin/users/${user.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isActive }),
+      });
+      setState((prev) => prev.map((item) => (item.id === user.id ? { ...item, isActive: data.user.isActive } : item)));
+      toast.success(isActive ? "Account activated" : "Account deactivated", { description: user.email });
+    } catch (error) {
+      toast.error("Unable to update the account", {
         description: error instanceof Error ? error.message : "Update failed.",
       });
     } finally {
@@ -220,7 +247,7 @@ export function UserRoleManager({ users, currentUserId }: Props) {
               value={createDraft.role}
               onChange={(event) => setCreateDraft((prev) => ({ ...prev, role: event.target.value as Role }))}
             >
-              {ROLE_OPTIONS.map((role) => (
+              {assignableRoles.filter((role) => role !== "superadmin").map((role) => (
                 <option key={role} value={role}>
                   {ROLE_LABELS[role]}
                 </option>
@@ -249,7 +276,8 @@ export function UserRoleManager({ users, currentUserId }: Props) {
           <tbody>
             {sortedUsers.map((user) => {
               const draftRole = draftRoles[user.id] ?? user.role;
-              const disableChange = user.id === currentUserId;
+              const disableChange = user.id === currentUserId || !assignableRoles.includes(user.role);
+              const roleOptions = assignableRoles.includes(user.role) ? assignableRoles : [user.role];
               return (
                 <tr key={user.id} className="border-t border-border" data-testid={`user-row-${user.id}`}>
                   <td className="px-4 py-3 font-medium text-foreground">{user.email}</td>
@@ -265,9 +293,9 @@ export function UserRoleManager({ users, currentUserId }: Props) {
                       disabled={disableChange || pendingId === user.id}
                       aria-label={`Role for ${user.email}`}
                     >
-                      {["superadmin", ...ROLE_OPTIONS].map((role) => (
-                        <option key={role} value={role} disabled={role === "superadmin" && user.id !== currentUserId}>
-                          {ROLE_LABELS[role as Role]}
+                      {roleOptions.map((role) => (
+                        <option key={role} value={role}>
+                          {ROLE_LABELS[role]}
                         </option>
                       ))}
                     </Select>
@@ -287,13 +315,25 @@ export function UserRoleManager({ users, currentUserId }: Props) {
                     <Button
                       type="button"
                       size="sm"
-                      variant="destructive"
+                      variant="outline"
                       disabled={pendingId === user.id || disableChange}
-                      onClick={() => handleDelete(user.id)}
-                      data-testid={`user-delete-${user.id}`}
+                      onClick={() => handleActiveChange(user)}
+                      data-testid={`user-toggle-${user.id}`}
                     >
-                      Delete
+                      {user.isActive ? "Deactivate" : "Activate"}
                     </Button>
+                    {canDelete ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="destructive"
+                        disabled={pendingId === user.id || disableChange}
+                        onClick={() => handleDelete(user.id)}
+                        data-testid={`user-delete-${user.id}`}
+                      >
+                        Delete
+                      </Button>
+                    ) : null}
                   </td>
                 </tr>
               );

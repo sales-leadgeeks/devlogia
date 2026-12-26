@@ -1,6 +1,7 @@
-import { redirect } from "next/navigation";
-import { auth } from "@/lib/auth";
+import { requirePageAccess } from "@/lib/auth/page-guard";
+import { can } from "@/lib/rbac";
 import { buildMetadata } from "@/lib/seo";
+import { grantableScopes } from "@/lib/security/api-key-scopes";
 import { getAllApiKeysWithStatus } from "@/lib/security/api-keys";
 import { ApiKeyManager } from "@/components/admin/ApiKeyManager";
 
@@ -10,15 +11,7 @@ export const metadata = buildMetadata({
 });
 
 export default async function ApiKeysPage() {
-  const session = await auth();
-
-  if (!session?.user) {
-    redirect("/admin/login");
-  }
-
-  if (session.user.role !== "superadmin" && session.user.role !== "admin" && session.user.role !== "tenantAdmin") {
-    redirect("/admin/dashboard");
-  }
+  const { user } = await requirePageAccess("api_key:view");
 
   const { keys, managedUnavailable } = await getAllApiKeysWithStatus();
   const allKeys = keys.map((k) => ({
@@ -40,7 +33,7 @@ export default async function ApiKeysPage() {
           </p>
         </div>
       )}
-      <ApiKeyManager initialKeys={allKeys} />
+      <ApiKeyManager initialKeys={allKeys} canManage={can(user, "api_key:manage")} grantableScopes={grantableScopes(user)} />
     </div>
   );
 }

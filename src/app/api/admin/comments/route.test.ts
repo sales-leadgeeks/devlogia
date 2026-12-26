@@ -18,6 +18,7 @@ vi.mock("@/lib/prisma", () => ({
   prisma: {
     comment: {
       findMany: findManyCommentsMock,
+      findUnique: vi.fn(async () => ({ status: "PENDING", post: { authorId: "u2" } })),
       update: updateCommentMock,
       delete: deleteCommentMock,
     },

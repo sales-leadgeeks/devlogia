@@ -1,16 +1,33 @@
 "use client";
 
 import { useState } from "react";
-import { AVAILABLE_SCOPES, type ApiKeyRecord, type ApiKeyScope } from "@/lib/security/api-key-scopes";
+import { toast } from "sonner";
+
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { LocalTime } from "@/components/ui/local-time";
+import { fetchJson } from "@/lib/client/fetch-json";
+import {
+  AVAILABLE_SCOPES,
+  ROTATION_OVERLAP_HOURS,
+  type ApiKeyRecord,
+  type ApiKeyScope,
+} from "@/lib/security/api-key-scopes";
 
 type ApiKeyManagerProps = {
   initialKeys: ApiKeyRecord[];
+  /** Whether the signed-in user may issue, rotate and revoke keys. */
+  canManage: boolean;
+  /** Scopes they may put on a key. */
+  grantableScopes: readonly ApiKeyScope[];
 };
 
-export function ApiKeyManager({ initialKeys }: ApiKeyManagerProps) {
+function errorMessage(error: unknown, fallback: string) {
+  return error instanceof Error && error.message ? error.message : fallback;
+}
+
+export function ApiKeyManager({ initialKeys, canManage, grantableScopes }: ApiKeyManagerProps) {
+  const [now] = useState(() => Date.now());
   const [keys, setKeys] = useState<ApiKeyRecord[]>(initialKeys);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [nameInput, setNameInput] = useState("");
@@ -23,6 +40,7 @@ export function ApiKeyManager({ initialKeys }: ApiKeyManagerProps) {
 
   const envKeys = keys.filter((k) => k.source === "env");
   const managedKeys = keys.filter((k) => k.source === "managed");
+  const isExpired = (key: ApiKeyRecord) => key.expiresAt !== null && new Date(key.expiresAt).getTime() <= now;
 
   function toggleScope(scope: ApiKeyScope) {
     setSelectedScopes((prev) =>
@@ -45,29 +63,42 @@ export function ApiKeyManager({ initialKeys }: ApiKeyManagerProps) {
     setError(null);
 
     try {
-      const response = await fetch("/api/admin/api-keys", {
+      const data = await fetchJson<{ record: ApiKeyRecord; secretKey: string }>("/api/admin/api-keys", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: nameInput,
-          scopes: selectedScopes,
-          expiresDays: expiresDays,
-        }),
+        body: JSON.stringify({ name: nameInput, scopes: selectedScopes, expiresDays }),
       });
-
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || "Failed to issue key");
-      }
 
       setKeys((prev) => [data.record, ...prev]);
       setNewlySecretKey(data.secretKey);
       setNameInput("");
       setSelectedScopes(["posts:read"]);
+      setIsModalOpen(false);
     } catch (err) {
-      setError((err as Error).message || "Failed to issue key");
+      setError(errorMessage(err, "Failed to issue key"));
     } finally {
       setIsGenerating(false);
+    }
+  }
+
+  async function handleRotate(record: ApiKeyRecord) {
+    if (
+      !confirm(
+        `Rotate "${record.name}"? You get a new secret now, and the current one stops working in ${ROTATION_OVERLAP_HOURS} hours.`,
+      )
+    ) {
+      return;
+    }
+
+    try {
+      const data = await fetchJson<{ record: ApiKeyRecord; previous: ApiKeyRecord; secretKey: string }>(
+        `/api/admin/api-keys/${record.id}/rotate`,
+        { method: "POST" },
+      );
+      setKeys((prev) => [data.record, ...prev.map((key) => (key.id === record.id ? data.previous : key))]);
+      setNewlySecretKey(data.secretKey);
+    } catch (err) {
+      toast.error(errorMessage(err, "Failed to rotate key"));
     }
   }
 
@@ -77,20 +108,10 @@ export function ApiKeyManager({ initialKeys }: ApiKeyManagerProps) {
     }
 
     try {
-      const response = await fetch(`/api/admin/api-keys/${id}`, {
-        method: "DELETE",
-      });
-
-      if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || "Failed to revoke key");
-      }
-
-      setKeys((prev) =>
-        prev.map((k) => (k.id === id ? { ...k, status: "revoked" } : k)),
-      );
+      await fetchJson(`/api/admin/api-keys/${id}`, { method: "DELETE" });
+      setKeys((prev) => prev.map((k) => (k.id === id ? { ...k, status: "revoked" } : k)));
     } catch (err) {
-      alert((err as Error).message || "Failed to revoke key");
+      toast.error(errorMessage(err, "Failed to revoke key"));
     }
   }
 
@@ -113,20 +134,22 @@ export function ApiKeyManager({ initialKeys }: ApiKeyManagerProps) {
             Manage environment keys and issue granular scoped access tokens for APIs, SDKs, and automated workflows.
           </p>
         </div>
-        <Button
-          type="button"
-          onClick={() => {
-            setIsModalOpen(true);
-            setNewlySecretKey(null);
-            setError(null);
-          }}
-          className="gap-2 rounded-xl text-xs font-semibold shadow-sm"
-        >
-          <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-          </svg>
-          Issue Scoped API Key
-        </Button>
+        {canManage ? (
+          <Button
+            type="button"
+            onClick={() => {
+              setIsModalOpen(true);
+              setNewlySecretKey(null);
+              setError(null);
+            }}
+            className="gap-2 rounded-xl text-xs font-semibold shadow-sm"
+          >
+            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+            </svg>
+            Issue Scoped API Key
+          </Button>
+        ) : null}
       </div>
 
       {/* Secret Key One-Time Display Card */}
@@ -220,15 +243,18 @@ export function ApiKeyManager({ initialKeys }: ApiKeyManagerProps) {
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-semibold text-foreground">{key.name}</span>
-                    {key.status === "active" ? (
-                      <Badge variant="success">Active</Badge>
-                    ) : (
+                    {key.status === "revoked" ? (
                       <Badge variant="warning">Revoked</Badge>
+                    ) : isExpired(key) ? (
+                      <Badge variant="warning">Expired</Badge>
+                    ) : (
+                      <Badge variant="success">Active</Badge>
                     )}
                   </div>
                   <p className="font-mono text-xs text-muted-foreground">{key.displayKey}</p>
                   <div className="flex flex-wrap gap-2 text-[11px] text-muted-foreground pt-1">
                     <span>Created: <LocalTime value={key.createdAt} format="date" /></span>
+                    <span>Last used: {key.lastUsedAt ? <LocalTime value={key.lastUsedAt} /> : "Never"}</span>
                     {key.expiresAt ? (
                       <span>Expires: <LocalTime value={key.expiresAt} format="date" /></span>
                     ) : (
@@ -249,7 +275,18 @@ export function ApiKeyManager({ initialKeys }: ApiKeyManagerProps) {
                     ))}
                   </div>
 
-                  {key.status === "active" ? (
+                  {canManage && key.status === "active" && !isExpired(key) ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void handleRotate(key)}
+                      className="rounded-xl text-xs"
+                    >
+                      Rotate
+                    </Button>
+                  ) : null}
+                  {canManage && key.status === "active" ? (
                     <Button
                       type="button"
                       size="sm"
@@ -306,7 +343,7 @@ export function ApiKeyManager({ initialKeys }: ApiKeyManagerProps) {
                   Select Granted Scopes
                 </span>
                 <div className="grid gap-2 sm:grid-cols-2">
-                  {AVAILABLE_SCOPES.map(({ scope, label, description }) => {
+                  {AVAILABLE_SCOPES.filter(({ scope }) => grantableScopes.includes(scope)).map(({ scope, label, description }) => {
                     const isChecked = selectedScopes.includes(scope);
                     return (
                       <label
@@ -350,7 +387,7 @@ export function ApiKeyManager({ initialKeys }: ApiKeyManagerProps) {
                   <option value="30">30 Days (Default)</option>
                   <option value="90">90 Days</option>
                   <option value="365">1 Year</option>
-                  <option value="never">Never Expire</option>
+                  {grantableScopes.includes("admin:full") ? <option value="never">Never Expire</option> : null}
                 </select>
               </div>
 

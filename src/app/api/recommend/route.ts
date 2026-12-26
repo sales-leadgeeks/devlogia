@@ -1,40 +1,31 @@
-import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 
-import { auth } from "@/lib/auth";
+import { route } from "@/lib/api/handler";
 import { getRecommendations } from "@/lib/recommendations";
-import { can } from "@/lib/rbac";
+import { idSchema } from "@/lib/validations/common";
 
-export const dynamic = "force-dynamic";
+const querySchema = z.object({
+  postId: idSchema.optional(),
+  query: z.string().trim().max(300).optional(),
+  limit: z.coerce.number().int().min(1).max(20).optional(),
+  preference: z
+    .union([z.string().max(100), z.array(z.string().max(100)).max(20)])
+    .optional()
+    .transform((value) => (value === undefined ? undefined : [value].flat())),
+});
 
-export async function GET(request: NextRequest) {
-  const session = await auth();
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  if (!can(session.user, "analytics:view")) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
-
-  const url = new URL(request.url);
-  const postId = url.searchParams.get("postId");
-  const query = url.searchParams.get("query");
-  const limitParam = url.searchParams.get("limit");
-  const limit = limitParam ? Number.parseInt(limitParam, 10) : undefined;
-  const preferences = url.searchParams.getAll("preference");
-
-  const response = await getRecommendations({
-    postId,
-    query,
-    limit,
-    userPreferences: preferences.length ? preferences : undefined,
+export const GET = route({ access: "post:create", query: querySchema }, async ({ query }) => {
+  const result = await getRecommendations({
+    postId: query.postId ?? null,
+    query: query.query ?? null,
+    limit: query.limit,
+    userPreferences: query.preference,
   });
 
-  return NextResponse.json(response, {
+  return Response.json(result, {
     headers: {
-      "Cache-Control": response.cache === "hit" ? "private, max-age=300" : "no-store",
-      "X-Recommendation-Latency": String(response.latencyMs),
-      "X-Recommendation-Fallback": response.fallback ? "1" : "0",
+      "X-Recommendation-Latency": String(result.latencyMs),
+      "X-Recommendation-Fallback": result.fallback ? "1" : "0",
     },
   });
-}
+});

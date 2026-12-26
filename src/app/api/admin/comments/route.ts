@@ -1,52 +1,42 @@
-import { NextResponse } from "next/server";
+import type { Prisma } from "@prisma/client";
+import { z } from "zod";
 
-import { auth } from "@/lib/auth";
-import { isDatabaseEnabled, prisma } from "@/lib/prisma";
-import type { CommentStatus } from "@prisma/client";
+import { forbidden } from "@/lib/api/errors";
+import { route } from "@/lib/api/handler";
+import { prisma } from "@/lib/prisma";
+import { grantScope } from "@/lib/rbac";
 
-export async function GET(request: Request) {
-  const session = await auth();
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+const querySchema = z.object({
+  status: z.enum(["APPROVED", "PENDING", "SPAM"]).optional(),
+});
+
+export const GET = route({ access: "session", query: querySchema }, async ({ user, query }) => {
+  const scope = grantScope(user, "comment:view");
+  if (scope === "none") {
+    throw forbidden();
   }
 
-  if (!isDatabaseEnabled) {
-    return NextResponse.json({ comments: [] });
-  }
+  const where: Prisma.CommentWhereInput = {
+    status: query.status,
+    // Writers see the discussion on their own posts only: comments carry visitor email addresses.
+    ...(scope === "own" ? { post: { authorId: user.id } } : {}),
+  };
+  const comments = await prisma.comment.findMany({
+    where,
+    orderBy: { createdAt: "desc" },
+    take: 100,
+    select: {
+      id: true,
+      postId: true,
+      parentId: true,
+      authorName: true,
+      authorEmail: true,
+      content: true,
+      status: true,
+      createdAt: true,
+      post: { select: { title: true, slug: true } },
+    },
+  });
 
-  const url = new URL(request.url);
-  const statusParam = url.searchParams.get("status");
-  const validStatus: CommentStatus | undefined =
-    statusParam === "APPROVED" || statusParam === "PENDING" || statusParam === "SPAM"
-      ? statusParam
-      : undefined;
-
-  try {
-    const comments = await prisma.comment.findMany({
-      where: validStatus ? { status: validStatus } : undefined,
-      orderBy: { createdAt: "desc" },
-      take: 100,
-      select: {
-        id: true,
-        postId: true,
-        parentId: true,
-        authorName: true,
-        authorEmail: true,
-        content: true,
-        status: true,
-        createdAt: true,
-        post: {
-          select: {
-            title: true,
-            slug: true,
-          },
-        },
-      },
-    });
-
-    return NextResponse.json({ comments });
-  } catch (error) {
-    console.error("Failed to fetch admin comments", error);
-    return NextResponse.json({ error: "Failed to fetch comments" }, { status: 500 });
-  }
-}
+  return { comments };
+});

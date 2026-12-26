@@ -1,99 +1,46 @@
 import bcrypt from "bcrypt";
-import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { auth } from "@/lib/auth";
+import { conflict } from "@/lib/api/errors";
+import { route } from "@/lib/api/handler";
 import { recordAuditLog } from "@/lib/audit";
-import { can, resolveHighestRole } from "@/lib/rbac";
+import { prisma } from "@/lib/prisma";
 import { toRoleName } from "@/lib/roles";
+import { adminUserSelect, assertCanAssign, toAdminUser } from "@/lib/users/admin";
 
 const createSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(6),
-  role: z.enum(["tenantAdmin", "admin", "editor", "writer", "viewer"] as const),
+  email: z.email().max(191).toLowerCase(),
+  password: z.string().min(6).max(200),
+  role: z.enum(["tenantAdmin", "admin", "editor", "writer", "viewer"]),
 });
 
-export async function GET() {
-  const prismaModule = await import("@/lib/prisma");
-  const { prisma } = prismaModule;
-  const session = await auth();
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+export const GET = route({ access: "user:list" }, async () => {
+  const users = await prisma.user.findMany({ orderBy: { createdAt: "asc" }, select: adminUserSelect });
+  return { users: users.map(toAdminUser) };
+});
+
+export const POST = route({ access: "user:create", body: createSchema }, async ({ user, body }) => {
+  assertCanAssign(user, body.role);
+
+  if (await prisma.user.findUnique({ where: { email: body.email }, select: { id: true } })) {
+    throw conflict("Email already exists");
   }
-
-  if (!can(session.user, "user:list")) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
-
-  const users = await prisma.user.findMany({
-    orderBy: { createdAt: "asc" },
-    select: { id: true, email: true, isActive: true, createdAt: true, roles: { include: { role: true } } },
-  });
-
-  return NextResponse.json({
-    users: users.map((user) => ({
-      id: user.id,
-      email: user.email,
-      isActive: user.isActive,
-      createdAt: user.createdAt.toISOString(),
-      role: resolveHighestRole(user.roles.map((entry) => entry.role.name.toLowerCase())),
-    })),
-  });
-}
-
-export async function POST(request: Request) {
-  const prismaModule = await import("@/lib/prisma");
-  const { prisma } = prismaModule;
-  const session = await auth();
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  if (!can(session.user, "user:create")) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
-
-  const parsed = createSchema.safeParse(await request.json().catch(() => ({})));
-  if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
-  }
-
-  const { email, password, role } = parsed.data;
-  const lowerEmail = email.toLowerCase();
-  const existing = await prisma.user.findUnique({ where: { email: lowerEmail } });
-  if (existing) {
-    return NextResponse.json({ error: "Email already exists" }, { status: 409 });
-  }
-
-  const passwordHash = await bcrypt.hash(password, 10);
 
   const created = await prisma.user.create({
     data: {
-      email: lowerEmail,
-      passwordHash,
+      email: body.email,
+      passwordHash: await bcrypt.hash(body.password, 10),
       isActive: true,
-      roles: {
-        create: {
-          role: { connect: { name: toRoleName(role) } },
-        },
-      },
+      roles: { create: { role: { connect: { name: toRoleName(body.role) } } } },
     },
-    select: { id: true, email: true, isActive: true, createdAt: true, roles: { include: { role: true } } },
+    select: adminUserSelect,
   });
   await recordAuditLog({
-    userId: session.user.id,
+    userId: user.id,
     action: "user:create",
     targetId: created.id,
-    meta: { role },
+    meta: { role: body.role },
   });
 
-  return NextResponse.json({
-    user: {
-      id: created.id,
-      email: created.email,
-      isActive: created.isActive,
-      createdAt: created.createdAt.toISOString(),
-      role: resolveHighestRole(created.roles.map((entry) => entry.role.name.toLowerCase())),
-    },
-  });
-}
+  return { user: toAdminUser(created) };
+});

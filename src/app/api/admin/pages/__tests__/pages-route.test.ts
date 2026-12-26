@@ -22,7 +22,6 @@ const prismaMock = {
 vi.mock("@/lib/auth", () => ({ auth: authMock }));
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock, isDatabaseEnabled: true }));
 vi.mock("@/lib/audit", () => ({ recordAuditLog: recordAuditLogMock }));
-vi.mock("@/lib/rbac", () => ({ can: () => true }));
 vi.mock("@/lib/cms/revisions", () => ({
   createPageRevisionSnapshot: createPageRevisionSnapshotMock,
   restorePageRevision: restorePageRevisionMock,
@@ -182,7 +181,7 @@ describe("admin pages routes (status/publishedAt)", () => {
       storedPage({ id: "b", status: "SCHEDULED", publishedAt: firstPublishedAt }),
     ]);
 
-    const json = await (await GET()).json();
+    const json = await (await GET(new Request("https://test/api"))).json();
 
     expect(json.pages.map((page: { id: string; published: boolean; status: string }) => [page.id, page.published, page.status])).toEqual([
       ["a", true, "PUBLISHED"],

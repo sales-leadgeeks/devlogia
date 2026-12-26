@@ -1,36 +1,27 @@
-import { NextResponse } from "next/server";
-
-import { auth } from "@/lib/auth";
+import { notFound } from "@/lib/api/errors";
+import { route } from "@/lib/api/handler";
 import { withDerivedPublished } from "@/lib/cms/page-status";
 import { restorePageRevision } from "@/lib/cms/revisions";
-import { can } from "@/lib/rbac";
+import { prisma } from "@/lib/prisma";
+import { revisionParams } from "@/lib/validations/revision";
 
-export async function POST(
-  _request: Request,
-  { params }: { params: Promise<{ id: string; revisionId: string }> },
-) {
-  const { id, revisionId } = await params;
-  const session = await auth();
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-  if (!can(session.user, "page:update")) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+export const POST = route(
+  { access: "page:update", params: revisionParams },
+  async ({ user, params: { id, revisionId } }) => {
+    if (!(await restorePageRevision({ prisma, pageId: id, revisionId, userId: user.id }))) {
+      throw notFound("Revision not found");
+    }
 
-  const prismaModule = await import("@/lib/prisma");
-  const { prisma } = prismaModule;
-  const restored = await restorePageRevision({ prisma, pageId: id, revisionId, userId: session.user.id });
-  if (!restored) {
-    return NextResponse.json({ error: "Revision not found" }, { status: 404 });
-  }
-
-  const page = await prisma.page.findUnique({ where: { id } });
-  const revisions = await prisma.pageRevision.findMany({
-    where: { pageId: id },
-    orderBy: { createdAt: "desc" },
-    take: 20,
-    select: { id: true, reason: true, title: true, contentMdx: true, createdAt: true },
-  });
-  return NextResponse.json({ page: page ? withDerivedPublished(page) : null, revisions });
-}
+    const page = await prisma.page.findUnique({ where: { id } });
+    if (!page) {
+      throw notFound("Page not found");
+    }
+    const revisions = await prisma.pageRevision.findMany({
+      where: { pageId: id },
+      orderBy: { createdAt: "desc" },
+      take: 20,
+      select: { id: true, reason: true, title: true, contentMdx: true, createdAt: true },
+    });
+    return { page: withDerivedPublished(page), revisions };
+  },
+);

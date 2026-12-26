@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 
 import { RevenueDashboard } from "@/components/admin/RevenueDashboard";
-import { auth } from "@/lib/auth";
+import { requirePageAccess } from "@/lib/auth/page-guard";
 import { billingFrontendEnabled } from "@/lib/features";
-import { can } from "@/lib/rbac";
 import { buildMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = buildMetadata({
@@ -17,13 +16,7 @@ export default async function MarketplaceRevenuePage() {
     notFound();
   }
 
-  const session = await auth();
-  if (
-    !session?.user ||
-    (!can(session.user, "billing:manage") && !can(session.user, "billing:view"))
-  ) {
-    redirect("/admin/login");
-  }
+  await requirePageAccess("billing:view");
 
   return (
     <div className="space-y-8">

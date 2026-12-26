@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 
 import { AIPrivacyForm } from "@/components/admin/AIPrivacyForm";
-import { auth } from "@/lib/auth";
+import { requirePageAccess } from "@/lib/auth/page-guard";
 import { buildMetadata } from "@/lib/seo";
 import { getPrivacyPreferences } from "@/lib/personalization/privacy";
 
@@ -12,11 +11,8 @@ export const metadata: Metadata = buildMetadata({
 });
 
 export default async function SettingsPage() {
-  const session = await auth();
-  if (!session?.user || session.user.role !== "superadmin") {
-    redirect("/admin/login");
-  }
-  const preferences = await getPrivacyPreferences(session.user.id);
+  const { user } = await requirePageAccess("settings:manage");
+  const preferences = await getPrivacyPreferences(user.id);
 
   return (
     <div className="space-y-6">

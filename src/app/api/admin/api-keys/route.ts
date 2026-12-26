@@ -1,81 +1,65 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { auth } from "@/lib/auth";
+import { forbidden, unavailable } from "@/lib/api/errors";
+import { route } from "@/lib/api/handler";
+import { recordAuditLog } from "@/lib/audit";
 import {
-  getAllApiKeys,
-  issueApiKey,
-  ManagedKeysUnavailableError,
-  type ApiKeyScope,
-} from "@/lib/security/api-keys";
+  API_KEY_SCOPES,
+  DEFAULT_KEY_LIFETIME_DAYS,
+  grantableScopes,
+  MAX_KEY_LIFETIME_DAYS,
+} from "@/lib/security/api-key-scopes";
+import { getAllApiKeys, issueApiKey, ManagedKeysUnavailableError } from "@/lib/security/api-keys";
 
 const issueKeySchema = z.object({
   name: z.string().trim().min(1, "Name is required").max(100),
-  scopes: z.array(z.string()).min(1, "At least one scope is required"),
-  expiresDays: z.number().nullable().optional(),
+  scopes: z
+    .array(z.enum(API_KEY_SCOPES))
+    .min(1, "At least one scope is required")
+    .transform((scopes) => [...new Set(scopes)]),
+  /** Null means the key never expires, which only the owner may choose. */
+  expiresDays: z.number().int().min(1).max(MAX_KEY_LIFETIME_DAYS).nullable().default(DEFAULT_KEY_LIFETIME_DAYS),
 });
 
-export async function GET() {
-  const session = await auth();
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+export const GET = route({ access: "api_key:view", requiresDatabase: false }, async () => {
+  const keys = await getAllApiKeys();
+  // Environment keys carry their plaintext on the server; never send it.
+  return { keys: keys.map((record) => ({ ...record, key: record.displayKey })) };
+});
 
-  if (session.user.role !== "superadmin" && session.user.role !== "admin" && session.user.role !== "tenantAdmin") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
-
-  const keys = (await getAllApiKeys()).map((k) => ({
-    ...k,
-    key: k.displayKey, // Hide full secret key in list view
-  }));
-
-  return NextResponse.json({ keys });
-}
-
-export async function POST(request: Request) {
-  const session = await auth();
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  if (session.user.role !== "superadmin" && session.user.role !== "admin") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
-
-  const rawBody = await request.json().catch(() => null);
-  const parsed = issueKeySchema.safeParse(rawBody);
-
-  if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
-  }
-
-  const { name, scopes, expiresDays } = parsed.data;
-
-  let result: Awaited<ReturnType<typeof issueApiKey>>;
-  try {
-    result = await issueApiKey({
-      name,
-      scopes: scopes as ApiKeyScope[],
-      expiresDays,
-      createdById: session.user.id ?? null,
-    });
-  } catch (error) {
-    if (error instanceof ManagedKeysUnavailableError) {
-      return NextResponse.json({ error: error.message }, { status: 503 });
+export const POST = route(
+  { access: "api_key:manage", body: issueKeySchema, requiresDatabase: false },
+  async ({ user, body }) => {
+    const grantable = grantableScopes(user);
+    const denied = body.scopes.filter((scope) => !grantable.includes(scope));
+    if (denied.length > 0) {
+      throw forbidden(`Your role cannot grant: ${denied.join(", ")}`);
     }
-    throw error;
-  }
+    if (body.expiresDays === null && !grantable.includes("admin:full")) {
+      throw forbidden("Your role can only issue keys that expire");
+    }
 
-  return NextResponse.json(
-    {
-      message: "Scoped API key issued successfully",
-      record: {
-        ...result.record,
-        key: result.record.displayKey,
+    let issued: Awaited<ReturnType<typeof issueApiKey>>;
+    try {
+      issued = await issueApiKey({ ...body, createdById: user.id });
+    } catch (error) {
+      throw error instanceof ManagedKeysUnavailableError ? unavailable(error.message) : error;
+    }
+
+    await recordAuditLog({
+      userId: user.id,
+      action: "api_key:issue",
+      targetId: issued.record.id,
+      meta: { name: issued.record.name, scopes: issued.record.scopes, expiresAt: issued.record.expiresAt },
+    });
+
+    return Response.json(
+      {
+        message: "Scoped API key issued successfully",
+        record: issued.record,
+        secretKey: issued.secretKey, // Returned once, never stored in plaintext.
       },
-      secretKey: result.secretKey, // Returned ONCE upon issuance
-    },
-    { status: 201 },
-  );
-}
+      { status: 201 },
+    );
+  },
+);

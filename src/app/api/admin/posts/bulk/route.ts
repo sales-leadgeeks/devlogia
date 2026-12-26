@@ -1,16 +1,13 @@
 import { NextResponse } from "next/server";
 
 import { auth } from "@/lib/auth";
+import { can } from "@/lib/rbac";
 import { isDatabaseEnabled, prisma } from "@/lib/prisma";
 
 export async function POST(request: Request) {
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  if (session.user.role === "viewer") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   if (!isDatabaseEnabled) {
@@ -25,8 +22,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Select at least one post" }, { status: 400 });
     }
 
-    if (action === "delete" && session.user.role === "writer") {
-      return NextResponse.json({ error: "Forbidden: Writers cannot delete posts" }, { status: 403 });
+    if (!can(session.user, "post:publish")) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     let affectedCount = 0;

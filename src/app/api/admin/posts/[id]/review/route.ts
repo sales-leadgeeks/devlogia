@@ -75,10 +75,7 @@ export async function POST(request: Request, { params }: RouteParams) {
 
   // 2. Editor/Admin Requests Changes
   if (action === "request_changes") {
-    if (user.role === "writer") {
-      return NextResponse.json({ error: "Writers cannot request changes on review tasks" }, { status: 403 });
-    }
-    if (!can(user, "post:update")) {
+    if (!can(user, "post:review")) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
@@ -107,10 +104,7 @@ export async function POST(request: Request, { params }: RouteParams) {
 
   // 3. Editor/Admin Approves Post
   if (action === "approve") {
-    if (user.role === "writer") {
-      return NextResponse.json({ error: "Writers cannot approve post reviews" }, { status: 403 });
-    }
-    if (!can(user, "post:update")) {
+    if (!can(user, "post:review")) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
@@ -139,10 +133,7 @@ export async function POST(request: Request, { params }: RouteParams) {
 
   // 4. Admin Approves & Publishes Post
   if (action === "publish") {
-    if (user.role === "writer") {
-      return NextResponse.json({ error: "Writers are not permitted to publish posts directly" }, { status: 403 });
-    }
-    if (!can(user, "post:update")) {
+    if (!can(user, "post:publish")) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 

@@ -59,7 +59,7 @@ export async function GET(
     return notFound();
   }
 
-  if (!can(session.user, "post:update", post)) {
+  if (!can(session.user, "post:view", post)) {
     return forbidden();
   }
 
@@ -91,7 +91,7 @@ export async function PATCH(
 
   const json = await request.json().catch(() => ({}));
   const parsed = upsertPostSchema.parse(json);
-  const isWriter = session.user.role === "writer";
+  const isWriter = !can(session.user, "post:publish");
   if (isWriter && parsed.status !== "DRAFT") {
     return writerPublishForbiddenResponse();
   }

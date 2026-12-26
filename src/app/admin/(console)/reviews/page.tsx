@@ -1,7 +1,6 @@
-import { redirect } from "next/navigation";
 import type { Prisma } from "@prisma/client";
 
-import { auth } from "@/lib/auth";
+import { requirePageAccess } from "@/lib/auth/page-guard";
 import { buildMetadata } from "@/lib/seo";
 import { safeFindMany, isDatabaseEnabled } from "@/lib/prisma";
 import { EditorialReviewQueue } from "@/components/admin/EditorialReviewQueue";
@@ -24,13 +23,7 @@ type ReviewPostQueryResult = Prisma.PostGetPayload<{
 }>;
 
 export default async function EditorialReviewsPage() {
-  const session = await auth();
-
-  if (!session?.user) {
-    redirect("/admin/login");
-  }
-
-  const { user } = session;
+  const { user, scope } = await requirePageAccess("post:submit_review");
 
   if (!isDatabaseEnabled) {
     return (
@@ -44,7 +37,7 @@ export default async function EditorialReviewsPage() {
   const reviewPosts = await safeFindMany<ReviewPostQueryResult>("post", {
     where: {
       status: { in: ["IN_REVIEW", "CHANGES_REQUESTED", "APPROVED", "DRAFT"] },
-      ...(user.role === "writer" ? { authorId: user.id } : {}),
+      ...(scope === "own" ? { authorId: user.id } : {}),
     },
     orderBy: { updatedAt: "desc" },
     include: {

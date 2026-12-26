@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 
-import { auth } from "@/lib/auth";
-import { can } from "@/lib/rbac";
+import { requirePageAccess } from "@/lib/auth/page-guard";
 import { buildMetadata } from "@/lib/seo";
 import { formatDate } from "@/lib/utils";
 
@@ -20,6 +18,10 @@ const AUDIT_ACTIONS = [
   "user:create",
   "user:update",
   "user:role_change",
+  "user:activate",
+  "user:deactivate",
+  "user:delete",
+  "content:export",
 ] as const;
 
 export const metadata: Metadata = buildMetadata({
@@ -28,13 +30,7 @@ export const metadata: Metadata = buildMetadata({
 });
 
 export default async function AuditPage() {
-  const session = await auth();
-  if (!session?.user) {
-    redirect("/admin/login");
-  }
-  if (!can(session.user, "user:list")) {
-    redirect("/admin/dashboard");
-  }
+  await requirePageAccess("audit:view");
 
   const prismaModule = await import("@/lib/prisma");
   const { isDatabaseEnabled, prisma } = prismaModule;

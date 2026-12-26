@@ -126,8 +126,28 @@ export const authOptions: NextAuthOptions = {
   },
 };
 
-export function auth() {
-  return getServerSession(authOptions);
+/** Loads an account for a request that is not backed by a session cookie. Null when deactivated. */
+export async function loadActiveUser(id: string): Promise<SessionWithUser["user"] | null> {
+  const user = await prisma.user.findUnique({
+    where: { id },
+    select: { id: true, email: true, isActive: true, roles: { select: { role: { select: { name: true } } } } },
+  });
+  if (!user?.isActive) {
+    return null;
+  }
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.email,
+    role: resolveHighestRole(roleNamesFromUser(user.roles)),
+    isActive: true,
+  };
+}
+
+/** The current session, or null when signed out, deactivated or deleted. */
+export async function auth() {
+  const session = await getServerSession(authOptions);
+  return session?.user && session.user.isActive !== false ? session : null;
 }
 
 export type SessionWithUser = Session & {

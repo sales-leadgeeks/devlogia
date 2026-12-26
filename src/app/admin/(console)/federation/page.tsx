@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 
 import { FederationDashboard } from "@/components/admin/FederationDashboard";
-import { auth } from "@/lib/auth";
+import { requirePageAccess } from "@/lib/auth/page-guard";
 import { buildMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = buildMetadata({
@@ -11,10 +10,7 @@ export const metadata: Metadata = buildMetadata({
 });
 
 export default async function FederationPage() {
-  const session = await auth();
-  if (!session?.user || session.user.role !== "superadmin") {
-    redirect("/admin/login");
-  }
+  await requirePageAccess("federation:view");
 
   return (
     <div className="space-y-8">

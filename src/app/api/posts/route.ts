@@ -1,18 +1,9 @@
-import { createHash } from "node:crypto";
-
 import { unstable_cache } from "next/cache";
-import { NextResponse } from "next/server";
 
+import { cacheableJson } from "@/lib/api/conditional";
+import { route } from "@/lib/api/handler";
 import { siteConfig } from "@/lib/seo";
-import {
-  buildRateLimitHeaders,
-  checkRateLimit,
-  isRateLimitBypassed,
-  parseRateLimit,
-  resolveRateLimitKey,
-} from "@/lib/ratelimit";
-
-export const revalidate = 60;
+import { parseRateLimit } from "@/lib/ratelimit";
 
 const postsRateLimit = parseRateLimit(process.env.POSTS_RATE_LIMIT, 120);
 const postsRateWindow = parseRateLimit(process.env.POSTS_RATE_LIMIT_WINDOW_MS, 60_000);
@@ -62,35 +53,18 @@ const getPublishedPosts = unstable_cache(
   { revalidate: 60 },
 );
 
-export async function GET(request: Request) {
-  const identifier = resolveRateLimitKey(request, "posts-anonymous");
-  const rateKey = `posts:${identifier}`;
-  const bypass = isRateLimitBypassed(request);
-  const rateResult = await checkRateLimit(rateKey, postsRateLimit, postsRateWindow, { bypass });
-  const rateHeaders = buildRateLimitHeaders(rateResult, postsRateLimit);
-
-  if (!rateResult.success) {
-    return NextResponse.json({ error: "Too many requests" }, { status: 429, headers: rateHeaders });
-  }
-
-  const posts = await getPublishedPosts();
-  const payload = { posts };
-  const json = JSON.stringify(payload);
-  const hash = createHash("sha256").update(json).digest("hex");
-  const latest = posts[0]?.updatedAt ?? null;
-
-  const response = new NextResponse(json, {
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
-      ...rateHeaders,
-    },
-  });
-
-  response.headers.set("ETag", hash);
-  if (latest) {
-    response.headers.set("Last-Modified", new Date(latest).toUTCString());
-  }
-
-  return response;
-}
+export const GET = route(
+  {
+    access: "public",
+    apiKeyScope: "posts:read",
+    rateLimit: { name: "posts", limit: postsRateLimit, windowMs: postsRateWindow },
+    requiresDatabase: false,
+  },
+  async ({ request }) => {
+    const posts = await getPublishedPosts();
+    return cacheableJson(request, { posts }, {
+      cacheControl: "public, s-maxage=60, stale-while-revalidate=300",
+      lastModified: posts[0]?.updatedAt,
+    });
+  },
+);

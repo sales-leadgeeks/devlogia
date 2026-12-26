@@ -1,28 +1,15 @@
-import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 
-import { auth } from "@/lib/auth";
+import { route } from "@/lib/api/handler";
 import { getPrivacyPreferences, updatePrivacyPreferences } from "@/lib/personalization/privacy";
 
-export const dynamic = "force-dynamic";
+const preferencesSchema = z.object({
+  personalizationOptOut: z.boolean().optional(),
+  analyticsOptOut: z.boolean().optional(),
+});
 
-export async function GET() {
-  const session = await auth();
-  if (!session?.user || session.user.role !== "superadmin") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
-  const preferences = await getPrivacyPreferences(session.user.id);
-  return NextResponse.json(preferences);
-}
+export const GET = route({ access: "privacy:manage" }, ({ user }) => getPrivacyPreferences(user.id));
 
-export async function POST(request: NextRequest) {
-  const session = await auth();
-  if (!session?.user || session.user.role !== "superadmin") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
-  const body = (await request.json()) as Partial<{ personalizationOptOut: boolean; analyticsOptOut: boolean }>;
-  const preferences = await updatePrivacyPreferences(session.user.id, {
-    personalizationOptOut: body.personalizationOptOut,
-    analyticsOptOut: body.analyticsOptOut,
-  });
-  return NextResponse.json(preferences);
-}
+export const POST = route({ access: "privacy:manage", body: preferencesSchema }, ({ user, body }) =>
+  updatePrivacyPreferences(user.id, body),
+);

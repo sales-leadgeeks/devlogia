@@ -1,10 +1,8 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 
 import { MediaLibrary } from "@/components/admin/MediaLibrary";
-import { auth } from "@/lib/auth";
+import { requirePageAccess } from "@/lib/auth/page-guard";
 import { isMediaUsedByContent } from "@/lib/cms/media";
-import { can } from "@/lib/rbac";
 import { buildMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = buildMetadata({
@@ -13,13 +11,7 @@ export const metadata: Metadata = buildMetadata({
 });
 
 export default async function MediaPage() {
-  const session = await auth();
-  if (!session?.user) {
-    redirect("/admin/login");
-  }
-  if (!can(session.user, "media:view")) {
-    redirect("/admin/dashboard");
-  }
+  const { user, scope } = await requirePageAccess("media:view");
 
   const prismaModule = await import("@/lib/prisma");
   const { isDatabaseEnabled, prisma } = prismaModule;
@@ -33,7 +25,10 @@ export default async function MediaPage() {
   }
 
   const [media, posts, pages] = await Promise.all([
-    prisma.media.findMany({ orderBy: { createdAt: "desc" } }),
+    prisma.media.findMany({
+      where: scope === "own" ? { ownerId: user.id } : undefined,
+      orderBy: { createdAt: "desc" },
+    }),
     prisma.post.findMany({ select: { coverUrl: true, contentMdx: true } }),
     prisma.page.findMany({ select: { contentMdx: true } }),
   ]);

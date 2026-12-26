@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 
 import { CommentsManager, type AdminCommentItem } from "@/components/admin/CommentsManager";
-import { auth } from "@/lib/auth";
+import { requirePageAccess } from "@/lib/auth/page-guard";
 import { buildMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = buildMetadata({
@@ -11,10 +10,7 @@ export const metadata: Metadata = buildMetadata({
 });
 
 export default async function CommentsPage() {
-  const session = await auth();
-  if (!session?.user) {
-    redirect("/admin/login");
-  }
+  const { user, scope } = await requirePageAccess("comment:view");
 
   const prismaModule = await import("@/lib/prisma");
   const { isDatabaseEnabled, prisma } = prismaModule;
@@ -34,6 +30,7 @@ export default async function CommentsPage() {
 
   try {
     const rawComments = await prisma.comment.findMany({
+      where: scope === "own" ? { post: { authorId: user.id } } : undefined,
       orderBy: { createdAt: "desc" },
       take: 100,
       select: {

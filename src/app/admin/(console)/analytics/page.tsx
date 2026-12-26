@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 
 import { AnalyticsDashboard } from "@/components/admin/AnalyticsDashboard";
-import { auth } from "@/lib/auth";
+import { requirePageAccess } from "@/lib/auth/page-guard";
 import { buildMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = buildMetadata({
@@ -11,10 +10,7 @@ export const metadata: Metadata = buildMetadata({
 });
 
 export default async function AnalyticsPage() {
-  const session = await auth();
-  if (!session?.user || session.user.role !== "superadmin") {
-    redirect("/admin/login");
-  }
+  await requirePageAccess("analytics:view");
 
   return (
     <div className="space-y-8">

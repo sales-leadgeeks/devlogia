@@ -1,64 +1,40 @@
-import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 
-import { auth } from "@/lib/auth";
 import { getInsightsSummary } from "@/lib/analytics/insights";
 import { generateInsightsReport } from "@/lib/analytics/report";
+import { route } from "@/lib/api/handler";
 import { markdownToReportBuffer } from "@/lib/pdf";
-import { can } from "@/lib/rbac";
+import { rangeDaysSchema } from "@/lib/validations/insights";
 
-export const dynamic = "force-dynamic";
+// Reports can call the AI provider, so they are limited per user.
+const rateLimit = { name: "insights-report", limit: 10, windowMs: 60_000, by: "user" } as const;
 
-function parseRange(param: string | null) {
-  if (!param) return 30;
-  const value = Number.parseInt(param, 10);
-  if (!Number.isFinite(value)) return 30;
-  return Math.min(Math.max(value, 7), 90);
-}
+export const POST = route(
+  { access: "insights:view", rateLimit, body: z.object({ range: rangeDaysSchema }) },
+  async ({ body: { range } }) => {
+    const summary = await getInsightsSummary(range);
+    const report = await generateInsightsReport(summary, { timeframe: `${range}-day` });
+    return { report, summary, generatedAt: new Date().toISOString() };
+  },
+);
 
-export async function POST(request: NextRequest) {
-  const session = await auth();
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-  if (!can(session.user, "analytics:view")) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+export const GET = route(
+  {
+    access: "insights:view",
+    rateLimit,
+    query: z.object({ range: rangeDaysSchema, format: z.enum(["markdown", "pdf"]).catch("markdown") }),
+  },
+  async ({ query: { range, format } }) => {
+    const summary = await getInsightsSummary(range);
+    const markdown = await generateInsightsReport(summary, { timeframe: `${range}-day` });
+    const { buffer, contentType } = markdownToReportBuffer(markdown, format);
+    const extension = format === "pdf" ? "pdf" : "md";
 
-  const body = await request.json().catch(() => ({}));
-  const range = parseRange(typeof body.range === "string" ? body.range : null);
-  const summary = await getInsightsSummary(range);
-  const markdown = await generateInsightsReport(summary, { timeframe: `${range}-day` });
-
-  return NextResponse.json({
-    report: markdown,
-    summary,
-    generatedAt: new Date().toISOString(),
-  });
-}
-
-export async function GET(request: NextRequest) {
-  const session = await auth();
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-  if (!can(session.user, "analytics:view")) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
-
-  const url = new URL(request.url);
-  const format = (url.searchParams.get("format") || "markdown").toLowerCase() === "pdf" ? "pdf" : "markdown";
-  const range = parseRange(url.searchParams.get("range"));
-
-  const summary = await getInsightsSummary(range);
-  const markdown = await generateInsightsReport(summary, { timeframe: `${range}-day` });
-  const { buffer, contentType } = markdownToReportBuffer(markdown, format);
-
-  return new NextResponse(buffer, {
-    status: 200,
-    headers: {
-      "Content-Type": contentType,
-      "Content-Disposition": `attachment; filename=devlogia-insights-${summary.range.end}.${format === "pdf" ? "pdf" : "md"}`,
-      "Cache-Control": "no-store",
-    },
-  });
-}
+    return new Response(buffer, {
+      headers: {
+        "Content-Type": contentType,
+        "Content-Disposition": `attachment; filename="devlogia-insights-${summary.range.end}.${extension}"`,
+      },
+    });
+  },
+);

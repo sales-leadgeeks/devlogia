@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 
 import { UserRoleManager } from "@/components/admin/UserRoleManager";
-import { resolveHighestRole } from "@/lib/rbac";
+import { requirePageAccess } from "@/lib/auth/page-guard";
+import { assignableRoles, can, resolveHighestRole } from "@/lib/rbac";
 import type { Role } from "@/lib/rbac";
-import { auth } from "@/lib/auth";
 import { buildMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = buildMetadata({
@@ -13,10 +12,7 @@ export const metadata: Metadata = buildMetadata({
 });
 
 export default async function UsersPage() {
-  const session = await auth();
-  if (!session?.user || session.user.role !== "superadmin") {
-    redirect("/admin/dashboard");
-  }
+  const { user: currentUser } = await requirePageAccess("user:list");
 
   const prismaModule = await import("@/lib/prisma");
   const { isDatabaseEnabled, prisma } = prismaModule;
@@ -70,7 +66,12 @@ export default async function UsersPage() {
           Promote editors, delegate writers, and keep your Devlogia workspace secure.
         </p>
       </header>
-      <UserRoleManager currentUserId={session.user.id} users={serialized} />
+      <UserRoleManager
+        currentUserId={currentUser.id}
+        assignableRoles={assignableRoles(currentUser.role)}
+        canDelete={can(currentUser, "user:delete")}
+        users={serialized}
+      />
     </div>
   );
 }

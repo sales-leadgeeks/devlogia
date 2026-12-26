@@ -34,3 +34,19 @@ export function computeLineDiff(fromText: string, toText: string): DiffLine[] {
 
   return diffs;
 }
+
+/** The diff between two revisions of the same document, as the revision APIs return it. */
+export function diffRevisions<T extends { id: string; title: string; contentMdx: string; createdAt: Date }>(
+  from: T,
+  to: T,
+) {
+  const diffLines = computeLineDiff(from.contentMdx, to.contentMdx);
+  const count = (type: (typeof diffLines)[number]["type"]) => diffLines.filter((line) => line.type === type).length;
+
+  return {
+    from: { id: from.id, title: from.title, createdAt: from.createdAt },
+    to: { id: to.id, title: to.title, createdAt: to.createdAt },
+    diffLines,
+    stats: { adds: count("add"), deletes: count("delete"), same: count("same") },
+  };
+}

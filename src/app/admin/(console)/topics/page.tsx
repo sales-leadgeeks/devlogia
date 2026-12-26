@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import type { Prisma } from "@prisma/client";
 
-import { auth } from "@/lib/auth";
+import { requirePageAccess } from "@/lib/auth/page-guard";
 import { buildMetadata } from "@/lib/seo";
 import { formatDate } from "@/lib/utils";
 
@@ -33,13 +32,7 @@ export const metadata: Metadata = buildMetadata({
 });
 
 export default async function TopicsPage() {
-  const session = await auth();
-  if (
-    !session?.user ||
-    (session.user.role !== "superadmin" && session.user.role !== "editor")
-  ) {
-    redirect("/admin/login");
-  }
+  await requirePageAccess("topic:view");
 
   const prismaModule = await import("@/lib/prisma");
   const { prisma, isDatabaseEnabled } = prismaModule;

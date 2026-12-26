@@ -25,19 +25,18 @@ describe("Editorial Approval Pipeline", () => {
 
     it("prevents writers from publishing posts directly", () => {
       const writerUser = { id: "user_writer_1", role: "writer" as const, isActive: true };
-      const ownResource = { authorId: "user_writer_1" };
 
-      // Writers cannot perform publish action
-      expect(can(writerUser, "post:publish", ownResource)).toBe(false);
+      // Writers cannot perform publish action, not even on their own posts
+      expect(can(writerUser, "post:publish")).toBe(false);
     });
 
     it("allows editors and admins to review, request changes, approve, and publish posts", () => {
       const editorUser = { id: "user_editor_1", role: "editor" as const, isActive: true };
       const adminUser = { id: "user_admin_1", role: "admin" as const, isActive: true };
 
-      expect(can(editorUser, "post:update")).toBe(true);
+      expect(can(editorUser, "post:update", { authorId: "user_writer_1" })).toBe(true);
       expect(can(editorUser, "post:review")).toBe(true);
-      expect(can(editorUser, "post:approve")).toBe(true);
+      expect(can(editorUser, "post:publish")).toBe(true);
       expect(can(adminUser, "post:publish")).toBe(true);
     });
   });

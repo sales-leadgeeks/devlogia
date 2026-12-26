@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { auth } from "@/lib/auth";
 
 import type { PostStatus } from "@prisma/client";
 
+import { requirePageAccess } from "@/lib/auth/page-guard";
 import { buildMetadata } from "@/lib/seo";
 import { formatDate } from "@/lib/utils";
 
@@ -30,11 +29,7 @@ export const metadata: Metadata = buildMetadata({
 export default async function DashboardPage() {
   const prismaModule = await import("@/lib/prisma");
   const { isDatabaseEnabled, prisma, safeFindMany } = prismaModule;
-  const session = await auth();
-
-  if (!session) {
-    redirect("/admin/login");
-  }
+  await requirePageAccess();
 
   if (!isDatabaseEnabled) {
     return (

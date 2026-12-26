@@ -1,8 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 
-import { auth } from "@/lib/auth";
+import { requirePageAccess } from "@/lib/auth/page-guard";
 import { buildMetadata } from "@/lib/seo";
 import { getCreatorInsightSnapshot } from "@/lib/personalization/insights";
 import { LocalTime } from "@/components/ui/local-time";
@@ -13,10 +12,7 @@ export const metadata: Metadata = buildMetadata({
 });
 
 export default async function AiInsightsPage() {
-  const session = await auth();
-  if (!session?.user || session.user.role !== "superadmin") {
-    redirect("/admin/login");
-  }
+  await requirePageAccess("insights:view");
 
   const snapshot = await getCreatorInsightSnapshot(20);
 

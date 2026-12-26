@@ -12,8 +12,8 @@ import {
 import { auth } from "@/lib/auth";
 import { buildRateLimitHeaders } from "@/lib/ratelimit";
 import { prisma } from "@/lib/prisma";
+import { can } from "@/lib/rbac";
 
-const ADMIN_ROLES = new Set(["admin", "superadmin"]);
 const MAX_DRAFT_LENGTH = 12_000;
 
 type RouteParams = {
@@ -33,7 +33,7 @@ export async function POST(_request: Request, { params }: RouteParams) {
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (!ADMIN_ROLES.has(session.user.role)) {
+  if (!can(session.user, "ai:review_post")) {
     return NextResponse.json(
       { error: "Only administrators can request editorial AI feedback" },
       { status: 403 },

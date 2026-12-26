@@ -35,7 +35,7 @@ describe("admin export", () => {
     authMock.mockResolvedValue({ user: { id: "admin_1", role: "admin" } });
     const { GET } = await import("@/app/api/admin/export/route");
 
-    const response = await GET();
+    const response = await GET(new Request("https://test/api"));
     const json = await response.json();
 
     expect(response.status).toBe(200);

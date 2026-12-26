@@ -4,7 +4,7 @@ import type { PostStatus, Prisma } from "@prisma/client";
 
 import { auth } from "@/lib/auth";
 import { recordAuditLog } from "@/lib/audit";
-import { can } from "@/lib/rbac";
+import { can, grantScope } from "@/lib/rbac";
 import { slugify } from "@/lib/utils";
 import { notifySearchEngines, siteConfig } from "@/lib/seo";
 import { triggerOutbound } from "@/lib/webhooks";
@@ -47,7 +47,11 @@ export async function GET(request: Request) {
   if (status && (postStatusValues as readonly string[]).includes(status)) {
     filters.status = status as PostStatus;
   }
-  if (user.role === "writer") {
+  const scope = grantScope(user, "post:view");
+  if (scope === "none") {
+    return forbidden();
+  }
+  if (scope === "own") {
     filters.authorId = user.id;
   }
 
@@ -78,7 +82,7 @@ export async function POST(request: Request) {
   const data = createPostSchema.parse(json ?? {});
 
   const { user } = session;
-  const isWriter = user.role === "writer";
+  const isWriter = !can(user, "post:publish");
 
   const title = data?.title?.trim() || "Untitled draft";
   const defaultSlugSource = data?.slug ?? title;

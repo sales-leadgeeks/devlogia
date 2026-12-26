@@ -1,25 +1,8 @@
-import { NextResponse } from "next/server";
-
-import { auth } from "@/lib/auth";
+import { route } from "@/lib/api/handler";
 import { buildMonthlyViewSeries, computePostStatusSummary, computeViewTotal, mapTopTags } from "@/lib/analytics";
-import { can } from "@/lib/rbac";
+import { prisma } from "@/lib/prisma";
 
-export async function GET() {
-  const prismaModule = await import("@/lib/prisma");
-  const { isDatabaseEnabled, prisma } = prismaModule;
-  if (!isDatabaseEnabled) {
-    return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
-  }
-
-  const session = await auth();
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  if (!can(session.user, "analytics:view")) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
-
+export const GET = route({ access: "analytics:view", apiKeyScope: "analytics:read" }, async () => {
   const [postStatusCounts, postsForViews, totalPages, publishedPages, totalUsers, activeUsers, totalTags, topTagCounts] =
     await Promise.all([
       prisma.post.groupBy({
@@ -49,7 +32,7 @@ export async function GET() {
   const viewTotal = computeViewTotal(postsForViews);
   const trafficPoints = buildMonthlyViewSeries(postsForViews);
 
-  return NextResponse.json({
+  return {
     posts: {
       ...postSummary,
       views: viewTotal,
@@ -72,5 +55,5 @@ export async function GET() {
       points: trafficPoints,
     },
     generatedAt: new Date().toISOString(),
-  });
-}
+  };
+});

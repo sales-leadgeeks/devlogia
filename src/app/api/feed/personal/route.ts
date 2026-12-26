@@ -1,43 +1,31 @@
-import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 
-import { auth } from "@/lib/auth";
+import { route } from "@/lib/api/handler";
 import { recordRequestMetrics } from "@/lib/metrics";
 import { getPersonalizedFeed } from "@/lib/personalization/feed";
-import { isDatabaseEnabled } from "@/lib/prisma";
+import { flagSchema, idSchema } from "@/lib/validations/common";
 
-export const dynamic = "force-dynamic";
+const querySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(24).optional(),
+  postId: idSchema.optional(),
+  refresh: flagSchema,
+});
 
-export async function GET(request: NextRequest) {
+export const GET = route({ access: "optional", query: querySchema }, async ({ user, query }) => {
   const startedAt = Date.now();
-  const session = await auth();
-  const userId = session?.user?.id ?? null;
-  const url = new URL(request.url);
-  const limitParam = url.searchParams.get("limit");
-  const contextPostId = url.searchParams.get("postId") ?? undefined;
-  const forceRefresh = url.searchParams.get("refresh") === "1";
-  const limit = limitParam ? Number.parseInt(limitParam, 10) : undefined;
-
-  if (!isDatabaseEnabled) {
-    return NextResponse.json({ items: [], message: "Database unavailable" }, { status: 503 });
-  }
-
   const feed = await getPersonalizedFeed({
-    userId,
-    limit,
-    contextPostId,
-    forceRefresh,
+    userId: user?.id ?? null,
+    limit: query.limit,
+    contextPostId: query.postId,
+    // Rebuilding is expensive, so anonymous visitors always get the cached feed.
+    forceRefresh: Boolean(user) && query.refresh,
   });
+  recordRequestMetrics({ status: 200, durationMs: Date.now() - startedAt });
 
-  const durationMs = Date.now() - startedAt;
-  recordRequestMetrics({ status: 200, durationMs });
-
-  const response = NextResponse.json(feed, {
+  return Response.json(feed, {
     headers: {
-      "Cache-Control": "private, max-age=60",
       "X-Personalization-Segment": feed.segment ?? "unknown",
       "X-Personalization-Cache": feed.cache,
     },
   });
-
-  return response;
-}
+});

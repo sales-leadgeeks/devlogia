@@ -1,20 +1,23 @@
-import { NextResponse } from "next/server";
+import { z } from "zod";
 
+import { route } from "@/lib/api/handler";
 import { isDatabaseEnabled, prisma } from "@/lib/prisma";
 
-export async function GET(request: Request) {
-  const url = new URL(request.url);
-  const query = url.searchParams.get("q")?.trim() || "";
+const querySchema = z.object({ q: z.string().trim().max(200).default("") });
 
-  if (!query) {
-    return NextResponse.json({ results: [] });
-  }
+export const GET = route(
+  {
+    access: "public",
+    apiKeyScope: "posts:read",
+    query: querySchema,
+    rateLimit: { name: "search", limit: 60, windowMs: 60_000 },
+    requiresDatabase: false,
+  },
+  async ({ query: { q: query } }) => {
+    if (!query || !isDatabaseEnabled) {
+      return { results: [] };
+    }
 
-  if (!isDatabaseEnabled) {
-    return NextResponse.json({ results: [] });
-  }
-
-  try {
     const qLower = query.toLowerCase();
 
     // Query published posts with tags and content vectors
@@ -84,9 +87,6 @@ export async function GET(request: Request) {
     // Sort by relevance score descending
     results.sort((a, b) => b.score - a.score);
 
-    return NextResponse.json({ results, query });
-  } catch (error) {
-    console.error("Failed to execute vector search query", error);
-    return NextResponse.json({ error: "Search failed" }, { status: 500 });
-  }
-}
+    return { results, query };
+  },
+);

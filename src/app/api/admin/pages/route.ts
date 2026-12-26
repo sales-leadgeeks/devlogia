@@ -1,87 +1,55 @@
-import { NextResponse } from "next/server";
-
-import { auth } from "@/lib/auth";
+import { route } from "@/lib/api/handler";
 import { recordAuditLog } from "@/lib/audit";
-import { can } from "@/lib/rbac";
-import { slugify } from "@/lib/utils";
-import { pageSchema } from "@/lib/validations/page";
-import { createPageRevisionSnapshot } from "@/lib/cms/revisions";
 import { pageTransition, resolvePageStatusWrite, withDerivedPublished } from "@/lib/cms/page-status";
+import { createPageRevisionSnapshot } from "@/lib/cms/revisions";
 import { ensureUniqueSlug } from "@/lib/cms/slugs";
-import { forbidden, unauthorized } from "@/lib/api/responses";
+import { prisma } from "@/lib/prisma";
+import { slugify } from "@/lib/utils";
+import { MAX_CONTENT_BODY_BYTES } from "@/lib/validations/common";
+import { pageSchema } from "@/lib/validations/page";
 
-export async function GET() {
-  const prismaModule = await import("@/lib/prisma");
-  const { prisma } = prismaModule;
-  const session = await auth();
-  if (!session?.user) {
-    return unauthorized();
-  }
-
+export const GET = route({ access: "page:view" }, async () => {
   const pages = await prisma.page.findMany({ orderBy: { updatedAt: "desc" } });
-  return NextResponse.json({ pages: pages.map(withDerivedPublished) });
-}
+  return { pages: pages.map(withDerivedPublished) };
+});
 
-export async function POST(request: Request) {
-  const session = await auth();
-  if (!session?.user) {
-    return unauthorized();
-  }
-  if (!can(session.user, "page:create")) {
-    return forbidden();
-  }
+export const POST = route(
+  { access: "page:create", body: pageSchema.partial(), maxBodyBytes: MAX_CONTENT_BODY_BYTES },
+  async ({ user, body }) => {
+    const title = body.title ?? "Untitled page";
+    const slug = await ensureUniqueSlug(
+      prisma.page,
+      body.slug ? slugify(body.slug) : slugify(title) || `page-${Date.now()}`,
+    );
+    const statusFields = resolvePageStatusWrite(body.published ?? false);
 
-  const body = await request.json().catch(() => ({}));
-  const parsed = pageSchema.partial().safeParse(body);
-
-  if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
-  }
-
-  const prismaModule = await import("@/lib/prisma");
-  const { prisma } = prismaModule;
-  const payload = parsed.data;
-  const title = payload?.title ?? "Untitled page";
-  const slug = await ensureUniqueSlug(
-    prisma.page,
-    payload?.slug ? slugify(payload.slug) : slugify(title) || `page-${Date.now()}`,
-  );
-
-  const statusFields = resolvePageStatusWrite(payload?.published ?? false);
-  const page = await prisma.page.create({
-    data: {
-      title,
-      slug,
-      contentMdx:
-        payload?.contentMdx ?? `# ${title}\n\nWelcome to your new page. Update this content in the admin dashboard.`,
-      status: statusFields.status,
-      publishedAt: statusFields.publishedAt,
-    },
-  });
-  const transition = pageTransition(null, page.status);
-
-  await recordAuditLog({
-    userId: session.user.id,
-    action: "page:create",
-    targetId: page.id,
-    meta: { status: page.status, published: page.status === "PUBLISHED" },
-  });
-
-  await createPageRevisionSnapshot({
-    prisma,
-    page,
-    userId: session.user.id,
-    reason: transition === "page:publish" ? "publish" : "manual",
-  });
-
-  if (transition === "page:publish") {
-    await recordAuditLog({
-      userId: session.user.id,
-      action: "page:publish",
-      targetId: page.id,
-      meta: { slug: page.slug },
+    const page = await prisma.page.create({
+      data: {
+        title,
+        slug,
+        contentMdx:
+          body.contentMdx ?? `# ${title}\n\nWelcome to your new page. Update this content in the admin dashboard.`,
+        ...statusFields,
+      },
     });
-  }
+    const transition = pageTransition(null, page.status);
 
-  return NextResponse.json({ page: withDerivedPublished(page) }, { status: 201 });
-}
+    await recordAuditLog({
+      userId: user.id,
+      action: "page:create",
+      targetId: page.id,
+      meta: { status: page.status, published: page.status === "PUBLISHED" },
+    });
+    await createPageRevisionSnapshot({
+      prisma,
+      page,
+      userId: user.id,
+      reason: transition === "page:publish" ? "publish" : "manual",
+    });
+    if (transition === "page:publish") {
+      await recordAuditLog({ userId: user.id, action: transition, targetId: page.id, meta: { slug: page.slug } });
+    }
+
+    return Response.json({ page: withDerivedPublished(page) }, { status: 201 });
+  },
+);
