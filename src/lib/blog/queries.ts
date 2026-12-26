@@ -186,6 +186,12 @@ export type PublicPost = PostCard & {
 const seriesOrder = [{ seriesPosition: { sort: "asc", nulls: "last" } }, { publishedAt: "asc" }] as const;
 const IMAGE_URLS = /!\[[^\]]*\]\(([^)\s]+)[^)]*\)|<img[^>]+src="([^"]+)"/g;
 
+/** Size and preview of the images within a text. */
+async function loadInlineImages(markdown: string) {
+  const urls = [...markdown.matchAll(IMAGE_URLS)].map(([, inMarkdown, inHtml]) => inMarkdown ?? inHtml);
+  return [...(await loadImages(urls)).values()];
+}
+
 export const getPost = unstable_cache(
   async (slug: string): Promise<PublicPost | null> => {
     if (!isDatabaseEnabled) {
@@ -217,7 +223,6 @@ export const getPost = unstable_cache(
         })
       : [];
     const [card] = await toCards([row]);
-    const inline = [...row.contentMdx.matchAll(IMAGE_URLS)].map(([, markdown, html]) => markdown ?? html);
     return {
       ...card,
       // Exact, also for posts that were saved before words were counted.
@@ -238,7 +243,7 @@ export const getPost = unstable_cache(
             parts: parts.map((part, index) => ({ ...part, part: index + 1 })),
           }
         : null,
-      images: [...(await loadImages(inline)).values()],
+      images: await loadInlineImages(row.contentMdx),
     };
   },
   ["blog-post"],
@@ -323,5 +328,28 @@ export const getAuthor = unstable_cache(
     return author?.name && author.slug ? { ...author, name: author.name, slug: author.slug } : null;
   },
   ["blog-author"],
+  CACHE,
+);
+
+export type PublicPage = {
+  readonly slug: string;
+  readonly title: string;
+  readonly contentMdx: string;
+  readonly updatedAt: string;
+  readonly images: ReadonlyArray<Cover>;
+};
+
+/** Standalone pages such as "About". */
+export const getPage = unstable_cache(
+  async (slug: string): Promise<PublicPage | null> => {
+    const page = isDatabaseEnabled
+      ? await prisma.page.findFirst({
+          where: { slug, ...publiclyVisible() },
+          select: { slug: true, title: true, contentMdx: true, updatedAt: true },
+        })
+      : null;
+    return page && { ...page, updatedAt: page.updatedAt.toISOString(), images: await loadInlineImages(page.contentMdx) };
+  },
+  ["blog-page"],
   CACHE,
 );

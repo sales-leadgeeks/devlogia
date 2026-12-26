@@ -1,95 +1,45 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
-import { publiclyVisible } from "@/lib/cms/visibility";
+import { getPage } from "@/lib/blog/queries";
 import { renderMdx } from "@/lib/mdx";
+import { plainText } from "@/lib/search/text";
 import { buildMetadata, siteConfig } from "@/lib/seo";
 
-type PageProps = {
-  params: Promise<{ slug: string }>;
-};
+export const revalidate = 300;
 
-async function getPage(
-  slug: string,
-  prismaModule?: typeof import("@/lib/prisma"),
-) {
-  const moduleRef = prismaModule ?? (await import("@/lib/prisma"));
-  const { prisma, isDatabaseEnabled } = moduleRef;
+type PageProps = { readonly params: Promise<{ slug: string }> };
 
-  if (!isDatabaseEnabled) {
-    return null;
-  }
+/** Rendered on the first visit and cached until somebody changes the page. */
+export const generateStaticParams = () => [];
 
-  try {
-    return await prisma.page.findFirst({ where: { slug, ...publiclyVisible() } });
-  } catch (error) {
-    console.error(`Failed to load page for slug "${slug}":`, error);
-    return null;
-  }
-}
-
-export async function generateMetadata({
-  params,
-}: PageProps): Promise<Metadata> {
-  const prismaModule = await import("@/lib/prisma");
-  const { slug } = await params;
-
-  if (!prismaModule.isDatabaseEnabled) {
-    return buildMetadata({ title: "Page unavailable" });
-  }
-
-  const page = await getPage(slug, prismaModule);
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const page = await getPage((await params).slug);
   if (!page) {
     return buildMetadata({ title: "Page not found" });
   }
-
-  const url = `${siteConfig.url}/${page.slug}`;
-
   return buildMetadata({
     title: page.title,
-    description: page.contentMdx.slice(0, 160),
-    alternates: { canonical: url },
+    description: plainText(page.contentMdx).slice(0, 160),
+    alternates: { canonical: `${siteConfig.url}/${page.slug}` },
   });
 }
 
 export default async function StaticPage({ params }: PageProps) {
-  const prismaModule = await import("@/lib/prisma");
-  const { slug } = await params;
-  const page = await getPage(slug, prismaModule);
+  const page = await getPage((await params).slug);
   if (!page) {
-    if (!prismaModule.isDatabaseEnabled) {
-      return (
-        <article className="prose prose-neutral dark:prose-invert">
-          <header className="not-prose mb-6 space-y-2">
-            <h1 className="text-3xl font-semibold tracking-tight">
-              Page unavailable
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              Configure the <code>DATABASE_URL</code> environment variable to
-              load this page content.
-            </p>
-          </header>
-        </article>
-      );
-    }
-
     notFound();
   }
-
-  const content = await renderMdx(page.contentMdx);
 
   return (
     <article className="mx-auto max-w-5xl">
       <header className="mb-12 border-b border-border/70 pb-10 sm:pb-14">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-primary">
-          {siteConfig.name}
-        </p>
-        <h1 className="text-balance mt-4 text-4xl font-semibold leading-tight tracking-[-0.04em] sm:text-6xl">
+        <h1 className="text-balance break-words text-4xl font-semibold leading-tight tracking-[-0.04em] sm:text-6xl">
           {page.title}
         </h1>
       </header>
-      <div className="prose prose-lg mx-auto max-w-3xl prose-neutral prose-headings:scroll-mt-24 prose-headings:tracking-[-0.025em] prose-p:leading-8 prose-a:text-primary prose-pre:rounded-2xl prose-pre:bg-foreground dark:prose-invert">
-        {content}
+      <div className="prose prose-lg prose-neutral mx-auto max-w-3xl break-words prose-headings:scroll-mt-24 prose-headings:tracking-[-0.025em] prose-p:leading-8 dark:prose-invert">
+        {await renderMdx(page.contentMdx, { images: page.images, title: page.title })}
       </div>
     </article>
   );
