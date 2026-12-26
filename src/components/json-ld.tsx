@@ -1,7 +1,8 @@
 import type { JSX } from "react";
 
+/** A title such as "</script><script>…" would end the element, so the angle bracket is escaped. */
 function serialize(data: unknown) {
-  return JSON.stringify(data, null, 0);
+  return JSON.stringify(data).replace(/</g, "\\u003c");
 }
 
 type JsonLdProps = {
