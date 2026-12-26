@@ -34,21 +34,21 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 | 1.1  | Media import by URL | done | `outbound-url.test.ts` (redirects, DNS rebinding, size, timeout), `uploads.test.ts` (no internal address contacted, viewer denied) | Imports accept images only and give one error for every refused address |
 | 1.2  | Upload content validation | done | `media.test.ts` (magic bytes, EXIF and GPS removed, polyglots, bombs), `uploads.test.ts`; S3 driver checked against a SeaweedFS S3 server with signature verification | Also fixed: uploads were 404 under `next start`, and a storage outage silently switched to local disk |
 | 1.3  | API cache headers | done | `cache-policy.test.ts` covers every API route file; `api-cache-headers.spec.ts` checks the headers of the running production build | Reproduced: authenticated responses were `public, s-maxage=60`, and the config rule also overrode handlers that set `no-store` |
-| 1.4  | Privilege gaps G1 to G14                        | todo   |          |       |
+| 1.4  | Privilege gaps G1 to G14 | done | `rbac.test.ts` checks every role against every action; `no-inline-roles.test.ts` forbids role names in conditions; `posts-bulk.test.ts` (G1), `users.test.ts` (G4), `posts.test.ts` (G2, G3) | G9 navigation is filtered by the same table |
 | 1.5  | API key gaps K1 to K3 | done | `api-keys.test.ts` (integration), `api-key-manager.test.ts`: scopes enforced, owner role applied, expiry, rotation race | Keys work on public reads, analytics, AI and federation routes; `posts:write` follows with 2.1 |
 | 1.6  | Draft preview access | done | `/api/draft`, its secret and cookie are gone; the editor only uses signed, 15-minute, per-post preview links |  |
 | 1.7  | Auth self-test and cron secrets | done | `/api/auth/self-test` removed; cron secret in headers only, compared in constant time (`publish-scheduled/route.test.ts`) |  |
 | 1.8  | Account security                                | todo   |          |       |
 | 1.9  | CSP and origin checks                           | todo   |          |       |
-| 1.10 | Input validation and error format | doing |  | All handlers except post writes use `route()`; those follow with 2.1 |
+| 1.10 | Input validation and error format | done | Every handler uses `route()` with Zod schemas and one error format; `errors.test.ts`, `tests/integration/*` |  |
 | 1.11 | AI audit-log encryption                         | todo   |          |       |
 | 1.12 | Environment validation                          | todo   |          |       |
-| 2.1  | Post lifecycle state machine                    | todo   |          |       |
-| 2.2  | Public visibility filter                        | todo   |          |       |
-| 2.3  | Webhook delivery through the outbox             | todo   |          |       |
+| 2.1  | Post lifecycle state machine | done | `lifecycle.test.ts` (56 cases), `posts.test.ts`, `posts-bulk.test.ts`, `scheduler.test.ts`, `revisions.test.ts` on MySQL; `editorial-workflow.spec.ts` |  |
+| 2.2  | Public visibility filter | done | `visibility.ts` used by every public query; `public-api.test.ts`, `api-keys.test.ts`; migration `20261226110000` checked on a row without a date |  |
+| 2.3  | Webhook delivery through the outbox | done | `outbox.test.ts`: fan-out, backoff, dead letter, replay, four concurrent workers, lease takeover; `webhooks.test.ts`: signature; `/admin/webhooks` viewed at 390px and 1440px |  |
 | 2.4  | Comment moderation                              | todo   |          |       |
-| 2.5  | Edit-conflict detection and resolution          | todo   |          |       |
-| 2.6  | Page scheduling, revisions and review           | todo   |          |       |
+| 2.5  | Edit-conflict detection and resolution | done | `posts.test.ts` (two simultaneous saves), `editor-workflow.test.tsx` (keep mine, take theirs, combine), `editorial-workflow.spec.ts` (two tabs) |  |
+| 2.6  | Page scheduling, revisions and review | done | `pages.test.ts`; pages share the editor, the review queue and the scheduler with posts; `pages-crud.spec.ts` |  |
 | 3.1  | Full-text search                                | todo   |          |       |
 | 3.2  | Pagination, indexes and query plans             | todo   |          |       |
 | 3.3  | Embedding fallback                              | todo   |          |       |
@@ -57,7 +57,7 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 | 4.1  | Loading, error and not-found states             | todo   |          |       |
 | 4.2  | WCAG 2.2 AA, dialog primitive, axe              | todo   |          |       |
 | 4.3  | Design pass                                     | todo   |          |       |
-| 4.4  | Editor split and writing tools                  | todo   |          |       |
+| 4.4  | Editor split and writing tools | done | `text-edit.test.ts`, `publish-checklist.test.ts`, `editor-workflow.test.tsx`, `editor-tools.spec.ts` (shortcuts with undo, slash menu, paste, library) | Done together with 2.1 because the workflow needed a new editor structure |
 | 4.5  | Role-aware navigation, profile and security     | todo   |          |       |
 | 5.1  | Reader features                                 | todo   |          |       |
 | 5.2  | Newsletter                                      | todo   |          |       |
@@ -99,10 +99,20 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 - `viewer` keeps read access to posts and pages (`post:view`, `page:view`) but not to comments, which contain visitor email addresses.
 - `/api/auth/self-test` was removed rather than restricted: signing in tests the same thing.
 - The public on-demand translation button and `/api/posts/translate` were removed: anyone could spend AI budget with it, and the result was never shown. Reviewed translations (5.4) replace them.
+- Administrators keep the approval when they edit approved content (audited as `edit_approved`); everybody else sends it back to review.
+- Approving requires the version that was reviewed, so nobody approves text they have not seen.
+- Restoring a revision never restores its status: an old revision of a live post would be a way around the review.
+- Live, approved and scheduled content is saved only on a click. Autosaving it published half-finished sentences or took approvals away.
+- Webhook deliveries are at least once, eight attempts over about an hour, then dead until somebody replays them.
+- Pings to Google and Bing were removed: both retired the endpoints.
+- Scheduled jobs run only through the HTTP cron endpoints; the pnpm scripts call them.
+- Raw HTML in posts is limited to an allowlist of elements and attributes. Embeds such as iframes are not on it.
 
 ## Owner actions
 
 1. Enable GitHub Actions for this fork (Actions tab, "I understand my workflows, go ahead and enable them"). The API reports zero registered workflows, so pushes do not start CI.
+2. Set `WEBHOOKS_SIGNING_SECRET` before the first deploy of this branch and make receivers verify `X-Devlogia-Signature`. Without the secret nothing is sent.
+3. Point the disabled cron workflows, or your own scheduler, at the HTTP endpoints with `CRON_SECRET`.
 
 ## Later
 
