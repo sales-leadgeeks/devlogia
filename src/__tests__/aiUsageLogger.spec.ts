@@ -96,7 +96,7 @@ describe("logAIExtensionUsage", () => {
   });
 
   it("creates usage log when extension is active", async () => {
-    findExtensionSpy.mockResolvedValue({ id: "cext_123456", tenantId: "ctenant_123456" });
+    findExtensionSpy.mockResolvedValue({ id: "cext123456", tenantId: "ctenant123456" });
     createUsageSpy.mockResolvedValue({ id: "log_1" });
     applyQuotaUsageSpy.mockResolvedValue({
       status: {
@@ -110,9 +110,9 @@ describe("logAIExtensionUsage", () => {
     });
 
     const result = await logAIExtensionUsage({
-      tenantId: "ctenant_123456",
-      userId: "cuser_123456",
-      extensionId: "cext_123456",
+      tenantId: "ctenant123456",
+      userId: "cuser123456",
+      extensionId: "cext123456",
       tokensUsed: 42,
       costCents: 100,
       promptSummary: " Example summary that will be trimmed ",
@@ -121,9 +121,9 @@ describe("logAIExtensionUsage", () => {
 
     expect(createUsageSpy).toHaveBeenCalledWith({
       data: expect.objectContaining({
-        tenantId: "ctenant_123456",
-        userId: "cuser_123456",
-        extensionId: "cext_123456",
+        tenantId: "ctenant123456",
+        userId: "cuser123456",
+        extensionId: "cext123456",
         tokensUsed: 42,
         costCents: 100,
         promptSummary: " Example summary that will be trimmed ".slice(0, 256),
@@ -146,9 +146,9 @@ describe("logAIExtensionUsage", () => {
     });
 
     const result = await logAIExtensionUsage({
-      tenantId: "ctenant_skip",
-      userId: "cuser_skip",
-      extensionId: "cext_skip",
+      tenantId: "ctenantskip",
+      userId: "cuserskip0",
+      extensionId: "cextskip00",
       tokensUsed: 10,
       costCents: 0,
     });
@@ -156,7 +156,7 @@ describe("logAIExtensionUsage", () => {
     expect(result.logId).toBeNull();
     expect(result.quota.status.used).toBe(100);
     expect(loggerWarnSpy).toHaveBeenCalledWith(
-      { tenantId: "ctenant_skip" },
+      { tenantId: "ctenantskip" },
       "AI usage log skipped because database is disabled",
     );
     expect(findExtensionSpy).not.toHaveBeenCalled();
