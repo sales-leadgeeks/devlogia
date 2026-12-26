@@ -6,6 +6,7 @@ import type { NextConfig } from "next";
 import createMDX from "@next/mdx";
 
 import { PRIVATE_CACHE_CONTROL, privateApiSource } from "./src/lib/api/cache-policy";
+import { SANDBOX_PATH, STATIC_SECURITY_HEADERS } from "./src/lib/security/headers";
 
 if (!process.env.DATABASE_URL) {
   process.env.DATABASE_URL = "fake://stub";
@@ -49,6 +50,7 @@ const gitSha = resolveGitSha();
 const schemaVersion = resolveSchemaVersion();
 
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
   pageExtensions: ["ts", "tsx", "mdx"],
   allowedDevOrigins: ["127.0.0.1"],
   experimental: {
@@ -59,31 +61,15 @@ const nextConfig: NextConfig = {
     minimumCacheTTL: 60 * 60,
   },
   async headers() {
-    const cspDirectives = [
-      "default-src 'self'",
-      "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
-      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-      "font-src 'self' https://fonts.gstatic.com",
-      "img-src 'self' data: blob: https:",
-      "connect-src 'self' https://api.stripe.com https://*.sentry.io",
-      "frame-ancestors 'none'",
-      "base-uri 'self'",
-      "form-action 'self'",
-    ].join("; ");
-
     return [
       {
         source: "/:path*",
-        headers: [
-          { key: "X-Frame-Options", value: "DENY" },
-          { key: "X-Content-Type-Options", value: "nosniff" },
-          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          {
-            key: "Permissions-Policy",
-            value: "camera=(), microphone=(), geolocation=()",
-          },
-          { key: "Content-Security-Policy", value: cspDirectives },
-        ],
+        headers: Object.entries(STATIC_SECURITY_HEADERS).map(([key, value]) => ({ key, value })),
+      },
+      {
+        // Articles open it in a frame.
+        source: SANDBOX_PATH,
+        headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }],
       },
       {
         source: "/((?!uploads/).*)\\.(js|css|woff2|ttf|svg|png|jpg|jpeg|gif|webp)",

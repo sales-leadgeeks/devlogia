@@ -15,9 +15,8 @@ function request(pathname: string) {
 }
 
 function expectSecurityHeaders(response: Response) {
-  expect(response.headers.get("content-security-policy")).toContain(
-    "default-src 'self'",
-  );
+  // Pages start from 'self', API responses from 'none'.
+  expect(response.headers.get("content-security-policy")).toMatch(/^default-src '(self|none)';/);
   expect(response.headers.get("x-request-id")).toBe("req-test");
 }
 
@@ -95,6 +94,21 @@ describe("proxy beta module gating", () => {
 
     expect((await proxy(request("/api/workspaces"))).status).toBe(404);
     expect((await proxy(request("/blog"))).status).toBe(200);
+  });
+
+  it("sends visitors without a cookie to the login page and API clients a 401", async () => {
+    vi.stubEnv("AUTH_SECRET", "secret");
+    const page = await proxy(request("/admin/posts?status=DRAFT"));
+    expect(page.headers.get("location")).toBe("http://localhost:3001/admin/login?callbackUrl=%2Fadmin%2Fposts%3Fstatus%3DDRAFT");
+    expect((await proxy(request("/api/admin/posts"))).status).toBe(401);
+    expect((await proxy(request("/admin/reset-password?token=x"))).status).toBe(200);
+    // A page that only starts like the console is a normal page.
+    expect((await proxy(request("/administration"))).status).toBe(200);
+  });
+
+  it("replaces a request ID that could not be one", async () => {
+    const bad = new NextRequest("http://localhost:3001/", { headers: { "x-request-id": "a b{}" } });
+    expect((await proxy(bad)).headers.get("x-request-id")).toMatch(/^[0-9a-f-]{36}$/);
   });
 
   it("enables every beta module with BETA_MODULES=all in production", async () => {

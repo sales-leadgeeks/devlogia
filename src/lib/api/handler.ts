@@ -17,6 +17,7 @@ import { buildRateLimitHeaders, checkRateLimit, isRateLimitBypassed, resolveRate
 import { can, grantScope, type Action, type GlobalAction, type OwnableAction, type OwnedResource } from "@/lib/rbac";
 import type { ApiKeyRecord, ApiKeyScope } from "@/lib/security/api-key-scopes";
 import { verifyApiKey } from "@/lib/security/api-keys";
+import { isCrossSiteWrite } from "@/lib/security/origin";
 
 export type SessionUser = SessionWithUser["user"];
 
@@ -181,6 +182,10 @@ async function resolveApiKeyPrincipal(key: string, scope: ApiKeyScope): Promise<
 
 async function resolvePrincipal(access: Access, scope: ApiKeyScope | undefined, request: Request): Promise<Principal> {
   const key = scope ? readApiKey(request) : null;
+  // A key in a header proves intent. Cookies are sent by the browser, whoever asks for it.
+  if (!key && isCrossSiteWrite(request)) {
+    throw forbidden("Requests from other websites are not allowed");
+  }
   if (scope && key) {
     const principal = await resolveApiKeyPrincipal(key, scope);
     if (principal.user && isAction(access) && grantScope(principal.user, access) !== "any") {
@@ -267,7 +272,7 @@ function toHttpError(error: unknown, request: Request): HttpError {
 }
 
 /**
- * Wraps a route handler with, in this order: session and permission check, rate limit, database
+ * Wraps a route handler with, in this order: origin, session and permission check, rate limit, database
  * availability, then validation of params, query and JSON body. The handler returns a `Response` or
  * a value to send as JSON, and throws `HttpError` (see `errors.ts`) for expected failures.
  *
