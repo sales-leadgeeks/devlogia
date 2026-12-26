@@ -84,7 +84,7 @@ export async function publishDueScheduledPosts(input: {
     select: { id: true, slug: true, status: true, publishedAt: true },
   });
 
-  let published = 0;
+  const slugs: string[] = [];
 
   for (const post of duePosts) {
     // Use a transaction to ensure atomicity: update post + create audit + create outbox event
@@ -121,7 +121,7 @@ export async function publishDueScheduledPosts(input: {
             },
           });
 
-          published++;
+          slugs.push(updated.slug);
         }
       });
     } catch (error) {
@@ -135,11 +135,11 @@ export async function publishDueScheduledPosts(input: {
     }
   }
 
-  if (published > 0) {
+  if (slugs.length > 0) {
     notify();
   }
 
-  return { published };
+  return { published: slugs.length, slugs };
 }
 
 /**

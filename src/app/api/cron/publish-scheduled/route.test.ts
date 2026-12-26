@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-const publishDueScheduledPostsMock = vi.fn(async () => ({ published: 3 }));
+const publishDueScheduledPostsMock = vi.fn(async () => ({ published: 3, slugs: ["one", "two", "three"] }));
+const revalidatePathMock = vi.fn();
+
+vi.mock("next/cache", () => ({ revalidatePath: revalidatePathMock }));
 
 vi.mock("@/lib/cms/scheduled-publishing", () => ({
   publishDueScheduledPosts: publishDueScheduledPostsMock,
@@ -10,6 +13,7 @@ describe("/api/cron/publish-scheduled", () => {
   beforeEach(() => {
     delete process.env.CRON_SECRET;
     publishDueScheduledPostsMock.mockClear();
+    revalidatePathMock.mockClear();
   });
 
   afterEach(() => {
@@ -45,5 +49,26 @@ describe("/api/cron/publish-scheduled", () => {
     expect(resAuthorized.status).toBe(200);
     const body = await resAuthorized.json();
     expect(body.publishedCount).toBe(3);
+  });
+
+  test("clears the cached pages of every post it published", async () => {
+    const { POST } = await import("./route");
+    await POST(new Request("http://localhost:3001/api/cron/publish-scheduled", { method: "POST" }));
+
+    expect(revalidatePathMock.mock.calls.map(([path]) => path)).toEqual([
+      "/blog/one",
+      "/blog/two",
+      "/blog/three",
+      "/blog",
+      "/",
+    ]);
+  });
+
+  test("leaves the cache alone when nothing was due", async () => {
+    publishDueScheduledPostsMock.mockResolvedValueOnce({ published: 0, slugs: [] });
+    const { GET } = await import("./route");
+    await GET(new Request("http://localhost:3001/api/cron/publish-scheduled"));
+
+    expect(revalidatePathMock).not.toHaveBeenCalled();
   });
 });

@@ -5,8 +5,11 @@ const nodeProcess = process as typeof process & {
   loadEnvFile?: (path?: string) => void;
 };
 
-if (!process.env.CI && existsSync(".env.test")) {
-  nodeProcess.loadEnvFile?.(".env.test");
+// Specs need the same secrets and database as the server under test. In CI that is the `.env`
+// `pnpm start` reads; locally `.env.test`. Variables that are already set always win.
+const envFile = process.env.CI ? ".env" : ".env.test";
+if (existsSync(envFile)) {
+  nodeProcess.loadEnvFile?.(envFile);
 }
 
 export default defineConfig({

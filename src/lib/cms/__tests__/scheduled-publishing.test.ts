@@ -25,7 +25,7 @@ describe("publishDueScheduledPosts", () => {
       notifySearchEngines: vi.fn(async () => undefined),
     });
 
-    expect(result).toEqual({ published: 1 });
+    expect(result).toEqual({ published: 1, slugs: ["ready"] });
     expect(findMany).toHaveBeenCalledWith({
       where: { status: "SCHEDULED", publishedAt: { lte: now } },
       orderBy: { publishedAt: "asc" },

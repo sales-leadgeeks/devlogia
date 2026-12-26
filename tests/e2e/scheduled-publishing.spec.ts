@@ -1,80 +1,91 @@
+import { PrismaClient } from "@prisma/client";
 import { expect, test } from "@playwright/test";
 
 import { loginAsSuperadmin } from "./auth-helper";
 
-test.describe("Scheduled publishing", () => {
-  test("future scheduled post → worker run → public visibility → second worker idempotent", async ({ page, request }) => {
-    await loginAsSuperadmin(page);
+const prisma = new PrismaClient();
 
-    // Create a post with future scheduled date
-    await page.goto("/admin/posts/new");
-    await expect(page.getByRole("heading", { name: /create a new post/i })).toBeVisible();
+test.afterAll(async () => {
+  await prisma.$disconnect();
+});
+
+// UTC+7 without daylight saving time: any UTC/local mix-up moves the schedule by seven hours.
+test.use({ timezoneId: "Asia/Jakarta" });
+
+function tomorrowInJakarta() {
+  const date = new Date(Date.now() + 24 * 60 * 60 * 1000 + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  return { local: `${date}T09:30`, utc: `${date}T02:30:00.000Z` };
+}
+
+test.describe("Scheduled publishing", () => {
+  test("schedules in the author's timezone, publishes once when due", async ({ page, request }) => {
+    await loginAsSuperadmin(page);
 
     const timestamp = Date.now();
     const title = `Scheduled Post ${timestamp}`;
     const slug = `scheduled-post-${timestamp}`;
-    const futureDate = new Date(Date.now() + 60000); // 1 minute in the future
-    const scheduledAt = futureDate.toISOString().slice(0, 16); // Format for datetime-local input
+    const schedule = tomorrowInJakarta();
 
+    await page.goto("/admin/posts/new");
     await page.getByLabel("Title", { exact: true }).fill(title);
     await page.getByLabel("Slug").fill(slug);
     await page.getByLabel("Summary").fill("Scheduled for future publication");
-    await page.getByLabel("Content").fill("# Scheduled Post\n\nThis post should be published by the scheduled worker.");
-
-    // Set status to SCHEDULED
+    await page.getByLabel("Content").fill("## Written ahead of time\n\nPublished by the scheduled worker.");
+    await page.getByLabel("Published at").fill(schedule.local);
+    await expect(page.getByTestId("schedule-timezone")).toHaveText("Asia/Jakarta (GMT+7)");
     await page.getByLabel("Status").selectOption("SCHEDULED");
-    
-    // Set scheduled publish time
-    await page.getByLabel("Publish at").fill(scheduledAt);
+    await page.getByRole("button", { name: "Schedule post" }).click();
 
-    await page.getByRole("button", { name: /save draft/i }).click();
-    await expect(page.getByRole("button", { name: /update post/i })).toBeVisible();
+    // The stored instant is the author's wall-clock time, and the field still shows it.
+    await expect
+      .poll(async () => {
+        const row = await prisma.post.findUnique({ where: { slug } });
+        return row && { status: row.status, publishedAt: row.publishedAt?.toISOString() };
+      })
+      .toEqual({ status: "SCHEDULED", publishedAt: schedule.utc });
+    await expect(page.getByLabel("Published at")).toHaveValue(schedule.local);
 
-    // Verify post is in SCHEDULED status
-    await page.goto("/admin/posts");
-    await expect(page.getByRole("cell", { name: slug })).toBeVisible();
-    await expect(page.getByText("SCHEDULED")).toBeVisible();
+    const post = await prisma.post.findUniqueOrThrow({ where: { slug } });
+    await page.goto(`/admin/posts/${post.id}`);
+    await expect(page.getByLabel("Published at")).toHaveValue(schedule.local);
 
-    // Post should NOT be publicly accessible yet
-    await page.goto(`/blog/${slug}`);
-    await expect(page.getByRole("heading", { name: title })).not.toBeVisible({ timeout: 5000 });
+    // Not public yet. This visit also caches a 404 that publishing has to clear.
+    const before = await page.goto(`/blog/${slug}`);
+    expect(before?.status()).toBe(404);
 
-    // Wait for scheduled time to pass
-    await page.waitForTimeout(65000);
+    // Make the post due instead of waiting for the clock.
+    await prisma.post.update({ where: { id: post.id }, data: { publishedAt: new Date(Date.now() - 1000) } });
 
-    // Trigger scheduled publishing worker via API
-    const cronSecret = process.env.CRON_SECRET || "test-secret";
-    const publishResponse = await request.post("/api/cron/publish-scheduled", {
-      headers: {
-        "Authorization": `Bearer ${cronSecret}`,
-      },
+    const runWorker = () =>
+      request.post("/api/cron/publish-scheduled", {
+        headers: { Authorization: `Bearer ${process.env.CRON_SECRET}` },
+      });
+
+    const first = await runWorker();
+    expect(first.status()).toBe(200);
+    expect((await first.json()).publishedCount).toBeGreaterThanOrEqual(1);
+
+    const after = await page.goto(`/blog/${slug}`);
+    expect(after?.status()).toBe(200);
+    await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Written ahead of time" })).toBeVisible();
+
+    // A second run must not publish, audit or announce the post again.
+    expect((await runWorker()).status()).toBe(200);
+    expect((await prisma.post.findUniqueOrThrow({ where: { slug } })).status).toBe("PUBLISHED");
+    expect(await prisma.auditLog.count({ where: { action: "post:publish", targetId: post.id } })).toBe(1);
+    expect(
+      await prisma.outboxEvent.count({
+        where: { eventType: "post.published", payload: { path: "$.id", equals: post.id } },
+      }),
+    ).toBe(1);
+  });
+
+  test("the worker endpoint rejects a missing or wrong secret", async ({ request }) => {
+    expect((await request.post("/api/cron/publish-scheduled")).status()).toBe(401);
+    const wrong = await request.post("/api/cron/publish-scheduled", {
+      headers: { Authorization: "Bearer not-the-secret" },
     });
-    expect(publishResponse.ok()).toBeTruthy();
-    const publishResult = await publishResponse.json();
-    expect(publishResult.publishedCount).toBeGreaterThanOrEqual(1);
-
-    // Post should now be publicly accessible
-    await page.goto(`/blog/${slug}`);
-    await expect(page.getByRole("heading", { name: title })).toBeVisible({ timeout: 10000 });
-    await expect(page.getByText("# Scheduled Post")).toBeVisible();
-
-    // Verify status updated to PUBLISHED in admin
-    await page.goto("/admin/posts");
-    await expect(page.getByRole("cell", { name: slug })).toBeVisible();
-    await expect(page.getByText("PUBLISHED")).toBeVisible();
-
-    // Trigger worker again - should be idempotent (no duplicate)
-    const secondResponse = await request.post("/api/cron/publish-scheduled", {
-      headers: {
-        "Authorization": `Bearer ${cronSecret}`,
-      },
-    });
-    expect(secondResponse.ok()).toBeTruthy();
-    const secondResult = await secondResponse.json();
-    expect(secondResult.publishedCount).toBe(0); // No new posts to publish
-
-    // Post should still be accessible (not duplicated)
-    await page.goto(`/blog/${slug}`);
-    await expect(page.getByRole("heading", { name: title })).toBeVisible();
+    expect(wrong.status()).toBe(401);
   });
 });

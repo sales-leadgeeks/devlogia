@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { revalidatePostPages } from "@/lib/cms/revalidate";
 import { publishDueScheduledPosts } from "@/lib/cms/scheduled-publishing";
 
 function isAuthorized(request: Request): boolean {
@@ -35,6 +36,7 @@ export async function GET(request: Request) {
 
   try {
     const result = await publishDueScheduledPosts();
+    revalidatePostPages(result.slugs);
     return NextResponse.json({
       success: true,
       publishedCount: result.published,
