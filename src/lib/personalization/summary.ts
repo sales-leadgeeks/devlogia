@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 
 import { recordAIUsage, recordAuditLog } from "@/lib/ai/guardrails";
 import { resolveAIProvider } from "@/lib/ai/provider";
+import { publiclyVisible } from "@/lib/cms/visibility";
 import { logger } from "@/lib/logger";
 import { prisma, isDatabaseEnabled } from "@/lib/prisma";
 import { initRedis } from "@/lib/redis";
@@ -24,7 +25,7 @@ export async function getPostSummary(
   }
 
   const post = await prisma.post.findFirst({
-    where: { slug, status: "PUBLISHED" },
+    where: { slug, ...publiclyVisible() },
     include: { contentVector: true },
   });
 

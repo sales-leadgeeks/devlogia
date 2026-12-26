@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { notFound } from "@/lib/api/errors";
 import { route } from "@/lib/api/handler";
+import { publiclyVisible } from "@/lib/cms/visibility";
 import { isDatabaseEnabled, prisma } from "@/lib/prisma";
 import { idSchema } from "@/lib/validations/common";
 
@@ -11,7 +12,7 @@ export const GET = route({ access: "optional", requiresDatabase: false }, async 
   }
 
   const bookmarks = await prisma.bookmark.findMany({
-    where: { userId: user.id, post: { status: "PUBLISHED" } },
+    where: { userId: user.id, post: publiclyVisible() },
     orderBy: { createdAt: "desc" },
     select: {
       id: true,
@@ -50,7 +51,7 @@ export const POST = route(
     if (removed.count > 0) {
       return { bookmarked: false };
     }
-    if (!(await prisma.post.findFirst({ where: { id: postId, status: "PUBLISHED" }, select: { id: true } }))) {
+    if (!(await prisma.post.findFirst({ where: { id: postId, ...publiclyVisible() }, select: { id: true } }))) {
       throw notFound("Post not found");
     }
     await prisma.bookmark.create({ data: { userId: user.id, postId } });

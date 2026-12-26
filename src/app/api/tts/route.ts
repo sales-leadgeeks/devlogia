@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { badRequest, notFound } from "@/lib/api/errors";
 import { route } from "@/lib/api/handler";
+import { publiclyVisible } from "@/lib/cms/visibility";
 import { isDatabaseEnabled, prisma } from "@/lib/prisma";
 import { calculateAudioMetadata } from "@/lib/tts/cleaner";
 import { idSchema, MAX_CONTENT_BODY_BYTES } from "@/lib/validations/common";
@@ -16,7 +17,7 @@ const bodySchema = referenceSchema.extend({
 
 function findPublishedPost({ postId, slug }: z.infer<typeof referenceSchema>) {
   return prisma.post.findFirst({
-    where: { ...(postId ? { id: postId } : { slug }), status: "PUBLISHED" },
+    where: { ...(postId ? { id: postId } : { slug }), ...publiclyVisible() },
     select: { title: true, contentMdx: true },
   });
 }

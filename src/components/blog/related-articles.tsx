@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { Badge } from "@/components/ui/badge";
+import { publiclyVisible } from "@/lib/cms/visibility";
 import { calculateReadingTime } from "@/lib/reading-time";
 
 export type RelatedArticle = {
@@ -29,7 +30,7 @@ export async function RelatedArticles({ currentPostId, tags }: RelatedArticlesPr
     if (isDatabaseEnabled) {
       relatedPosts = await prisma.post.findMany({
         where: {
-          status: "PUBLISHED",
+          ...publiclyVisible(),
           id: { not: currentPostId },
           ...(tags.length > 0
             ? {
@@ -62,7 +63,7 @@ export async function RelatedArticles({ currentPostId, tags }: RelatedArticlesPr
         const existingIds = [currentPostId, ...relatedPosts.map((p) => p.id)];
         const fallback = await prisma.post.findMany({
           where: {
-            status: "PUBLISHED",
+            ...publiclyVisible(),
             id: { notIn: existingIds },
           },
           orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],

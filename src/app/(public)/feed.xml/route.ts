@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { publiclyVisible } from "@/lib/cms/visibility";
 import { siteConfig } from "@/lib/seo";
 
 export async function GET() {
@@ -19,7 +20,7 @@ export async function GET() {
 
     if (isDatabaseEnabled) {
       posts = await safeFindMany("post", {
-        where: { status: "PUBLISHED" },
+        where: publiclyVisible(),
         orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
         take: 30,
         select: {

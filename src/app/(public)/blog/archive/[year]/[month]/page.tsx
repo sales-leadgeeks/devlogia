@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { buildArchiveHref, formatArchiveLabel, type BlogPostWithRelations } from "@/lib/blog-public";
+import { publiclyVisibleBetween } from "@/lib/cms/visibility";
 import { buildMetadata, siteConfig } from "@/lib/seo";
 import { estimateReadingTime, formatDate } from "@/lib/utils";
 
@@ -46,7 +47,7 @@ export default async function ArchivePage({ params }: ArchivePageProps) {
   }
 
   const posts = await prismaModule.safeFindMany<BlogPostWithRelations>("post", {
-    where: { status: "PUBLISHED", publishedAt: { gte: archive.start, lt: archive.end } },
+    where: publiclyVisibleBetween(archive.start, archive.end),
     orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
     include: { author: true, tags: { include: { tag: true } } },
   });

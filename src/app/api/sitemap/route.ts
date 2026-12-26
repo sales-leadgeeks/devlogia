@@ -3,8 +3,8 @@ import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 
-import { publishedPageWhere } from "@/lib/cms/page-status";
 
+import { publiclyVisible } from "@/lib/cms/visibility";
 import { siteConfig } from "@/lib/seo";
 import {
   buildRateLimitHeaders,
@@ -47,11 +47,11 @@ export async function GET(request: Request) {
   // filters checked against the generated Prisma types at compile time.
   const sitemapSelect = { slug: true, updatedAt: true } as const;
   const postArgs = {
-    where: { status: "PUBLISHED" },
+    where: publiclyVisible(),
     select: sitemapSelect,
   } satisfies Prisma.PostFindManyArgs;
   const pageArgs = {
-    where: publishedPageWhere(),
+    where: publiclyVisible(),
     select: sitemapSelect,
   } satisfies Prisma.PageFindManyArgs;
 

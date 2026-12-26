@@ -1,3 +1,4 @@
+import { publiclyVisible } from "@/lib/cms/visibility";
 import { logger } from "@/lib/logger";
 import { recordAuditLog } from "@/lib/ai/guardrails";
 import { initRedis } from "@/lib/redis";
@@ -30,7 +31,7 @@ async function loadFallbackPosts(limit: number): Promise<PersonalizedFeedItem[]>
     return [];
   }
   const posts = await prisma.post.findMany({
-    where: { status: "PUBLISHED" },
+    where: publiclyVisible(),
     orderBy: [
       { publishedAt: "desc" },
       { createdAt: "desc" },

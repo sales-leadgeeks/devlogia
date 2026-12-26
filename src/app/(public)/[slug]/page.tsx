@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
-import { publishedPageWhere } from "@/lib/cms/page-status";
+import { publiclyVisible } from "@/lib/cms/visibility";
 import { renderMdx } from "@/lib/mdx";
 import { buildMetadata, siteConfig } from "@/lib/seo";
 
@@ -21,7 +21,7 @@ async function getPage(
   }
 
   try {
-    return await prisma.page.findFirst({ where: { slug, ...publishedPageWhere() } });
+    return await prisma.page.findFirst({ where: { slug, ...publiclyVisible() } });
   } catch (error) {
     console.error(`Failed to load page for slug "${slug}":`, error);
     return null;

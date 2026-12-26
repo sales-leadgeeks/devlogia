@@ -7,6 +7,7 @@ import { IntegrationsSection } from "@/components/landing/integrations-section";
 import { PricingSection } from "@/components/landing/pricing-section";
 import { FAQSection } from "@/components/landing/faq-section";
 import { FinalCTA } from "@/components/landing/final-cta";
+import { publiclyVisible } from "@/lib/cms/visibility";
 import { isBetaModuleEnabled } from "@/lib/feature-flags";
 import { billingFrontendEnabled } from "@/lib/features";
 
@@ -33,7 +34,7 @@ export default async function LandingPage() {
     const { isDatabaseEnabled, prisma } = prismaModule;
     if (isDatabaseEnabled) {
       const posts = await prisma.post.findMany({
-        where: { status: "PUBLISHED" },
+        where: publiclyVisible(),
         orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
         take: 3,
         select: {

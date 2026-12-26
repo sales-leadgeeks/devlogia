@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 
 import { NextResponse } from "next/server";
 
+import { publiclyVisible } from "@/lib/cms/visibility";
 import { siteConfig } from "@/lib/seo";
 import {
   buildRateLimitHeaders,
@@ -48,7 +49,7 @@ export async function GET(request: Request) {
 
   try {
     posts = await prismaModule.safeFindMany<RssPost>("post", {
-      where: { status: "PUBLISHED" },
+      where: publiclyVisible(),
       orderBy: { publishedAt: "desc" },
       take: 20,
       select: {

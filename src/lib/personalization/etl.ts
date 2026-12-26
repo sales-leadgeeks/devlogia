@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { mapAuditLogToTelemetry } from "@/lib/analytics/insights";
 import { deserializeVector, serializeVector } from "@/lib/ai/embeddings";
 import { recordAuditLog } from "@/lib/ai/guardrails";
+import { publiclyVisible } from "@/lib/cms/visibility";
 import { logger } from "@/lib/logger";
 import {
   blendHighlights,
@@ -76,7 +77,7 @@ export async function runInsightEtl(options: RunInsightEtlOptions = {}): Promise
 
   const [posts, auditLogs, aiUsage, existingProfiles] = await Promise.all([
     prisma.post.findMany({
-      where: { status: "PUBLISHED" },
+      where: publiclyVisible(),
       include: {
         author: true,
         tags: { include: { tag: true } },

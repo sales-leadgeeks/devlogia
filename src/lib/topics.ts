@@ -1,6 +1,7 @@
 import type { Post } from "@prisma/client";
 
 import { averageVectors, cosineSimilarity, deserializeVector } from "@/lib/ai/embeddings";
+import { publiclyVisible } from "@/lib/cms/visibility";
 import { logger } from "@/lib/logger";
 
 function clamp(value: number, min: number, max: number) {
@@ -97,7 +98,7 @@ export async function regenerateTopicClusters() {
   }
 
   const records = await prisma.post.findMany({
-    where: { status: "PUBLISHED" },
+    where: publiclyVisible(),
     include: {
       embedding: true,
       tags: { include: { tag: { select: { name: true } } } },

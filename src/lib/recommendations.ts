@@ -1,6 +1,7 @@
 import type { Post } from "@prisma/client";
 
 import { averageVectors, cosineSimilarity, deserializeVector, generateEmbedding, serializeVector } from "@/lib/ai/embeddings";
+import { publiclyVisible } from "@/lib/cms/visibility";
 import { logger } from "@/lib/logger";
 import { initRedis } from "@/lib/redis";
 
@@ -74,7 +75,7 @@ export async function regenerateEmbeddingsForPosts(postIds?: string[]) {
 
   const posts = await prisma.post.findMany({
     where: {
-      status: "PUBLISHED",
+      ...publiclyVisible(),
       ...(postIds?.length ? { id: { in: postIds } } : {}),
     },
     include: {
@@ -221,7 +222,7 @@ async function fetchEmbeddings() {
     return [] as PostWithEmbedding[];
   }
   const posts = await prisma.post.findMany({
-    where: { status: "PUBLISHED" },
+    where: publiclyVisible(),
     include: {
       embedding: true,
       tags: { include: { tag: { select: { name: true } } } },
@@ -312,7 +313,7 @@ async function buildFallback(limit: number) {
     return [] as RecommendationResult[];
   }
   const posts = await prisma.post.findMany({
-    where: { status: "PUBLISHED" },
+    where: publiclyVisible(),
     orderBy: { publishedAt: "desc" },
     take: limit,
     include: { tags: { include: { tag: { select: { name: true } } } } },

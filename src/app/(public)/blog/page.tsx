@@ -28,6 +28,7 @@ import {
   type BlogPostWithRelations,
   type BlogTag,
 } from "@/lib/blog-public";
+import { publiclyVisible } from "@/lib/cms/visibility";
 import { estimateReadingTime } from "@/lib/utils";
 
 export const revalidate = 120;
@@ -67,7 +68,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   let loadError: unknown | null = null;
 
   const tagsPromise = prisma.tag.findMany({
-    where: { posts: { some: { post: { status: "PUBLISHED" } } } },
+    where: { posts: { some: { post: publiclyVisible() } } },
     select: { id: true, name: true, slug: true },
     orderBy: { name: "asc" },
   }) as Promise<BlogTag[]>;
@@ -241,7 +242,7 @@ function buildWhereClause({
   readonly searchQuery: string;
   readonly tagSlug: string;
 }) {
-  const whereClause = { status: "PUBLISHED" } satisfies Record<string, unknown>;
+  const whereClause = publiclyVisible() satisfies Record<string, unknown>;
   const filters = whereClause as typeof whereClause & {
     tags?: unknown;
     OR?: unknown;

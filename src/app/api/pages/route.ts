@@ -2,7 +2,7 @@ import { unstable_cache } from "next/cache";
 
 import { cacheableJson } from "@/lib/api/conditional";
 import { route } from "@/lib/api/handler";
-import { publishedPageWhere } from "@/lib/cms/page-status";
+import { publiclyVisible } from "@/lib/cms/visibility";
 import { siteConfig } from "@/lib/seo";
 import { parseRateLimit } from "@/lib/ratelimit";
 
@@ -26,7 +26,7 @@ const getPages = unstable_cache(
     }
 
     const pages = await prismaModule.prisma.page.findMany({
-      where: publishedPageWhere(),
+      where: publiclyVisible(),
       orderBy: { updatedAt: "desc" },
       select: {
         id: true,

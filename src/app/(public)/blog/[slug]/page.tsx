@@ -7,6 +7,7 @@ import { BookmarkButton } from "@/components/blog/bookmark-button";
 import { CommentSection } from "@/components/blog/comment-section";
 import { PostReactions } from "@/components/blog/post-reactions";
 import { TableOfContents } from "@/components/blog/table-of-contents";
+import { publiclyVisible } from "@/lib/cms/visibility";
 import { extractHeadings } from "@/lib/toc";
 import { RelatedPosts } from "@/components/related-posts";
 import { JsonLd } from "@/components/json-ld";
@@ -50,7 +51,7 @@ async function getPost(
 
   try {
     return await prisma.post.findFirst({
-      where: { slug, status: "PUBLISHED" },
+      where: { slug, ...publiclyVisible() },
       include: { author: true, tags: { include: { tag: true } } },
     });
   } catch (error) {
@@ -70,7 +71,7 @@ async function getRelatedPosts(
 
   return prismaModule.safeFindMany<BlogPostWithRelations>("post", {
     where: {
-      status: "PUBLISHED",
+      ...publiclyVisible(),
       NOT: { id: post.id },
       tags: { some: { tag: { slug: { in: tagSlugs } } } },
     },
@@ -147,7 +148,7 @@ export async function generateStaticParams() {
 
   try {
     const posts = await prismaModule.safeFindMany<PublishedSlug>("post", {
-      where: { status: "PUBLISHED" },
+      where: publiclyVisible(),
       select: { slug: true },
     });
 

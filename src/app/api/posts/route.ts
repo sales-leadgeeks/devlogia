@@ -2,6 +2,7 @@ import { unstable_cache } from "next/cache";
 
 import { cacheableJson } from "@/lib/api/conditional";
 import { route } from "@/lib/api/handler";
+import { publiclyVisible } from "@/lib/cms/visibility";
 import { siteConfig } from "@/lib/seo";
 import { parseRateLimit } from "@/lib/ratelimit";
 
@@ -26,7 +27,7 @@ const getPublishedPosts = unstable_cache(
     }
 
     const posts = await prismaModule.prisma.post.findMany({
-      where: { status: "PUBLISHED" },
+      where: publiclyVisible(),
       orderBy: { publishedAt: "desc" },
       take: 100,
       select: {

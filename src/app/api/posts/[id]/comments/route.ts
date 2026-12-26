@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { badRequest, notFound } from "@/lib/api/errors";
 import { route } from "@/lib/api/handler";
+import { publiclyVisible } from "@/lib/cms/visibility";
 import { isDatabaseEnabled, prisma } from "@/lib/prisma";
 import { idParams, idSchema } from "@/lib/validations/common";
 
@@ -44,7 +45,7 @@ export const POST = route(
     rateLimit: { name: "comments", limit: 5, windowMs: 60_000 },
   },
   async ({ params: { id }, body }) => {
-    if (!(await prisma.post.findFirst({ where: { id, status: "PUBLISHED" }, select: { id: true } }))) {
+    if (!(await prisma.post.findFirst({ where: { id, ...publiclyVisible() }, select: { id: true } }))) {
       throw notFound("Post not found");
     }
     if (body.parentId) {

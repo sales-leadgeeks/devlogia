@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { route } from "@/lib/api/handler";
+import { publiclyVisible } from "@/lib/cms/visibility";
 import { isDatabaseEnabled, prisma } from "@/lib/prisma";
 
 const querySchema = z.object({ q: z.string().trim().max(200).default("") });
@@ -23,7 +24,7 @@ export const GET = route(
     // Query published posts with tags and content vectors
     const posts = await prisma.post.findMany({
       where: {
-        status: "PUBLISHED",
+        ...publiclyVisible(),
         OR: [
           { title: { contains: query } },
           { summary: { contains: query } },
