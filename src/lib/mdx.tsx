@@ -4,6 +4,7 @@ import rehypeSlug from "rehype-slug";
 import remarkGfm from "remark-gfm";
 
 import type { Cover } from "@/lib/blog/queries";
+import { toMdx } from "@/lib/markdown/convert";
 import { rehypeSanitizeMdx } from "@/lib/mdx-sanitize";
 import { mdxComponents } from "@/mdx-components";
 import { createArticleImage } from "@/mdx-components/ArticleImage";
@@ -45,6 +46,24 @@ function rehypeDemoteTitles(title: string | undefined) {
   };
 }
 
+/** Nothing here runs code, so `{name}` is text somebody wrote. Without this it would vanish. */
+function remarkShowExpressions() {
+  const visit = (node: MarkdownNode) => {
+    node.children?.forEach(visit);
+    node.children = node.children?.map((child) => {
+      const isExpression = child.type === "mdxTextExpression" || child.type === "mdxFlowExpression";
+      if (!isExpression || /^\s*(?:\/\*[\s\S]*\*\/\s*)?$/.test(child.value ?? "")) {
+        return child;
+      }
+      const text = { type: "text", value: `{${child.value}}` };
+      return child.type === "mdxTextExpression" ? text : { type: "paragraph", children: [text] };
+    });
+  };
+  return visit;
+}
+
+type MarkdownNode = { type: string; value?: string; children?: MarkdownNode[] };
+
 /** Lists the headings with the ids they have on the page. Runs after the ids are assigned. */
 function rehypeCollectHeadings(headings: Heading[]) {
   const visit = (node: HtmlNode) => {
@@ -60,8 +79,7 @@ function rehypeCollectHeadings(headings: Heading[]) {
   return () => visit;
 }
 
-/** Renders the text of a post and lists its headings. */
-export async function renderArticle(source: string, { images = [], title }: RenderOptions = {}) {
+async function compile(source: string, { images = [], title }: RenderOptions) {
   const headings: Heading[] = [];
   const { content } = await compileMDX({
     source,
@@ -69,7 +87,7 @@ export async function renderArticle(source: string, { images = [], title }: Rend
     options: {
       parseFrontmatter: false,
       mdxOptions: {
-        remarkPlugins: [remarkGfm],
+        remarkPlugins: [remarkGfm, remarkShowExpressions],
         rehypePlugins: [
           rehypeSanitizeMdx,
           rehypeDemoteTitles(title),
@@ -81,6 +99,23 @@ export async function renderArticle(source: string, { images = [], title }: Rend
     },
   });
   return { content, headings };
+}
+
+/**
+ * Renders the text of a post and lists its headings. A text with something MDX does not understand,
+ * such as `<br>` or `{{ name }}`, is repaired first: readers get the article in any case, and authors
+ * see the same in the preview.
+ */
+export async function renderArticle(source: string, options: RenderOptions = {}) {
+  try {
+    return await compile(source, options);
+  } catch (error) {
+    const { contentMdx } = toMdx(source);
+    if (contentMdx === source.trim()) {
+      throw error;
+    }
+    return compile(contentMdx, options);
+  }
 }
 
 export const renderMdx = async (source: string, options?: RenderOptions) => (await renderArticle(source, options)).content;
