@@ -6,11 +6,12 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 
 const STORAGE_KEY = "devlogia-theme";
+const DARK_QUERY = "(prefers-color-scheme: dark)";
 
 export type Theme = "light" | "dark";
 
@@ -22,62 +23,62 @@ type ThemeContextValue = {
 
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 
-function resolveInitialTheme(): Theme {
-  if (typeof window === "undefined") {
-    return "light";
-  }
+const listeners = new Set<() => void>();
 
-  const stored = window.localStorage.getItem(STORAGE_KEY);
-  if (stored === "light" || stored === "dark") {
-    return stored;
-  }
-
-  const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-  return prefersDark ? "dark" : "light";
-}
-
-export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setThemeState] = useState<Theme>(() => {
-    if (typeof window === "undefined") {
-      return "light";
-    }
+function readTheme(): Theme {
+  try {
     const stored = window.localStorage.getItem(STORAGE_KEY);
     if (stored === "light" || stored === "dark") {
       return stored;
     }
-    return resolveInitialTheme();
-  });
+  } catch {
+    // Storage can be blocked; fall through to the system preference.
+  }
+
+  return window.matchMedia?.(DARK_QUERY).matches ? "dark" : "light";
+}
+
+function subscribe(listener: () => void) {
+  const media = window.matchMedia?.(DARK_QUERY);
+  listeners.add(listener);
+  window.addEventListener("storage", listener);
+  media?.addEventListener("change", listener);
+
+  return () => {
+    listeners.delete(listener);
+    window.removeEventListener("storage", listener);
+    media?.removeEventListener("change", listener);
+  };
+}
+
+function writeTheme(next: Theme) {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, next);
+  } catch {
+    // Without storage the choice lasts until the next navigation.
+  }
+  document.documentElement.dataset.theme = next;
+  listeners.forEach((listener) => listener());
+}
+
+// The server cannot know the preference. It renders "light", the hydration pass repeats that, and
+// React then re-renders with the real theme. `ThemeScript` has already set the colors by then.
+const getServerTheme = (): Theme => "light";
+
+export function ThemeProvider({ children }: { children: ReactNode }) {
+  const theme = useSyncExternalStore(subscribe, readTheme, getServerTheme);
 
   useEffect(() => {
-    if (typeof document === "undefined") {
-      return;
-    }
-    if (document.documentElement.dataset.theme !== theme) {
-      document.documentElement.dataset.theme = theme;
-    }
+    document.documentElement.dataset.theme = readTheme();
   }, [theme]);
 
-  const applyTheme = useCallback((next: Theme) => {
-    setThemeState(next);
-    if (typeof document !== "undefined") {
-      document.documentElement.dataset.theme = next;
-    }
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem(STORAGE_KEY, next);
-    }
+  const toggleTheme = useCallback(() => {
+    writeTheme(readTheme() === "dark" ? "light" : "dark");
   }, []);
 
-  const toggleTheme = useCallback(() => {
-    applyTheme(theme === "dark" ? "light" : "dark");
-  }, [applyTheme, theme]);
-
   const contextValue = useMemo<ThemeContextValue>(
-    () => ({
-      theme,
-      toggleTheme,
-      setTheme: applyTheme,
-    }),
-    [applyTheme, theme, toggleTheme],
+    () => ({ theme, toggleTheme, setTheme: writeTheme }),
+    [theme, toggleTheme],
   );
 
   return <ThemeContext.Provider value={contextValue}>{children}</ThemeContext.Provider>;
