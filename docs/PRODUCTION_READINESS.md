@@ -42,7 +42,7 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 | 1.9  | CSP and origin checks | done | `headers.test.ts`, `proxy.test.ts`, `security-headers.spec.ts` against the production build: no violations on 22 pages, nonce per response, injected markup and foreign origins refused | See Decisions for static pages |
 | 1.10 | Input validation and error format | done | Every handler uses `route()` with Zod schemas and one error format; `errors.test.ts`, `tests/integration/*` |  |
 | 1.11 | AI audit-log encryption | done | `encryption.test.ts`, `ai-audit.test.ts` (raw rows checked on MySQL, transactions included) | Existing plain rows stay readable and age out with 5.9 |
-| 1.12 | Environment validation                          | todo   |          |       |
+| 1.12 | Environment validation | done | `env.test.ts`; a production start with bad values exits with 1 and lists them; `pnpm env:check` in CI |  |
 | 2.1  | Post lifecycle state machine | done | `lifecycle.test.ts` (56 cases), `posts.test.ts`, `posts-bulk.test.ts`, `scheduler.test.ts`, `revisions.test.ts` on MySQL; `editorial-workflow.spec.ts` |  |
 | 2.2  | Public visibility filter | done | `visibility.ts` used by every public query; `public-api.test.ts`, `api-keys.test.ts`; migration `20261226110000` checked on a row without a date |  |
 | 2.3  | Webhook delivery through the outbox | done | `outbox.test.ts`: fan-out, backoff, dead letter, replay, four concurrent workers, lease takeover; `webhooks.test.ts`: signature; `/admin/webhooks` viewed at 390px and 1440px |  |
@@ -85,6 +85,7 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 | Phase | Result |
 | ----- | ------ |
 | 0 | 2026-12-26: lint, typecheck, 433 unit tests, build, OpenAPI, migrations, 28/28 E2E (`CI=1`) and audit pass locally. No CI run: Actions is not enabled on the fork. |
+| 1 | 2026-12-26: lint, typecheck, 1341 tests (74.08% lines), build, OpenAPI, migrations, environment templates, 40/40 E2E (`CI=1`) and audit (0 critical, 0 high) pass locally. |
 
 ## Decisions
 
@@ -126,6 +127,7 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 6. Set `TRUSTED_PROXY_HOPS` if the app runs behind more than one proxy, or behind none.
 7. Tell the team that everybody has to sign in again after the deploy.
 8. Optional: create OAuth apps at GitHub and Google and set their client IDs and secrets.
+9. Before the first deploy, compare the production variables with `.env.example`: the server refuses to start with template secrets, auth secrets under 32 characters, or a plain http address.
 
 ## Later
 
