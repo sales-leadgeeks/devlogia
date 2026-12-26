@@ -3,16 +3,17 @@
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
 
+import { useTranslator } from "@/i18n/client";
 import { fetchJson, sendJson } from "@/lib/client/fetch-json";
 import { useAsyncData } from "@/lib/hooks/use-async-data";
 import { cn } from "@/lib/utils";
 
 const REACTIONS = [
-  { type: "clap", emoji: "👏", label: "Clap" },
-  { type: "heart", emoji: "❤️", label: "Love" },
-  { type: "fire", emoji: "🔥", label: "Fire" },
-  { type: "rocket", emoji: "🚀", label: "Rocket" },
-  { type: "thinking", emoji: "💡", label: "Insightful" },
+  { type: "clap", emoji: "👏" },
+  { type: "heart", emoji: "❤️" },
+  { type: "fire", emoji: "🔥" },
+  { type: "rocket", emoji: "🚀" },
+  { type: "thinking", emoji: "💡" },
 ] as const;
 
 type ReactionType = (typeof REACTIONS)[number]["type"];
@@ -25,6 +26,7 @@ const NONE: Counts = { clap: 0, heart: 0, fire: 0, rocket: 0, thinking: 0 };
 const add = (counts: Counts, type: ReactionType, amount: number) => ({ ...counts, [type]: counts[type] + amount });
 
 export function PostReactions({ postId }: { readonly postId: string }) {
+  const t = useTranslator();
   const url = `/api/posts/${postId}/reactions`;
   const load = useCallback(
     async (signal: AbortSignal) => (await fetchJson<{ reactions: Counts }>(url, { signal })).reactions,
@@ -36,7 +38,7 @@ export function PostReactions({ postId }: { readonly postId: string }) {
 
   async function react(type: ReactionType) {
     if (mine[type] >= MAX_CLICKS) {
-      toast.info("Thank you! That is as much as one person can add.");
+      toast.info(t("reactions.limit"));
       return;
     }
     setMine((current) => add(current, type, 1));
@@ -44,17 +46,17 @@ export function PostReactions({ postId }: { readonly postId: string }) {
       await sendJson("POST", url, { type, amount: 1 });
     } catch {
       setMine((current) => add(current, type, -1));
-      toast.error("Your reaction was not saved. Try again.");
+      toast.error(t("reactions.failed"));
     }
   }
 
   return (
     <section aria-labelledby="reactions" className="mt-10 space-y-4">
       <h2 id="reactions" className="text-xl font-semibold tracking-[-0.025em]">
-        What do you think?
+        {t("reactions.title")}
       </h2>
       <ul className="flex flex-wrap gap-2">
-        {REACTIONS.map(({ type, emoji, label }) => {
+        {REACTIONS.map(({ type, emoji }) => {
           const count = (data?.[type] ?? 0) + mine[type];
           return (
             <li key={type}>
@@ -67,7 +69,7 @@ export function PostReactions({ postId }: { readonly postId: string }) {
                 )}
               >
                 <span aria-hidden="true">{emoji}</span>
-                {label}{" "}
+                {t(`reactions.${type}`)}{" "}
                 {/* Always there, so that nothing moves when the numbers arrive. */}
                 <span className="min-w-4 text-right tabular-nums text-muted-foreground">{count || ""}</span>
               </button>

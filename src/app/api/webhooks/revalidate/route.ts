@@ -1,11 +1,11 @@
 import { createHmac } from "node:crypto";
 
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { badRequest, unauthorized, unavailable } from "@/lib/api/errors";
 import { invalidInput, readBodyBytes, route } from "@/lib/api/handler";
-import { revalidatePostPages } from "@/lib/cms/revalidate";
+import { postHref } from "@/lib/blog/links";
+import { revalidateContent } from "@/lib/cms/revalidate";
 import { safeEqual } from "@/lib/security/constant-time";
 
 const bodySchema = z.object({
@@ -52,11 +52,7 @@ export const POST = route(
       throw invalidInput(body.error);
     }
 
-    if (body.data.slug) {
-      revalidatePostPages([body.data.slug]);
-    } else {
-      revalidatePath("/");
-    }
+    revalidateContent(body.data.slug ? [postHref(body.data.slug)] : []);
     return { revalidated: true };
   },
 );

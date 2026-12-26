@@ -5,12 +5,12 @@ import { useMemo } from "react";
 
 import { BookmarkButton } from "@/components/blog/bookmark-button";
 import { Button } from "@/components/ui/button";
+import { useTranslator } from "@/i18n/client";
 import { postHref } from "@/lib/blog/links";
 import { fetchJson } from "@/lib/client/fetch-json";
 import { useAsyncData } from "@/lib/hooks/use-async-data";
 import { useIsHydrated } from "@/lib/hooks/use-is-hydrated";
 import { useSavedPosts } from "@/lib/hooks/use-saved-posts";
-import { formatDate } from "@/lib/utils";
 
 type SavedPost = {
   readonly postId: string;
@@ -23,6 +23,7 @@ type SavedPost = {
 };
 
 export function SavedPosts() {
+  const t = useTranslator();
   const isHydrated = useIsHydrated();
   const { savedIds } = useSavedPosts();
   const ids = savedIds.join(",");
@@ -31,18 +32,18 @@ export function SavedPosts() {
     () =>
       isHydrated
         ? async (signal: AbortSignal) =>
-            (await fetchJson<{ bookmarks: SavedPost[] }>(`/api/bookmarks?${new URLSearchParams({ ids })}`, { signal })).bookmarks
+            (await fetchJson<{ bookmarks: SavedPost[] }>(`/api/bookmarks?${new URLSearchParams({ ids, locale: t.locale })}`, { signal })).bookmarks
         : null,
-    [ids, isHydrated],
+    [ids, isHydrated, t.locale],
   );
   const { data, error, reload } = useAsyncData(load);
 
   if (error && !data) {
     return (
       <div role="alert" className="space-y-4 rounded-2xl border border-border p-8 text-center text-sm">
-        <p>Your saved articles could not be loaded.</p>
+        <p>{t("saved.failed")}</p>
         <Button type="button" variant="outline" onClick={reload}>
-          Try again
+          {t("tryAgain")}
         </Button>
       </div>
     );
@@ -50,7 +51,7 @@ export function SavedPosts() {
   if (!data) {
     return (
       <div role="status" className="space-y-4">
-        <span className="sr-only">Loading your saved articles</span>
+        <span className="sr-only">{t("saved.loading")}</span>
         <div className="h-28 animate-pulse rounded-2xl bg-muted" />
         <div className="h-28 animate-pulse rounded-2xl bg-muted" />
       </div>
@@ -59,10 +60,10 @@ export function SavedPosts() {
   if (data.length === 0) {
     return (
       <div className="space-y-5 rounded-2xl border border-dashed border-border px-6 py-14 text-center">
-        <p className="text-lg font-semibold">Nothing saved yet</p>
-        <p className="text-sm text-muted-foreground">Choose “Save article” below any article to find it here again.</p>
+        <p className="text-lg font-semibold">{t("saved.empty")}</p>
+        <p className="text-sm text-muted-foreground">{t("saved.emptyHint")}</p>
         <Button asChild>
-          <Link href="/blog">Browse articles</Link>
+          <Link href={t.href("/blog")}>{t("saved.browse")}</Link>
         </Button>
       </div>
     );
@@ -73,12 +74,12 @@ export function SavedPosts() {
         <li key={postId} className="flex flex-col gap-4 py-6 first:pt-0 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 space-y-2">
             <h2 className="text-xl font-semibold tracking-tight">
-              <Link href={postHref(post.slug)} className="hover:text-primary hover:no-underline">
+              <Link href={t.href(postHref(post.slug))} className="hover:text-primary hover:no-underline">
                 {post.title}
               </Link>
             </h2>
             {post.summary ? <p className="line-clamp-2 text-sm leading-6 text-muted-foreground">{post.summary}</p> : null}
-            {post.publishedAt ? <p className="text-xs text-muted-foreground">{formatDate(post.publishedAt)}</p> : null}
+            {post.publishedAt ? <p className="text-xs text-muted-foreground">{t.date(post.publishedAt)}</p> : null}
           </div>
           <BookmarkButton postId={postId} postTitle={post.title} className="shrink-0" />
         </li>

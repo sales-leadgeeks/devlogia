@@ -1,69 +1,24 @@
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { ScrollReveal } from "@/components/ui/scroll-reveal";
+import type { LandingContent } from "@/content/landing";
 
-const faqs = [
-  {
-    id: "faq-1",
-    question: "Can I migrate from WordPress?",
-    answer: "Yes. We provide an automatic importer and an API for moving content across from WordPress, Ghost, and other platforms, and our support team can help you plan the migration.",
-  },
-  {
-    id: "faq-2",
-    question: "How is the AI quota calculated?",
-    answer: "AI usage is metered per token (roughly four characters). The Free plan includes 1,000 tokens per month and Pro includes 50,000 tokens per month. Add-on token packs are available if you need more.",
-  },
-  {
-    id: "faq-3",
-    question: "Is there a plugin store?",
-    answer: "Yes. The Devlogia Marketplace offers plugins, templates, and AI extensions built by the community, and you can publish and sell your own.",
-  },
-  {
-    id: "faq-4",
-    question: "Does it support team collaboration?",
-    answer: "It does. Multi-tenancy and role-based access control let teams work together safely, and every member can hold a different role such as admin, editor, or contributor.",
-  },
-  {
-    id: "faq-5",
-    question: "What about self-hosting?",
-    answer: "We ship a Docker image and a full deployment guide for self-hosting. The source is available on GitHub under the MIT licence, and Enterprise plans add a support agreement on top of it.",
-  },
-  {
-    id: "faq-6",
-    question: "Do you offer education discounts?",
-    answer: "Yes. Educational institutions and nonprofits receive 50% off. Contact support from your institutional email address and we will verify your account.",
-  },
-];
-
-export function FAQSection() {
+export function FAQSection({ content }: { readonly content: LandingContent }) {
   return (
-    <section className="py-16 space-y-8">
-      <ScrollReveal direction="up">
-        <div className="text-center space-y-4">
-          <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">
-            Frequently asked questions
-          </h2>
-          <p className="mx-auto max-w-2xl text-muted-foreground">
-            Answers to the things people ask us most often.
-          </p>
-        </div>
-      </ScrollReveal>
-
-      <ScrollReveal direction="up">
-        <div className="mx-auto max-w-3xl rounded-2xl border border-border/80 bg-card p-4 sm:p-6 shadow-sm">
-          <Accordion>
-            {faqs.map((faq) => (
-              <AccordionItem key={faq.id} id={faq.id} className="border-border/60 transition-colors duration-200 hover:border-primary/30">
-                <AccordionTrigger id={faq.id} className="text-left font-semibold hover:text-primary transition-colors">
-                  {faq.question}
-                </AccordionTrigger>
-                <AccordionContent id={faq.id} className="text-muted-foreground leading-relaxed">
-                  {faq.answer}
-                </AccordionContent>
-              </AccordionItem>
-            ))}
-          </Accordion>
-        </div>
-      </ScrollReveal>
+    <section aria-labelledby="faq" className="grid gap-8 lg:grid-cols-[0.6fr_1.4fr] lg:gap-16">
+      <h2 id="faq" className="text-3xl font-semibold tracking-[-0.03em] sm:text-4xl">
+        {content.faqTitle}
+      </h2>
+      <div className="divide-y divide-border border-y border-border">
+        {content.faq.map(({ title, text }) => (
+          <details key={title} className="group py-5">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-lg font-medium [&::-webkit-details-marker]:hidden">
+              {title}
+              <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4 shrink-0 fill-none stroke-current transition-transform group-open:rotate-180" strokeWidth="1.5">
+                <path d="M3 6l5 5 5-5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </summary>
+            <p className="mt-3 max-w-3xl leading-7 text-muted-foreground">{text}</p>
+          </details>
+        ))}
+      </div>
     </section>
   );
 }

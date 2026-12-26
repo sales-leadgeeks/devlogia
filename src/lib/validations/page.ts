@@ -12,9 +12,17 @@ const isoDate = z.iso
 export const RESERVED_SLUGS = [
   "admin",
   "api",
+  "api-docs",
   "blog",
+  "contact",
+  "cookies",
   "developers",
+  // The languages of the site.
+  "en",
+  "id",
+  "icon",
   "internal",
+  "landing",
   "maintenance",
   "preview",
   "sandbox",

@@ -25,7 +25,7 @@ afterEach(() => {
 
 test("a guest can save an article and remove it again", async () => {
   const user = userEvent.setup();
-  render(<BookmarkButton postId="post_1" />);
+  render(<BookmarkButton postId="post_1" postTitle="A post" />);
 
   await user.click(screen.getByRole("button", { name: "Save article" }));
   const remove = await screen.findByRole("button", { name: /^Saved, remove/ });
@@ -41,7 +41,7 @@ test("restores the previous state when the server rejects the change", async () 
   vi.spyOn(console, "error").mockImplementation(() => {});
   toggle = () => Response.json({ error: "nope" }, { status: 500 });
   const user = userEvent.setup();
-  render(<BookmarkButton postId="post_1" />);
+  render(<BookmarkButton postId="post_1" postTitle="A post" />);
 
   await user.click(screen.getByRole("button", { name: "Save article" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "Save article" })).toBeEnabled());

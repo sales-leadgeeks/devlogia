@@ -59,6 +59,6 @@ test("the cron endpoint refreshes the pages it published", async () => {
   expect((await call(runScheduler)).status).toBe(401);
   const response = await call(runScheduler, { headers: { Authorization: "Bearer cron-secret" } });
   expect(response.body).toMatchObject({ success: true, publishedCount: 1, failedCount: 0 });
-  expect(cacheCalls).toContain(`/blog/${post.slug}`);
+  expect(cacheCalls).toContain(`/en/blog/${post.slug}`);
   vi.unstubAllEnvs();
 });

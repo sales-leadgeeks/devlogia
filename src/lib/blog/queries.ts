@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { unstable_cache } from "next/cache";
 
+import { toLocale, type Locale } from "@/i18n/config";
 import { CONTENT_TAG } from "@/lib/cms/cache-tag";
 import { publiclyVisible, publiclyVisibleBetween } from "@/lib/cms/visibility";
 import { countWords } from "@/lib/markdown/words";
@@ -14,6 +15,9 @@ import { findSimilarPosts } from "@/lib/search/posts";
  *
  * Only plain values leave this module: cached results travel through JSON, and columns that readers
  * must not see, such as email addresses, are never selected.
+ *
+ * Every function takes the language of the reader. A post has the text of its approved translation
+ * when there is one, and its own text otherwise; `locale` says which one it is.
  */
 const CACHE = { tags: [CONTENT_TAG], revalidate: 300 };
 export const POSTS_PER_PAGE = 10;
@@ -38,11 +42,15 @@ export type PostCard = {
   readonly cover: Cover | null;
   readonly tags: readonly TagLink[];
   readonly author: AuthorLink;
+  /** The language of the title and the summary. */
+  readonly locale: Locale;
 };
 
 export type PostPage = { readonly posts: readonly PostCard[]; readonly total: number; readonly pageCount: number };
 
-const cardSelect = {
+const translated = { status: "PUBLISHED" } as const satisfies Prisma.PostTranslationWhereInput;
+
+const cardSelect = (locale: Locale) => ({
   id: true,
   slug: true,
   title: true,
@@ -52,9 +60,16 @@ const cardSelect = {
   wordCount: true,
   tags: { select: { tag: { select: { name: true, slug: true } } }, orderBy: { tag: { name: "asc" } } },
   author: { select: { name: true, slug: true } },
-} satisfies Prisma.PostSelect;
+  locale: true,
+  translations: { where: { locale, ...translated }, select: { locale: true, title: true, summary: true, wordCount: true } },
+}) satisfies Prisma.PostSelect;
 
-type CardRow = Prisma.PostGetPayload<{ select: typeof cardSelect }>;
+type CardRow = Prisma.PostGetPayload<{ select: ReturnType<typeof cardSelect> }>;
+
+/** The text for a reader: the translation when it is in another language than the post, or the post itself. */
+function textFor<Text extends { locale: string }>(post: Text, translations: readonly Text[], locale: Locale): Text {
+  return post.locale === locale ? post : (translations.find((translation) => translation.locale === locale) ?? post);
+}
 
 /** Size and preview of images from the library. Images from elsewhere are not known. */
 export async function loadImages(urls: ReadonlyArray<string | null>) {
@@ -74,19 +89,24 @@ export async function loadImages(urls: ReadonlyArray<string | null>) {
 
 const minutesOf = (wordCount: number) => Math.max(1, Math.ceil(wordCount / WORDS_PER_MINUTE));
 
-async function toCards(rows: readonly CardRow[]): Promise<PostCard[]> {
+async function toCards(rows: readonly CardRow[], locale: Locale): Promise<PostCard[]> {
   const covers = await loadImages(rows.map((row) => row.coverUrl));
-  return rows.map((row) => ({
-    id: row.id,
-    slug: row.slug,
-    title: row.title,
-    summary: row.summary,
-    publishedAt: (row.publishedAt ?? new Date(0)).toISOString(),
-    minutes: minutesOf(row.wordCount),
-    cover: row.coverUrl ? (covers.get(row.coverUrl) ?? null) : null,
-    tags: row.tags.map(({ tag }) => tag),
-    author: row.author,
-  }));
+  return rows.map((row) => {
+    const { title, summary, wordCount } = row;
+    const text = textFor({ title, summary, wordCount, locale: row.locale }, row.translations, locale);
+    return {
+      id: row.id,
+      slug: row.slug,
+      title: text.title,
+      summary: text.summary,
+      publishedAt: (row.publishedAt ?? new Date(0)).toISOString(),
+      minutes: minutesOf(text.wordCount),
+      cover: row.coverUrl ? (covers.get(row.coverUrl) ?? null) : null,
+      tags: row.tags.map(({ tag }) => tag),
+      author: row.author,
+      locale: toLocale(text.locale),
+    };
+  });
 }
 
 export type PostFilter = {
@@ -97,7 +117,7 @@ export type PostFilter = {
 };
 
 export const listPosts = unstable_cache(
-  async (filter: PostFilter, page: number, perPage: number = POSTS_PER_PAGE): Promise<PostPage> => {
+  async (filter: PostFilter, page: number, locale: Locale, perPage: number = POSTS_PER_PAGE): Promise<PostPage> => {
     if (!isDatabaseEnabled) {
       return { posts: [], total: 0, pageCount: 0 };
     }
@@ -115,11 +135,11 @@ export const listPosts = unstable_cache(
         orderBy: [{ publishedAt: "desc" }, { id: "desc" }],
         skip: (page - 1) * perPage,
         take: perPage,
-        select: cardSelect,
+        select: cardSelect(locale),
       }),
       prisma.post.count({ where }),
     ]);
-    return { posts: await toCards(rows), total, pageCount: Math.ceil(total / perPage) };
+    return { posts: await toCards(rows, locale), total, pageCount: Math.ceil(total / perPage) };
   },
   ["blog-posts"],
   CACHE,
@@ -180,6 +200,8 @@ export type PublicPost = PostCard & {
   readonly authorAvatarUrl: string | null;
   readonly series: { readonly slug: string; readonly title: string; readonly parts: readonly SeriesPart[] } | null;
   readonly images: ReadonlyArray<Cover>;
+  /** The languages it can be read in, the original first. */
+  readonly locales: readonly Locale[];
 };
 
 /** The order of a series: by part number, then by date for posts without one. */
@@ -192,19 +214,19 @@ async function loadInlineImages(markdown: string) {
   return [...(await loadImages(urls)).values()];
 }
 
+const fullText = { locale: true, title: true, summary: true, contentMdx: true, seoTitle: true, seoDescription: true, updatedAt: true } as const;
+
 export const getPost = unstable_cache(
-  async (slug: string): Promise<PublicPost | null> => {
+  async (slug: string, locale: Locale): Promise<PublicPost | null> => {
     if (!isDatabaseEnabled) {
       return null;
     }
     const row = await prisma.post.findFirst({
       where: { slug, ...publiclyVisible() },
       select: {
-        ...cardSelect,
-        contentMdx: true,
-        updatedAt: true,
-        seoTitle: true,
-        seoDescription: true,
+        ...cardSelect(locale),
+        ...fullText,
+        translations: { where: translated, select: { ...fullText, wordCount: true }, orderBy: { locale: "asc" } },
         canonicalUrl: true,
         ogImageUrl: true,
         author: { select: { name: true, slug: true, bio: true, avatarUrl: true } },
@@ -219,18 +241,19 @@ export const getPost = unstable_cache(
       ? await prisma.post.findMany({
           where: { seriesId: row.series.id, ...publiclyVisible() },
           orderBy: sortableSeries(),
-          select: { slug: true, title: true },
+          select: cardSelect(locale),
         })
       : [];
-    const [card] = await toCards([row]);
+    const [card] = await toCards([row], locale);
+    const text = textFor<Pick<typeof row, keyof typeof fullText>>(row, row.translations, locale);
     return {
       ...card,
       // Exact, also for posts that were saved before words were counted.
-      minutes: minutesOf(countWords(row.contentMdx)),
-      contentMdx: row.contentMdx,
-      updatedAt: row.updatedAt.toISOString(),
-      seoTitle: row.seoTitle,
-      seoDescription: row.seoDescription,
+      minutes: minutesOf(countWords(text.contentMdx)),
+      contentMdx: text.contentMdx,
+      updatedAt: text.updatedAt.toISOString(),
+      seoTitle: text.seoTitle,
+      seoDescription: text.seoDescription,
       canonicalUrl: row.canonicalUrl,
       ogImageUrl: row.ogImageUrl,
       author: { name: row.author.name, slug: row.author.slug },
@@ -240,10 +263,15 @@ export const getPost = unstable_cache(
         ? {
             slug: row.series.slug,
             title: row.series.title,
-            parts: parts.map((part, index) => ({ ...part, part: index + 1 })),
+            parts: parts.map((part, index) => ({
+              slug: part.slug,
+              title: textFor<{ locale: string; title: string }>(part, part.translations, locale).title,
+              part: index + 1,
+            })),
           }
         : null,
-      images: await loadInlineImages(row.contentMdx),
+      images: await loadInlineImages(text.contentMdx),
+      locales: [...new Set([row.locale, ...row.translations.map((translation) => translation.locale)].map(toLocale))],
     };
   },
   ["blog-post"],
@@ -254,13 +282,13 @@ const sortableSeries = () => [...seriesOrder] as Prisma.PostOrderByWithRelationI
 
 /** Up to `limit` posts about the same things. */
 export const listRelatedPosts = unstable_cache(
-  async (postId: string, limit: number): Promise<PostCard[]> => {
+  async (postId: string, limit: number, locale: Locale): Promise<PostCard[]> => {
     if (!isDatabaseEnabled) {
       return [];
     }
     const similar = await findSimilarPosts(postId, limit);
-    const rows = await prisma.post.findMany({ where: { id: { in: similar.map(({ id }) => id) } }, select: cardSelect });
-    const cards = new Map((await toCards(rows)).map((card) => [card.id, card]));
+    const rows = await prisma.post.findMany({ where: { id: { in: similar.map(({ id }) => id) } }, select: cardSelect(locale) });
+    const cards = new Map((await toCards(rows, locale)).map((card) => [card.id, card]));
     return similar.flatMap(({ id }) => cards.get(id) ?? []);
   },
   ["blog-related"],
@@ -285,7 +313,7 @@ export const listSeries = unstable_cache(
 );
 
 export const getSeries = unstable_cache(
-  async (slug: string): Promise<(SeriesCard & { readonly posts: readonly PostCard[] }) | null> => {
+  async (slug: string, locale: Locale): Promise<(SeriesCard & { readonly posts: readonly PostCard[] }) | null> => {
     if (!isDatabaseEnabled) {
       return null;
     }
@@ -294,14 +322,14 @@ export const getSeries = unstable_cache(
       ? await prisma.post.findMany({
           where: { seriesId: series.id, ...publiclyVisible() },
           orderBy: sortableSeries(),
-          select: cardSelect,
+          select: cardSelect(locale),
         })
       : [];
     if (!series || rows.length === 0) {
       return null;
     }
     const { title, description } = series;
-    return { slug, title, description, count: rows.length, posts: await toCards(rows) };
+    return { slug, title, description, count: rows.length, posts: await toCards(rows, locale) };
   },
   ["blog-series"],
   CACHE,

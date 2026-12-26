@@ -4,10 +4,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import ConsoleError from "@/app/admin/(console)/error";
-import RootError from "@/app/error";
+import AccountError from "@/app/admin/(auth)/error";
 import GlobalError from "@/app/global-error";
-import PublicError from "@/app/(public)/error";
-import DevelopersError from "@/app/(public)/developers/error";
+import PublicError from "@/app/[lang]/error";
+import DevelopersError from "@/app/[lang]/developers/error";
 
 const error = Object.assign(new Error("SELECT * FROM secrets failed"), { digest: "4711" });
 
@@ -16,7 +16,7 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("error pages", () => {
   test.each([
-    ["root", RootError, "/"],
+    ["account", AccountError, "/admin/login"],
     ["public", PublicError, "/blog"],
     ["developers", DevelopersError, "/developers"],
     ["console", ConsoleError, "/admin/dashboard"],

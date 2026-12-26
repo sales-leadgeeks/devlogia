@@ -1,10 +1,14 @@
 import type { PostStatus } from "@prisma/client";
+import Link from "next/link";
 
 import { PageHeader } from "@/components/admin/PageHeader";
 import { DatabaseNotice } from "@/components/admin/DatabaseNotice";
 import { EditorialReviewQueue, type ReviewItem } from "@/components/admin/EditorialReviewQueue";
+import { LocalTime } from "@/components/ui/local-time";
+import { LOCALE_NAMES, toLocale } from "@/i18n/config";
 import { requirePageAccess } from "@/lib/auth/page-guard";
 import { latestFeedbackFor } from "@/lib/cms/feedback";
+import { listTranslationsInReview } from "@/lib/cms/translations";
 import { isDatabaseEnabled, prisma } from "@/lib/prisma";
 import { can } from "@/lib/rbac";
 import { buildMetadata } from "@/lib/seo";
@@ -30,13 +34,14 @@ export default async function EditorialReviewsPage() {
     orderBy: { updatedAt: "asc" },
     take: QUEUE_LIMIT,
   } as const;
-  const [posts, pages] = await Promise.all([
+  const [posts, pages, translations] = await Promise.all([
     prisma.post.findMany({
       ...queue,
       where: { ...queue.where, ...(scope === "own" ? { authorId: user.id } : {}) },
       include: { author, tags: { include: { tag: true } } },
     }),
     can(user, "page:view") ? prisma.page.findMany({ ...queue, include: { author } }) : [],
+    listTranslationsInReview(user, scope === "own"),
   ]);
   const feedback = await latestFeedbackFor(
     [...posts, ...pages].filter(({ status }) => status === "CHANGES_REQUESTED").map(({ id }) => id),
@@ -65,6 +70,28 @@ export default async function EditorialReviewsPage() {
         Work that was submitted waits here until somebody other than its author approves it.
       </PageHeader>
       <EditorialReviewQueue items={items} user={{ id: user.id, role: user.role }} />
+      {translations.length > 0 ? (
+        <section aria-labelledby="translations" className="space-y-3">
+          <h2 id="translations" className="text-lg font-semibold">
+            Translations
+          </h2>
+          <ul className="divide-y divide-border rounded-xl border border-border">
+            {translations.map(({ postId, locale, title, updatedAt, post }) => (
+              <li key={`${postId}-${locale}`} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3 text-sm">
+                <div className="min-w-0">
+                  <Link href={`/admin/posts/${postId}/translations/${locale}`} className="font-medium underline underline-offset-4">
+                    {title}
+                  </Link>
+                  <p className="text-xs text-muted-foreground">
+                    {LOCALE_NAMES[toLocale(locale)]}, of “{post.title}”
+                  </p>
+                </div>
+                <LocalTime value={updatedAt.toISOString()} className="text-xs text-muted-foreground" />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </div>
   );
 }

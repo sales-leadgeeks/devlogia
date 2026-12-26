@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { useTranslator } from "@/i18n/client";
 import { fetchJson } from "@/lib/client/fetch-json";
 import { useAsyncData } from "@/lib/hooks/use-async-data";
 import { useSavedPosts } from "@/lib/hooks/use-saved-posts";
@@ -11,7 +12,7 @@ import { cn } from "@/lib/utils";
 
 type BookmarkButtonProps = {
   readonly postId: string;
-  readonly postTitle?: string;
+  readonly postTitle: string;
   readonly className?: string;
 };
 
@@ -19,6 +20,7 @@ type BookmarksResponse = { bookmarks?: ReadonlyArray<{ postId: string }> };
 type ToggleResponse = { bookmarked?: boolean; guest?: boolean };
 
 export function BookmarkButton({ postId, postTitle, className }: BookmarkButtonProps) {
+  const t = useTranslator();
   const { savedIds, setSaved } = useSavedPosts();
   const [isSaving, setIsSaving] = useState(false);
   const [choice, setChoice] = useState<boolean | null>(null);
@@ -52,16 +54,13 @@ export function BookmarkButton({ postId, postTitle, className }: BookmarkButtonP
       setChoice(next);
 
       if (next) {
-        toast.success("Saved to your reading list", {
-          description: postTitle,
-        });
+        toast.success(t("post.savedToast"), { description: postTitle });
       } else {
-        toast.info("Removed from your reading list");
+        toast.info(t("post.removedToast"));
       }
-    } catch (error) {
-      console.error("Failed to sync bookmark with server", error);
+    } catch {
       setChoice(wasBookmarked);
-      toast.error("Could not update your reading list. Try again.");
+      toast.error(t("post.saveFailed"));
     } finally {
       setIsSaving(false);
     }
@@ -78,8 +77,8 @@ export function BookmarkButton({ postId, postTitle, className }: BookmarkButtonP
       <svg aria-hidden="true" viewBox="0 0 16 16" className={cn("mr-2 size-4 stroke-current", isBookmarked ? "fill-current" : "fill-none")} strokeWidth="1.5">
         <path d="M4 2.5h8v11l-4-3-4 3z" strokeLinejoin="round" />
       </svg>
-      {isBookmarked ? "Saved" : "Save article"}
-      {isBookmarked ? <span className="sr-only">, remove {postTitle ? `“${postTitle}”` : "it"} from your reading list</span> : null}
+      {t(isBookmarked ? "post.saved" : "post.save")}
+      {isBookmarked ? <span className="sr-only">{t("post.unsave", { title: postTitle })}</span> : null}
     </Button>
   );
 }

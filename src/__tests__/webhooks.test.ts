@@ -6,6 +6,7 @@ import { sendWebhook, verifyWebhook, webhookEndpoints } from "@/lib/webhooks";
 import { resetRateLimits } from "@/lib/ratelimit";
 
 vi.mock("next/cache", () => ({
+  revalidateTag: vi.fn(),
   revalidatePath: vi.fn(),
 }));
 
@@ -91,7 +92,7 @@ describe("webhooks", () => {
     const response = await POST(request);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ revalidated: true });
-    expect(revalidatePath).toHaveBeenCalledWith("/blog/hello-world");
+    expect(revalidatePath).toHaveBeenCalledWith("/en/blog/hello-world");
   });
 
   it("rejects invalid signatures", async () => {

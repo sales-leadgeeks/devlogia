@@ -1,7 +1,8 @@
+import { toLocale } from "@/i18n/config";
 import { publiclyVisible } from "@/lib/cms/visibility";
 import { isEmailEnabled, queueBulkEmail } from "@/lib/email";
 import { logger } from "@/lib/logger";
-import { announcementEmail, digestEmail } from "@/lib/newsletter/content";
+import { announcementEmail, digestEmail, newsletterPostSelect } from "@/lib/newsletter/content";
 import { newsletterProvider } from "@/lib/newsletter/providers";
 import { oneClickUrl, unsubscribeUrl } from "@/lib/newsletter/subscribers";
 import { prisma } from "@/lib/prisma";
@@ -27,7 +28,7 @@ export async function advanceAnnouncements(now = new Date()) {
   const pending = await prisma.announcement.findMany({
     where: { sentAt: null, canceledAt: null, post: publiclyVisible(now) },
     orderBy: { createdAt: "asc" },
-    include: { post: { select: { title: true, slug: true, summary: true } } },
+    include: { post: { select: newsletterPostSelect } },
   });
 
   let queued = 0;
@@ -44,7 +45,7 @@ export async function advanceAnnouncements(now = new Date()) {
         },
         orderBy: { id: "asc" },
         take: BATCH,
-        select: { id: true, email: true },
+        select: { id: true, email: true, locale: true },
       });
       const last = subscribers.at(-1)?.id ?? position;
       const isDone = subscribers.length < BATCH;
@@ -58,11 +59,11 @@ export async function advanceAnnouncements(now = new Date()) {
         }
         await queueBulkEmail(
           tx,
-          subscribers.map(({ id, email }) => ({
+          subscribers.map(({ id, email, locale }) => ({
             kind: "newsletter-post",
             to: email,
             subscriberId: id,
-            message: announcementEmail(announcement.post, unsubscribeUrl(id)),
+            message: announcementEmail(announcement.post, toLocale(locale), unsubscribeUrl(id, toLocale(locale))),
             headers: listHeaders(id),
           })),
         );
@@ -102,7 +103,7 @@ export async function sendDigests(now = new Date()) {
       where: { status: "ACTIVE", frequency: "WEEKLY", lastDigestAt: { lt: dueBefore } },
       orderBy: { lastDigestAt: "asc" },
       take: BATCH,
-      select: { id: true, email: true, lastDigestAt: true },
+      select: { id: true, email: true, locale: true, lastDigestAt: true },
     });
     if (subscribers.length === 0) {
       break;
@@ -112,16 +113,22 @@ export async function sendDigests(now = new Date()) {
       where: { AND: [publiclyVisible(now), { publishedAt: { gt: since } }] },
       orderBy: { publishedAt: "desc" },
       take: MAX_DIGEST_POSTS,
-      select: { title: true, slug: true, summary: true, publishedAt: true },
+      select: { ...newsletterPostSelect, publishedAt: true },
     });
 
-    for (const { id, email, lastDigestAt } of subscribers) {
+    for (const { id, email, locale, lastDigestAt } of subscribers) {
       const news = posts.filter(({ publishedAt }) => publishedAt! > lastDigestAt!);
       await prisma.$transaction(async (tx) => {
         const { count } = await tx.subscriber.updateMany({ where: { id, lastDigestAt }, data: { lastDigestAt: now } });
         if (count === 1 && news.length > 0) {
           await queueBulkEmail(tx, [
-            { kind: "newsletter-digest", to: email, subscriberId: id, message: digestEmail(news, unsubscribeUrl(id)), headers: listHeaders(id) },
+            {
+              kind: "newsletter-digest",
+              to: email,
+              subscriberId: id,
+              message: digestEmail(news, toLocale(locale), unsubscribeUrl(id, toLocale(locale))),
+              headers: listHeaders(id),
+            },
           ]);
           queued += 1;
         }

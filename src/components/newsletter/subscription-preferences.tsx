@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { FormError } from "@/components/account/AuthCard";
 import { FrequencyField } from "@/components/newsletter/frequency-field";
 import { Button } from "@/components/ui/button";
+import { useTranslator } from "@/i18n/client";
 import { sendJson } from "@/lib/client/fetch-json";
 import { useAction } from "@/lib/hooks/use-action";
 
@@ -19,6 +20,7 @@ type SubscriptionPreferencesProps = {
 };
 
 export function SubscriptionPreferences({ token, email, status, frequency: saved }: SubscriptionPreferencesProps) {
+  const t = useTranslator();
   const [isSubscribed, setIsSubscribed] = useState(status === "ACTIVE");
   const [frequency, setFrequency] = useState(saved);
   const { isPending, error, run } = useAction();
@@ -27,11 +29,9 @@ export function SubscriptionPreferences({ token, email, status, frequency: saved
   if (!isSubscribed) {
     return (
       <div role="status" className="space-y-4">
-        <p>
-          <strong className="break-all">{email}</strong> gets no newsletter from us.
-        </p>
-        <Link href="/subscribe" className="font-medium text-primary underline underline-offset-4">
-          Subscribe again
+        <p className="break-words">{t("newsletter.none", { email })}</p>
+        <Link href={t.href("/subscribe")} className="font-medium text-primary underline underline-offset-4">
+          {t("newsletter.again")}
         </Link>
       </div>
     );
@@ -41,7 +41,7 @@ export function SubscriptionPreferences({ token, email, status, frequency: saved
     const previous = frequency;
     setFrequency(next);
     if (await run(() => sendJson("PATCH", url, { frequency: next }))) {
-      toast.success("Saved");
+      toast.success(t("newsletter.savedToast"));
     } else {
       setFrequency(previous);
     }
@@ -49,9 +49,7 @@ export function SubscriptionPreferences({ token, email, status, frequency: saved
 
   return (
     <div className="space-y-6">
-      <p>
-        We write to <strong className="break-all">{email}</strong>.
-      </p>
+      <p className="break-words">{t("newsletter.writeTo", { email })}</p>
       <FrequencyField value={frequency} onChange={(next) => void changeFrequency(next)} isDisabled={isPending} />
       <Button
         type="button"
@@ -59,7 +57,7 @@ export function SubscriptionPreferences({ token, email, status, frequency: saved
         disabled={isPending}
         onClick={async () => setIsSubscribed(!(await run(() => sendJson("POST", url))))}
       >
-        Unsubscribe
+        {t("newsletter.unsubscribe")}
       </Button>
       <FormError>{error}</FormError>
     </div>

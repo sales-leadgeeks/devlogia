@@ -18,6 +18,7 @@ vi.mock("@/lib/blog/queries", () => ({
         cover: null,
         tags: [],
         author: { name: null, slug: null },
+        locale: "en",
       },
     ],
     total: 1,
@@ -35,11 +36,11 @@ afterAll(() => {
 
 describe("HomePage", () => {
   it("renders published posts", async () => {
-    const { default: HomePage } = await import("@/app/(public)/page");
+    const { default: HomePage } = await import("@/app/[lang]/page");
     render(await HomePage());
 
     expect(
-      screen.getByRole("heading", { name: /publish smarter\. grow faster\./i }),
+      screen.getByRole("heading", { level: 1, name: "Write, review and publish on a site you own." }),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Hello World" })).toHaveAttribute("href", "/blog/hello-world");
   });

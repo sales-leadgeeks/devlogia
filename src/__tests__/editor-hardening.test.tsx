@@ -38,6 +38,7 @@ const initialPost = {
   ogImageUrl: "",
   authorId: "author_1",
   status: "DRAFT",
+  locale: "en",
   tags: [],
   series: "",
   seriesPosition: "",
@@ -75,15 +76,11 @@ describe("PostEditor hardening", () => {
 
   it("shows a conflict banner when autosave loses a two-tab update race", async () => {
     const user = userEvent.setup();
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          error: "Post changed in another tab",
-          post: { ...initialPost, title: "Server title", updatedAt: "2026-07-11T10:01:00.000Z" },
-        }),
-        { status: 409, headers: { "Content-Type": "application/json" } },
-      ),
-    );
+    const conflict = {
+      error: "Post changed in another tab",
+      post: { ...initialPost, title: "Server title", updatedAt: "2026-07-11T10:01:00.000Z" },
+    };
+    const fetchMock = vi.fn(async () => Response.json(conflict, { status: 409 }));
     vi.stubGlobal("fetch", fetchMock);
 
     // Given: an editor has an older post snapshot loaded.

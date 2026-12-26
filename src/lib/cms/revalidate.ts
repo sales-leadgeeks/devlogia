@@ -1,19 +1,18 @@
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
+
+import { LOCALES } from "@/i18n/config";
+import { CONTENT_TAG } from "@/lib/cms/cache-tag";
 
 /**
- * Drops the cached public pages that show a post. A slug visited before its post went live is
- * cached as a 404, so publishing must clear it instead of waiting for the ISR window.
+ * Drops everything the public site has cached about posts and pages, and the pages at `paths`. Nothing
+ * old is served in the meantime: an article somebody has just taken offline must be gone.
  *
- * Only call this from a route handler or server action: `revalidatePath` needs a request scope.
+ * Only call this from a route handler or server action: it needs a request scope.
  */
-export function revalidatePostPages(slugs: readonly string[]) {
-  if (slugs.length === 0) {
-    return;
+export function revalidateContent(paths: Iterable<string> = []) {
+  revalidateTag(CONTENT_TAG, { expire: 0 });
+  for (const path of paths) {
+    // The router knows public pages by their language, English ones too.
+    LOCALES.forEach((locale) => revalidatePath(`/${locale}${path}`));
   }
-
-  for (const slug of new Set(slugs)) {
-    revalidatePath(`/blog/${slug}`);
-  }
-  revalidatePath("/blog");
-  revalidatePath("/");
 }

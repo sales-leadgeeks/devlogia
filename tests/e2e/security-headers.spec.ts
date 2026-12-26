@@ -88,7 +88,7 @@ test("code samples run without access to the site", async ({ page }) => {
   });
   await page.goto(`/blog/${post.slug}`);
   await page.getByRole("button", { name: "Run code" }).first().click();
-  const output = page.getByRole("status").filter({ hasText: "Console Output" });
+  const output = page.getByRole("status").filter({ hasText: "Output" });
   await expect(output).toContainText("sum 2");
   await expect(output).toContainText("cookies ReferenceError");
   await expect(output).toContainText("storage ReferenceError");

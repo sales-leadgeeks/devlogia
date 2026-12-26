@@ -1,6 +1,8 @@
 import type { SubscriptionFrequency } from "@prisma/client";
 
-import { queueEmail, type EmailMessage } from "@/lib/email";
+import { localePath, type Locale } from "@/i18n/config";
+import { queueEmail } from "@/lib/email";
+import { confirmationEmail } from "@/lib/newsletter/content";
 import { prisma } from "@/lib/prisma";
 import { readSignedValue, signValue } from "@/lib/security/signed-link";
 import { siteConfig } from "@/lib/seo";
@@ -8,22 +10,14 @@ import { siteConfig } from "@/lib/seo";
 /** One email per address and hour, however often somebody sends the form. */
 const RESEND_AFTER_MS = 60 * 60_000;
 
-const linkTo = (path: string, purpose: "newsletter-confirm" | "newsletter", id: string) =>
+const signedUrl = (path: string, purpose: "newsletter-confirm" | "newsletter", id: string) =>
   `${siteConfig.url}${path}?token=${signValue(purpose, id)}`;
 
-export const unsubscribeUrl = (id: string) => linkTo("/unsubscribe/newsletter", "newsletter", id);
+export const unsubscribeUrl = (id: string, locale: Locale) => signedUrl(localePath(locale, "/unsubscribe/newsletter"), "newsletter", id);
 /** For the button that mail programs show next to the sender. They send a POST request. */
-export const oneClickUrl = (id: string) => linkTo("/api/unsubscribe/newsletter", "newsletter", id);
+export const oneClickUrl = (id: string) => signedUrl("/api/unsubscribe/newsletter", "newsletter", id);
 
-const confirmationEmail = (id: string): EmailMessage => ({
-  subject: `Confirm your subscription to ${siteConfig.name}`,
-  heading: "Please confirm your subscription",
-  paragraphs: [`Somebody, hopefully you, asked to get new articles from ${siteConfig.name} at this address.`],
-  action: { label: "Confirm subscription", url: linkTo("/subscribe/confirm", "newsletter-confirm", id) },
-  footer: "If it was not you, do nothing. Without the confirmation you will not hear from us again.",
-});
-
-type Request = { readonly email: string; readonly frequency: SubscriptionFrequency; readonly locale: string };
+type Request = { readonly email: string; readonly frequency: SubscriptionFrequency; readonly locale: Locale };
 
 /**
  * Starts a subscription. Nothing is sent to an address before its owner confirms it. The caller
@@ -42,7 +36,8 @@ export async function requestSubscription({ email, frequency, locale }: Request,
     }
     const data = { status: "PENDING", frequency, locale, confirmationSentAt: now } as const;
     const { id } = await tx.subscriber.upsert({ where: { email }, create: { email, ...data }, update: data });
-    await queueEmail(tx, { kind: "newsletter-confirm", to: email, message: confirmationEmail(id) });
+    const url = signedUrl(localePath(locale, "/subscribe/confirm"), "newsletter-confirm", id);
+    await queueEmail(tx, { kind: "newsletter-confirm", to: email, message: confirmationEmail(locale, url) });
   });
 }
 

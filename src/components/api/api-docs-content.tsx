@@ -8,6 +8,7 @@ import type {
   SchemaObject,
 } from "openapi3-ts/oas31";
 
+import { Badge } from "@/components/ui/badge";
 import { openApiDocument } from "@/lib/openapi/document";
 
 const categories = [
@@ -166,22 +167,15 @@ function formatJson(value: unknown) {
 
 function methodBadge(method: string) {
   const upper = method.toUpperCase();
-  const palette: Record<string, string> = {
-    GET: "bg-emerald-500/10 text-emerald-600 border-emerald-500/40",
-    POST: "bg-blue-500/10 text-blue-600 border-blue-500/40",
-    PUT: "bg-orange-500/10 text-orange-600 border-orange-500/40",
-    PATCH: "bg-amber-500/10 text-amber-700 border-amber-500/40",
-    DELETE: "bg-rose-500/10 text-rose-600 border-rose-500/40",
-  };
-  const classes = palette[upper] ?? "bg-muted text-muted-foreground border-border";
-  return <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${classes}`}>{upper}</span>;
+  const variants = { GET: "success", POST: "info", PUT: "warning", PATCH: "warning", DELETE: "danger" } as const;
+  return <Badge variant={variants[upper as keyof typeof variants] ?? "default"}>{upper}</Badge>;
 }
 
 export function ApiDocsContent() {
   const operations = getOperationsByCategory();
 
   return (
-    <div className="space-y-16">
+    <div className="min-w-0 space-y-16">
       {categories.map((category) => {
         const entries = operations[category.id];
         if (!entries || entries.length === 0) {
@@ -200,11 +194,9 @@ export function ApiDocsContent() {
                 <article key={operation.id} className="rounded-2xl border border-border/60 bg-background/80 p-6 shadow-sm">
                   <div className="flex flex-wrap items-center gap-3">
                     {methodBadge(operation.method)}
-                    <code className="rounded-md bg-muted px-2 py-1 text-xs font-medium text-foreground/90">{operation.path}</code>
+                    <code className="break-all rounded-md bg-muted px-2 py-1 text-xs font-medium text-foreground/90">{operation.path}</code>
                     {operation.requiresAuth ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-1 text-[11px] font-medium text-amber-700">
-                        <span aria-hidden>🔒</span> Auth required
-                      </span>
+                      <Badge variant="warning">Sign-in needed</Badge>
                     ) : null}
                   </div>
                   <h3 className="mt-4 text-lg font-semibold text-foreground">{operation.summary}</h3>
@@ -215,7 +207,7 @@ export function ApiDocsContent() {
                   {operation.requestExample !== undefined ? (
                     <div className="mt-4 space-y-2">
                       <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Request example</p>
-                      <pre className="rounded-lg border border-border/60 bg-muted/40 p-4 text-xs text-left text-foreground">
+                      <pre tabIndex={0} className="overflow-x-auto rounded-lg border border-border/60 bg-muted/40 p-4 text-xs text-left text-foreground">
                         <code>{formatJson(operation.requestExample)}</code>
                       </pre>
                     </div>
@@ -224,7 +216,7 @@ export function ApiDocsContent() {
                   {operation.responseExample !== undefined ? (
                     <div className="mt-4 space-y-2">
                       <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Response example</p>
-                      <pre className="rounded-lg border border-border/60 bg-muted/40 p-4 text-xs text-left text-foreground">
+                      <pre tabIndex={0} className="overflow-x-auto rounded-lg border border-border/60 bg-muted/40 p-4 text-xs text-left text-foreground">
                         <code>{formatJson(operation.responseExample)}</code>
                       </pre>
                     </div>

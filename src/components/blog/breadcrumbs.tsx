@@ -1,16 +1,20 @@
 import Link from "next/link";
 
 import { JsonLd } from "@/components/json-ld";
+import type { Translator } from "@/i18n/translate";
 import { buildBreadcrumbJsonLd, siteConfig } from "@/lib/seo";
 
-type Crumb = { readonly name: string; readonly href: string };
+/** `path` has no language. */
+type Crumb = { readonly name: string; readonly path: string };
+
+type BreadcrumbsProps = { readonly t: Translator; readonly items: readonly Crumb[] };
 
 /** The way back, for readers and for search engines. The last entry is the page itself. */
-export function Breadcrumbs({ items }: { readonly items: readonly Crumb[] }) {
-  const trail = [{ name: "Home", href: "/" }, ...items];
+export function Breadcrumbs({ t, items }: BreadcrumbsProps) {
+  const trail = [{ name: t("home"), path: "/" }, ...items].map(({ name, path }) => ({ name, href: t.href(path) }));
   return (
     <>
-      <nav aria-label="Breadcrumb" className="text-xs font-medium uppercase tracking-[0.16em] text-muted-foreground">
+      <nav aria-label={t("nav.breadcrumb")} className="text-xs font-medium uppercase tracking-[0.16em] text-muted-foreground">
         <ol className="flex flex-wrap items-center gap-2">
           {trail.map(({ name, href }, index) => (
             <li key={href} className="flex min-w-0 items-center gap-2">

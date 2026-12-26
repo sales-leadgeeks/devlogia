@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Fragment } from "react";
 
 import { PageHeader } from "@/components/admin/PageHeader";
 import { DatabaseNotice } from "@/components/admin/DatabaseNotice";
@@ -7,10 +8,11 @@ import { CursorNav, EmptyList, FilterTabs, ListSearch } from "@/components/admin
 import { buttonVariants } from "@/components/ui/button";
 import { LocalTime } from "@/components/ui/local-time";
 import { POST_STATUSES, STATUS_COPY, StatusBadge } from "@/components/workflow/status";
+import { SITE_PAGE_SLUGS } from "@/content/site-pages";
 import { readListParams, type ListSearchParams } from "@/lib/admin/list-params";
 import { listPages } from "@/lib/admin/pages";
 import { requirePageAccess } from "@/lib/auth/page-guard";
-import { isDatabaseEnabled } from "@/lib/prisma";
+import { isDatabaseEnabled, prisma } from "@/lib/prisma";
 import { can } from "@/lib/rbac";
 import { buildMetadata } from "@/lib/seo";
 
@@ -26,7 +28,11 @@ export default async function PagesPage({ searchParams }: { readonly searchParam
 
   const { search, cursor, readChoice, href } = await readListParams(searchParams, "/admin/pages");
   const status = readChoice("status", POST_STATUSES);
-  const { pages, nextCursor } = await listPages({ status, search, cursor, limit: PAGE_SIZE });
+  const [{ pages, nextCursor }, own] = await Promise.all([
+    listPages({ status, search, cursor, limit: PAGE_SIZE }),
+    prisma.page.findMany({ where: { slug: { in: [...SITE_PAGE_SLUGS] }, status: "PUBLISHED" }, select: { slug: true } }),
+  ]);
+  const templates = can(user, "page:create") ? SITE_PAGE_SLUGS.filter((slug) => !own.some((page) => page.slug === slug)) : [];
 
   return (
     <div className="space-y-6">
@@ -42,8 +48,22 @@ export default async function PagesPage({ searchParams }: { readonly searchParam
           </>
         }
       >
-        Standing content such as About and Contact.
+        Standing content such as About.
       </PageHeader>
+      {templates.length > 0 ? (
+        <p className="rounded-xl border border-amber-500/50 bg-amber-500/10 px-4 py-3 text-sm leading-6">
+          Readers see a template at{" "}
+          {templates.map((slug, index) => (
+            <Fragment key={slug}>
+              {index > 0 ? ", " : ""}
+              <Link href={`/admin/pages/new?template=${slug}`} className="font-medium underline underline-offset-4">
+                /{slug}
+              </Link>
+            </Fragment>
+          ))}
+          . Open it here, fill in the marked parts and publish it as your own page.
+        </p>
+      ) : null}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <FilterTabs
           tabs={[

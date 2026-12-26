@@ -367,18 +367,54 @@ model Post {
   bookmarks        Bookmark[]
 
   /// Counted on every save, so that lists can show a reading time without loading the text.
-  wordCount      Int     @default(0)
-  seriesId       String? @db.VarChar(191)
-  series         Series? @relation(fields: [seriesId], references: [id], onDelete: SetNull)
+  wordCount      Int               @default(0)
+  seriesId       String?           @db.VarChar(191)
+  series         Series?           @relation(fields: [seriesId], references: [id], onDelete: SetNull)
   /// The part number within the series.
-  announcement Announcement?
   seriesPosition Int?
+  announcement   Announcement?
+  /// The language it is written in.
+  locale         String            @default("en") @db.VarChar(10)
+  translations   PostTranslation[]
 
   @@index([status, publishedAt, id])
   @@index([updatedAt, id])
   @@index([status, updatedAt])
   @@index([authorId, updatedAt])
   @@index([seriesId, seriesPosition])
+  @@fulltext([title])
+  @@fulltext([title, summary, contentMdx])
+}
+
+enum TranslationStatus {
+  DRAFT
+  IN_REVIEW
+  PUBLISHED
+}
+
+/// A post in another language. Address, tags, cover and date are those of the post.
+model PostTranslation {
+  id             String            @id @default(cuid()) @db.VarChar(191)
+  postId         String            @db.VarChar(191)
+  post           Post              @relation(fields: [postId], references: [id], onDelete: Cascade)
+  locale         String            @db.VarChar(10)
+  title          String            @db.VarChar(191)
+  summary        String?           @db.Text
+  contentMdx     String            @db.LongText
+  seoTitle       String?           @db.VarChar(255)
+  seoDescription String?           @db.Text
+  wordCount      Int               @default(0)
+  status         TranslationStatus @default(DRAFT)
+  /// Fingerprint of the original text it was made from. When it differs, the translation may be outdated.
+  sourceHash     String?           @db.Char(43)
+  /// Who changed the text last. Somebody else has to approve it.
+  editorId       String?           @db.VarChar(191)
+  publishedAt    DateTime?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@unique([postId, locale])
+  @@index([locale, status])
   @@fulltext([title])
   @@fulltext([title, summary, contentMdx])
 }

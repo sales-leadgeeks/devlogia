@@ -43,6 +43,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
+      "next/root-params": path.resolve(__dirname, "./tests/mocks/root-params.ts"),
       pino: path.resolve(__dirname, "./tests/mocks/pino.ts"),
       ioredis: path.resolve(__dirname, "./tests/mocks/ioredis.ts"),
       "@supabase/supabase-js": path.resolve(__dirname, "./tests/mocks/supabase.ts"),

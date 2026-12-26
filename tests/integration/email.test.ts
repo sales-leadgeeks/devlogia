@@ -7,6 +7,9 @@ import { emailsTo } from "./helpers/email";
 import { prisma, unique } from "./helpers/fixtures";
 import { call } from "./helpers/request";
 
+// Events of other test files must keep waiting for their own workers.
+vi.mock("@/lib/outbox", () => ({ processOutbox: async () => ({ events: 0, delivered: 0, retrying: 0, dead: 0 }) }));
+
 const message = { subject: "Hello", heading: "Hello", paragraphs: ["Text"], footer: "Bye" };
 const address = () => `${unique("mail")}@devlogia.test`;
 

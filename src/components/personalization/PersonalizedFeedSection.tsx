@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { useCallback } from "react";
 
+import { useTranslator } from "@/i18n/client";
 import { postHref } from "@/lib/blog/links";
 import { fetchJson } from "@/lib/client/fetch-json";
 import { useAsyncData } from "@/lib/hooks/use-async-data";
 import type { PersonalizedFeedItem } from "@/lib/personalization/types";
 
 type PersonalizedFeedSectionProps = {
-  readonly title?: string;
   readonly contextPostId?: string;
   /** Posts that are already on the page. */
   readonly excludeIds?: readonly string[];
@@ -18,7 +18,8 @@ type PersonalizedFeedSectionProps = {
 type Feed = { readonly items: PersonalizedFeedItem[]; readonly fallback: boolean };
 
 /** Posts chosen from what this reader has read. Shows nothing until there is something to go by. */
-export function PersonalizedFeedSection({ title = "Recommended for you", contextPostId, excludeIds = [] }: PersonalizedFeedSectionProps) {
+export function PersonalizedFeedSection({ contextPostId, excludeIds = [] }: PersonalizedFeedSectionProps) {
+  const t = useTranslator();
   const load = useCallback(
     (signal: AbortSignal) => {
       const params = new URLSearchParams(contextPostId ? { postId: contextPostId } : {});
@@ -33,13 +34,15 @@ export function PersonalizedFeedSection({ title = "Recommended for you", context
   }
 
   return (
-    <section aria-label={title} className="border-t border-border/70 pt-10">
-      <h2 className="text-2xl font-semibold tracking-[-0.03em]">{title}</h2>
+    <section aria-labelledby="recommended" className="border-t border-border/70 pt-10">
+      <h2 id="recommended" className="text-2xl font-semibold tracking-[-0.03em]">
+        {t("post.recommended")}
+      </h2>
       <ul className="mt-6 grid gap-6 md:grid-cols-3">
         {items.map((item) => (
           <li key={item.id} className="space-y-2">
             <h3 className="text-base font-semibold leading-6">
-              <Link href={postHref(item.slug)} className="hover:text-primary hover:no-underline">
+              <Link href={t.href(postHref(item.slug))} className="hover:text-primary hover:no-underline">
                 {item.title}
               </Link>
             </h3>

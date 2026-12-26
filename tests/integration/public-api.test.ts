@@ -165,7 +165,7 @@ describe("revalidation webhook", () => {
     expect((await call(revalidate, { body: `${body} `, headers: sign(body) })).status).toBe(401);
     expect(cacheCalls).toEqual([]);
     expect((await call(revalidate, { body, headers: sign(body) })).body).toEqual({ revalidated: true });
-    expect(cacheCalls).toContain("/blog/my-post");
+    expect(cacheCalls).toEqual(["tag:content", "/en/blog/my-post", "/id/blog/my-post"]);
 
     expect((await call(revalidate, { body: "{oops", headers: sign("{oops") })).status).toBe(400);
     const traversal = JSON.stringify({ slug: "../admin" });

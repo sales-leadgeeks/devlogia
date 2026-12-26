@@ -1,5 +1,7 @@
 import type { Prisma } from "@prisma/client";
 
+import type { Locale } from "@/i18n/config";
+import { conflict } from "@/lib/api/errors";
 import { createContentEngine, nextUpdatedAt, type ContentAdapter, type RevisionReason, type Tx } from "@/lib/cms/engine";
 import { ensureUniqueSlug } from "@/lib/cms/slugs";
 import { countWords } from "@/lib/markdown/words";
@@ -36,6 +38,7 @@ export type PostContent = {
   seoDescription?: string | null;
   canonicalUrl?: string | null;
   ogImageUrl?: string | null;
+  locale?: Locale;
   tags?: readonly string[];
   /** Null takes the post out of its series. An unknown title starts a new one. */
   series?: { readonly title: string; readonly position?: number | null } | null;
@@ -115,6 +118,19 @@ async function seriesColumns(tx: Tx, series: PostContent["series"]) {
   return { seriesId: id, seriesPosition: series.position ?? null };
 }
 
+const hasNewLocale = (row: PostRow, locale: PostContent["locale"]) => locale !== undefined && locale !== row.locale;
+
+/** A text and its translation cannot be in the same language. */
+async function localeColumn(tx: Tx, row: PostRow, locale: PostContent["locale"]) {
+  if (!hasNewLocale(row, locale)) {
+    return {};
+  }
+  if (await tx.postTranslation.findFirst({ where: { postId: row.id, locale }, select: { id: true } })) {
+    throw conflict("There is a translation into this language already. Delete it before you change the language of the post.");
+  }
+  return { locale };
+}
+
 /** How long consecutive autosaves by the same person update one revision instead of adding more. */
 const AUTOSAVE_WINDOW_MS = 5 * 60_000;
 
@@ -174,7 +190,10 @@ export const postAdapter: ContentAdapter<PostRow, PostContent> = {
   },
 
   hasChanges: (row, input) =>
-    Object.keys(changedColumns(row, input)).length > 0 || hasNewTags(row, input.tags) || hasNewSeries(row, input.series),
+    Object.keys(changedColumns(row, input)).length > 0 ||
+    hasNewTags(row, input.tags) ||
+    hasNewSeries(row, input.series) ||
+    hasNewLocale(row, input.locale),
 
   async compareAndSet(tx, row, input, columns) {
     const changes = input ? changedColumns(row, input) : {};
@@ -187,6 +206,7 @@ export const postAdapter: ContentAdapter<PostRow, PostContent> = {
         ...changes,
         ...(changes.contentMdx === undefined ? {} : { wordCount: countWords(changes.contentMdx) }),
         ...(await seriesColumns(tx, input?.series)),
+        ...(await localeColumn(tx, row, input?.locale)),
         ...columns,
         updatedAt: nextUpdatedAt(row.updatedAt),
       },

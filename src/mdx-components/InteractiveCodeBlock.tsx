@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 
+import { useTranslator } from "@/i18n/client";
 import { runInSandbox, type CodeResult } from "@/lib/client/code-runner";
 
 /** Types are removed with a few patterns. Samples that need a compiler show its absence as an error. */
@@ -13,6 +14,7 @@ function stripTypes(code: string) {
 }
 
 export function InteractiveCodeBlock({ children, ...props }: React.ComponentPropsWithoutRef<"pre">) {
+  const t = useTranslator();
   const [copied, setCopied] = useState(false);
   const [isRunning, setIsRunning] = useState(false);
   const [result, setResult] = useState<CodeResult | null>(null);
@@ -78,7 +80,7 @@ export function InteractiveCodeBlock({ children, ...props }: React.ComponentProp
               disabled={isRunning || !codeString.trim()}
               className="flex items-center gap-1.5 rounded-lg bg-emerald-500/15 px-2.5 py-1 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-500/25 dark:text-emerald-300"
             >
-              <span>{isRunning ? "Running…" : "Run code"}</span>
+              <span>{t(isRunning ? "code.running" : "code.run")}</span>
             </button>
           ) : null}
 
@@ -87,7 +89,7 @@ export function InteractiveCodeBlock({ children, ...props }: React.ComponentProp
             onClick={handleCopy}
             className="flex items-center gap-1 rounded-lg border border-border/70 bg-background/80 px-2.5 py-1 text-xs font-medium text-muted-foreground transition hover:border-primary/50 hover:text-foreground shadow-sm"
           >
-            <span>{copied ? "Copied" : "Copy"}</span>
+            <span>{t(copied ? "code.copied" : "code.copy")}</span>
           </button>
         </div>
       </div>
@@ -97,7 +99,7 @@ export function InteractiveCodeBlock({ children, ...props }: React.ComponentProp
         // Long lines scroll, and scrolling has to work without a mouse.
         tabIndex={0}
         role="region"
-        aria-label={`Code, ${language}`}
+        aria-label={t("code.label", { language })}
         {...props}
         className="m-0! overflow-x-auto rounded-none! bg-transparent! p-4! font-mono text-[0.8125rem]! leading-relaxed! text-foreground! [&_code]:bg-transparent [&_code]:p-0 [&_code]:text-[length:inherit] [&_code]:font-normal"
       >
@@ -112,7 +114,7 @@ export function InteractiveCodeBlock({ children, ...props }: React.ComponentProp
         >
           <div className="flex items-center justify-between border-b border-white/10 pb-2 text-[11px] text-gray-400">
             <div className="flex items-center gap-2">
-              <span className="font-bold text-white">Console Output</span>
+              <span className="font-bold text-white">{t("code.output")}</span>
               <span>· {Math.round(result.durationMs * 10) / 10} ms</span>
             </div>
             <button
@@ -120,13 +122,13 @@ export function InteractiveCodeBlock({ children, ...props }: React.ComponentProp
               onClick={() => setResult(null)}
               className="text-gray-400 hover:text-white"
             >
-              Clear
+              {t("code.clear")}
             </button>
           </div>
 
           <div className="mt-3 space-y-1.5 max-h-48 overflow-y-auto">
             {result.logs.length === 0 && !result.error ? (
-              <p className="italic text-gray-400">Code executed with no console logs.</p>
+              <p className="italic text-gray-400">{t("code.empty")}</p>
             ) : null}
 
             {result.logs.map((log, index) => (
@@ -147,7 +149,7 @@ export function InteractiveCodeBlock({ children, ...props }: React.ComponentProp
 
             {result.error ? (
               <div className="mt-1 font-semibold text-red-300">
-                Error: {result.error}
+                {t("error.code")}: {result.error}
               </div>
             ) : null}
           </div>

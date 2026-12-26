@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { LOCALES } from "@/i18n/config";
 import { route } from "@/lib/api/handler";
 import { isDatabaseEnabled } from "@/lib/prisma";
 import { searchPosts } from "@/lib/search/posts";
@@ -12,6 +13,8 @@ const querySchema = z.object({
   /** Published in this year. */
   year: z.coerce.number().int().min(1970).max(9999).optional(),
   sort: z.enum(["relevance", "newest"]).default("relevance"),
+  /** The language of the reader. Translations into it are searched and shown. */
+  locale: z.enum(LOCALES).default("en"),
   ...pageQuery,
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });

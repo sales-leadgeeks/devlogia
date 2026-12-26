@@ -2,6 +2,7 @@
 
 import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
 
+import { useTranslator } from "@/i18n/client";
 import { cn } from "@/lib/utils";
 
 const SIZES = { sm: "max-w-md", md: "max-w-xl", lg: "max-w-3xl", xl: "max-w-5xl" } as const;
@@ -27,6 +28,7 @@ type DialogProps = {
 export function Dialog({ title, description, onClose, children, footer, size = "md", isAlert, className }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
+  const t = useTranslator();
 
   // A layout effect also runs its cleanup before the element leaves the page, which is the last
   // moment the browser can still return the focus.
@@ -77,7 +79,7 @@ export function Dialog({ title, description, onClose, children, footer, size = "
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t("close")}
             className="-mr-1.5 -mt-1 inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round">

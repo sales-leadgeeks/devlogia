@@ -5,6 +5,7 @@ import { useId, useMemo, useState, type KeyboardEvent } from "react";
 
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useTranslator } from "@/i18n/client";
 import { postHref } from "@/lib/blog/links";
 import { fetchJson } from "@/lib/client/fetch-json";
 import { useAsyncData } from "@/lib/hooks/use-async-data";
@@ -24,6 +25,7 @@ const matches = (label: string, query: string) => label.toLowerCase().includes(q
 
 export default function PaletteDialog({ links, onClose }: PaletteDialogProps) {
   const router = useRouter();
+  const t = useTranslator();
   const listId = useId();
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(0);
@@ -36,19 +38,19 @@ export default function PaletteDialog({ links, onClose }: PaletteDialogProps) {
     return async (signal: AbortSignal) => {
       await new Promise((resolve) => setTimeout(resolve, SEARCH_DELAY_MS));
       signal.throwIfAborted();
-      const params = new URLSearchParams({ q: trimmed, limit: String(MAX_RESULTS) });
+      const params = new URLSearchParams({ q: trimmed, limit: String(MAX_RESULTS), locale: t.locale });
       return fetchJson<SearchResult>(`/api/posts/search?${params}`, { signal });
     };
-  }, [trimmed]);
+  }, [trimmed, t.locale]);
   const { data, error, isLoading } = useAsyncData(search);
 
   const options: Option[] = [
     ...links.filter(({ label }) => matches(label, trimmed)).map((link) => ({ ...link, id: link.href })),
     ...(trimmed && data
-      ? data.results.map((post) => ({ id: post.id, href: postHref(post.slug), label: post.title, detail: post.summary }))
+      ? data.results.map((post) => ({ id: post.id, href: t.href(postHref(post.slug)), label: post.title, detail: post.summary }))
       : []),
     ...(trimmed
-      ? [{ id: "all", href: `/search?${new URLSearchParams({ q: trimmed })}`, label: `See all results for “${trimmed}”` }]
+      ? [{ id: "all", href: `${t.href("/search")}?${new URLSearchParams({ q: trimmed })}`, label: t("palette.all", { query: trimmed }) }]
       : []),
   ];
   const active = options[Math.min(selected, options.length - 1)];
@@ -72,16 +74,16 @@ export default function PaletteDialog({ links, onClose }: PaletteDialogProps) {
   }
 
   return (
-    <Dialog title="Search and go to" onClose={onClose} className="mt-[12dvh]">
+    <Dialog title={t("palette.title")} onClose={onClose} className="mt-[12dvh]">
       <div className="space-y-3">
         <Input
           role="combobox"
-          aria-label="Search articles and pages"
+          aria-label={t("palette.input")}
           aria-expanded="true"
           aria-controls={listId}
           aria-activedescendant={active ? `${listId}-${active.id}` : undefined}
           autoComplete="off"
-          placeholder="Search articles and pages"
+          placeholder={t("palette.input")}
           value={query}
           maxLength={200}
           onChange={(event) => {
@@ -90,7 +92,7 @@ export default function PaletteDialog({ links, onClose }: PaletteDialogProps) {
           }}
           onKeyDown={handleKeyDown}
         />
-        <ul id={listId} role="listbox" aria-label="Results" className="space-y-0.5">
+        <ul id={listId} role="listbox" aria-label={t("palette.results")} className="space-y-0.5">
           {options.map((option) => (
             <li
               key={option.id}
@@ -110,13 +112,13 @@ export default function PaletteDialog({ links, onClose }: PaletteDialogProps) {
         </ul>
         <p role="status" className="px-3 text-xs text-muted-foreground">
           {error && trimmed
-            ? "The search is not available right now."
+            ? t("palette.unavailable")
             : isLoading
-              ? "Searching…"
+              ? t("palette.searching")
               : data?.correctedQuery && trimmed
-                ? `Showing results for “${data.correctedQuery}”`
+                ? t("palette.corrected", { query: data.correctedQuery })
                 : trimmed && data?.results.length === 0
-                  ? "No articles found"
+                  ? t("palette.none")
                   : ""}
         </p>
       </div>

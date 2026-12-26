@@ -88,7 +88,7 @@ describe("/api/cron/publish-scheduled", () => {
     await POST(new Request("http://localhost:3001/api/cron/publish-scheduled", { method: "POST" }));
 
     const cleared = revalidatePathMock.mock.calls.map(([path]) => path);
-    expect(cleared).toEqual(expect.arrayContaining(["/blog/one", "/blog/two", "/blog/three", "/rss.xml"]));
+    expect(cleared).toEqual(expect.arrayContaining(["/en/blog/one", "/id/blog/two", "/en/blog/three"]));
     // Every page that lists posts carries this tag.
     expect(revalidateTagMock).toHaveBeenCalledExactlyOnceWith("content", { expire: 0 });
     expect(new Set(cleared).size).toBe(cleared.length);

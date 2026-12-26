@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { LOCALES } from "@/i18n/config";
 import { LIFECYCLE_ACTIONS } from "@/lib/cms/lifecycle";
 import { idSchema } from "@/lib/validations/common";
 
@@ -52,6 +53,8 @@ const contentFields = {
   seoDescription: optionalText(500),
   canonicalUrl: optionalLink,
   ogImageUrl: optionalLink,
+  /** The language it is written in. */
+  locale: z.enum(LOCALES).optional(),
   tags: z.array(z.string().trim().min(1).max(100)).max(30).optional(),
   series: z
     .object({ title: z.string().trim().min(2).max(180), position: z.number().int().min(1).max(999).nullish() })
@@ -59,6 +62,15 @@ const contentFields = {
   publishedAt: isoDate,
   revisionReason: z.enum(revisionReasonValues).optional(),
 };
+
+/** The fields of a translation. Everything else, such as the address and the cover, belongs to the post. */
+export const translationContentSchema = z.object({
+  title: z.string().trim().min(3, "Title is required").max(180),
+  contentMdx: z.string().max(1_000_000),
+  summary: z.preprocess(emptyToNull, z.string().trim().max(320).nullable()),
+  seoTitle: z.preprocess(emptyToNull, z.string().trim().max(180).nullable()),
+  seoDescription: z.preprocess(emptyToNull, z.string().trim().max(500).nullable()),
+});
 
 /** How to move the post on. `status` is the older form: the status to end up in. */
 const transitionFields = {

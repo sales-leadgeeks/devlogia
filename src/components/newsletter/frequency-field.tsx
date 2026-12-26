@@ -1,8 +1,11 @@
 import type { SubscriptionFrequency } from "@prisma/client";
 
-const OPTIONS: ReadonlyArray<{ value: SubscriptionFrequency; label: string; hint: string }> = [
-  { value: "EVERY_POST", label: "Every article", hint: "As soon as it is published" },
-  { value: "WEEKLY", label: "Once a week", hint: "Everything new in one email" },
+import { useTranslator } from "@/i18n/client";
+import type { MessageKey } from "@/i18n/messages/en";
+
+const OPTIONS: ReadonlyArray<{ value: SubscriptionFrequency; label: MessageKey; hint: MessageKey }> = [
+  { value: "EVERY_POST", label: "newsletter.every", hint: "newsletter.everyHint" },
+  { value: "WEEKLY", label: "newsletter.weekly", hint: "newsletter.weeklyHint" },
 ];
 
 type FrequencyFieldProps = {
@@ -12,9 +15,10 @@ type FrequencyFieldProps = {
 };
 
 export function FrequencyField({ value, onChange, isDisabled }: FrequencyFieldProps) {
+  const t = useTranslator();
   return (
     <fieldset disabled={isDisabled} className="space-y-2">
-      <legend className="mb-2 text-sm font-medium">How often?</legend>
+      <legend className="mb-2 text-sm font-medium">{t("newsletter.howOften")}</legend>
       <div className="grid gap-2 sm:grid-cols-2">
         {OPTIONS.map((option) => (
           <label
@@ -30,8 +34,8 @@ export function FrequencyField({ value, onChange, isDisabled }: FrequencyFieldPr
               onChange={() => onChange(option.value)}
             />
             <span>
-              <span className="block font-medium">{option.label}</span>
-              <span className="block text-xs text-muted-foreground">{option.hint}</span>
+              <span className="block font-medium">{t(option.label)}</span>
+              <span className="block text-xs text-muted-foreground">{t(option.hint)}</span>
             </span>
           </label>
         ))}

@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 
+import { DEFAULT_LOCALE, localePath, LOCALES, type Locale } from "@/i18n/config";
+
 const defaultUrl =
   process.env.NEXT_PUBLIC_APP_URL ?? process.env.NEXTAUTH_URL ?? "http://localhost:3001";
 
@@ -115,6 +117,7 @@ type BlogPostingJsonLdOptions = {
   authorName?: string;
   authorUrl?: string;
   image?: string;
+  language?: Locale;
 };
 
 export function buildOrganizationJsonLd() {
@@ -152,6 +155,7 @@ export function buildBlogPostingJsonLd(options: BlogPostingJsonLdOptions) {
     description: options.description,
     url: options.url,
     mainEntityOfPage: options.url,
+    ...(options.language ? { inLanguage: options.language } : {}),
     datePublished: options.publishedAt,
     dateModified: options.updatedAt,
     author: {
@@ -169,5 +173,18 @@ export function buildBlogPostingJsonLd(options: BlogPostingJsonLdOptions) {
       },
     },
     keywords: options.keywords,
+  };
+}
+
+/**
+ * Where a page lives in each language, for search engines. `path` has no language. A page that
+ * exists in some languages only points to the one it was written in.
+ */
+export function buildAlternates(path: string, locale: Locale, locales: readonly Locale[] = LOCALES): Metadata["alternates"] {
+  const url = (target: Locale) => `${siteConfig.url}${localePath(target, path)}`;
+  const main = locales.includes(DEFAULT_LOCALE) ? DEFAULT_LOCALE : locales[0];
+  return {
+    canonical: url(locales.includes(locale) ? locale : main),
+    languages: { ...Object.fromEntries(locales.map((target) => [target, url(target)])), "x-default": url(main) },
   };
 }

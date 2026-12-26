@@ -148,9 +148,7 @@ export function SubmissionsConsole() {
           <p className="text-sm text-muted-foreground">Track feedback, badges, and review decisions in real-time.</p>
         </header>
         {error ? <p className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-2 text-sm text-destructive">{error}</p> : null}
-        <div className={cn("grid gap-4", isLoading && "opacity-60")}
-          aria-busy={isLoading}
-        >
+        <div className="grid gap-4" aria-busy={isLoading}>
           {submissions.length ? (
             submissions.map((submission) => (
               <article key={submission.id} className="rounded-lg border border-border bg-background p-4">
@@ -199,7 +197,7 @@ export function SubmissionsConsole() {
             ))
           ) : (
             <p className="rounded-md border border-dashed border-border bg-muted/20 px-4 py-6 text-sm text-muted-foreground">
-              No submissions yet. Create one above to kick off a review cycle.
+              {isLoading ? "Loading submissions…" : "No submissions yet. Create one above to kick off a review cycle."}
             </p>
           )}
         </div>

@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { LOCALES } from "@/i18n/config";
 import { unavailable } from "@/lib/api/errors";
 import { route } from "@/lib/api/handler";
 import { deliverEmailsSoon, isEmailEnabled } from "@/lib/email";
@@ -10,7 +11,7 @@ import { emailSchema } from "@/lib/validations/account";
 const bodySchema = z.object({
   email: emailSchema,
   frequency: z.enum(["EVERY_POST", "WEEKLY"]).default("EVERY_POST"),
-  locale: z.string().max(10).default("en"),
+  locale: z.enum(LOCALES).default("en"),
   /** A field people cannot see. Programs fill it in. */
   website: z.string().max(200).optional(),
 });

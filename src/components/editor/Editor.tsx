@@ -11,6 +11,7 @@ import { CoverField } from "@/components/editor/CoverField";
 import { useEditorDraft } from "@/components/editor/hooks/useEditorDraft";
 import { useMarkdownField } from "@/components/editor/hooks/useMarkdownField";
 import { followTitle, toEditorPost } from "@/components/editor/lib/document";
+import { LanguageFields } from "@/components/editor/LanguageFields";
 import { PreviewLink } from "@/components/editor/PreviewLink";
 import { SeoFields } from "@/components/editor/SeoFields";
 import { SeriesField } from "@/components/editor/SeriesField";
@@ -269,6 +270,7 @@ export function PostEditor({ kind = "post", initialPost, user, aiEnabled, feedba
               </>
             ) : null}
           </fieldset>
+          {kind === "post" ? <LanguageFields post={post} isDisabled={reason !== null} onChange={updateFields} /> : null}
           {post.id ? (
             <RevisionHistory
               kind={kind}

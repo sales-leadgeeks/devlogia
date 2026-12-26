@@ -26,7 +26,7 @@ describe("/api/admin/posts/bulk", () => {
     for (const post of posts) {
       expect(await auditActions(post.id)).toEqual(["post:publish"]);
       expect(await prisma.postRevision.count({ where: { postId: post.id, reason: "publish" } })).toBe(1);
-      expect(cacheCalls).toContain(`/blog/${post.slug}`);
+      expect(cacheCalls).toContain(`/en/blog/${post.slug}`);
     }
   });
 

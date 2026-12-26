@@ -95,23 +95,3 @@ describe("public pages API", () => {
     expect(pageFindMany.mock.calls[0][0]).toMatchObject({ where: { status: "PUBLISHED" } });
   });
 });
-
-describe("sitemap", () => {
-  beforeEach(() => vi.clearAllMocks());
-
-  it("includes only PUBLISHED pages (and published posts)", async () => {
-    const { GET } = await import("@/app/api/sitemap/route");
-
-    const response = await GET(new Request("http://localhost/api/sitemap"));
-    const xml = await response.text();
-
-    expect(response.status).toBe(200);
-    expect(xml).toContain("<loc>https://devlogia.test/about</loc>");
-    expect(xml).toContain("<loc>https://devlogia.test/blog/hello</loc>");
-    expect(xml).not.toContain("draft-page");
-    expect(xml).not.toContain("scheduled-page");
-    expect(xml).not.toContain("embargoed-page");
-    expect(xml).not.toContain("draft-post");
-    expect(safeFindMany).toHaveBeenCalledWith("page", expect.objectContaining({ where: expect.objectContaining({ status: "PUBLISHED" }) }));
-  });
-});

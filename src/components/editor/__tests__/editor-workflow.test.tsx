@@ -33,6 +33,9 @@ let stored: EditorPost;
 function serve(initial: EditorPost, reply?: (request: Sent) => Response | undefined) {
   stored = initial;
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.endsWith("/translations")) {
+      return Response.json({ translations: [{ locale: "id", status: null, isOutdated: false }] });
+    }
     const request = { url, method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : {} };
     sent.push(request);
     const special = reply?.(request);

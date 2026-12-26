@@ -25,15 +25,16 @@ export async function queueEmail(
     /** What the email is about, for logs and statistics: `password-reset`. */
     readonly kind: string;
     readonly to: string;
-    readonly message: EmailMessage | RenderedEmail;
+    readonly message: EmailMessage;
+    /** Extra headers, such as `Reply-To`. */
+    readonly headers?: Readonly<Record<string, string>>;
   },
 ) {
   if (!isEmailEnabled()) {
     logger.warn({ kind: email.kind }, "Email is not configured, so nothing was sent. Set EMAIL_PROVIDER.");
     return;
   }
-  const { message } = email;
-  const rendered = "html" in message ? message : renderEmail(message, siteConfig.name);
+  const rendered = { ...renderEmail(email.message, siteConfig.name), ...(email.headers ? { headers: email.headers } : {}) };
   await db.emailMessage.create({
     data: { kind: email.kind, recipient: email.to, content: encrypt("email", JSON.stringify(rendered)) },
   });

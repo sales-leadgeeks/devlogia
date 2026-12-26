@@ -2,28 +2,34 @@ import Link from "next/link";
 
 import { CoverImage } from "@/components/blog/cover-image";
 import { buttonVariants } from "@/components/ui/button";
+import { LOCALE_NAMES } from "@/i18n/config";
+import type { Translator } from "@/i18n/translate";
 import { archiveHrefOf, pageHref, postHref } from "@/lib/blog/links";
 import type { PostCard as Post } from "@/lib/blog/queries";
-import { cn, formatDate } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 
-export const minutesLabel = (minutes: number) => `${minutes} min read`;
+/** The language, for screen readers and hyphenation, when it differs from the page around it. */
+const langOf = (post: Post, t: Translator) => (post.locale === t.locale ? undefined : post.locale);
 
-function PostMeta({ post }: { readonly post: Post }) {
+type PostProps = { readonly t: Translator; readonly post: Post };
+
+function PostMeta({ t, post }: PostProps) {
   return (
     <p className="text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground">
-      <Link href={archiveHrefOf(post.publishedAt)} className="hover:text-foreground">
-        <time dateTime={post.publishedAt}>{formatDate(post.publishedAt)}</time>
+      <Link href={t.href(archiveHrefOf(post.publishedAt))} className="hover:text-foreground">
+        <time dateTime={post.publishedAt}>{t.date(post.publishedAt)}</time>
       </Link>{" "}
-      · {minutesLabel(post.minutes)}
+      · {t("blog.minutes", { minutes: post.minutes })}
+      {post.locale === t.locale ? null : ` · ${t("blog.inLanguage", { language: LOCALE_NAMES[post.locale] })}`}
     </p>
   );
 }
 
 /** A post in a grid. The picture links to the post too, but only for the mouse: the title is the link. */
-export function PostCard({ post, headingLevel: Heading = "h3" }: { readonly post: Post; readonly headingLevel?: "h2" | "h3" }) {
+export function PostCard({ t, post, headingLevel: Heading = "h3" }: PostProps & { readonly headingLevel?: "h2" | "h3" }) {
   return (
     <article className="group flex h-full flex-col">
-      <Link href={postHref(post.slug)} tabIndex={-1} aria-hidden="true" className="mb-5 block hover:no-underline">
+      <Link href={t.href(postHref(post.slug))} tabIndex={-1} aria-hidden="true" className="mb-5 block hover:no-underline">
         <CoverImage
           cover={post.cover}
           title={post.title}
@@ -32,21 +38,21 @@ export function PostCard({ post, headingLevel: Heading = "h3" }: { readonly post
           isCompact
         />
       </Link>
-      <PostMeta post={post} />
+      <PostMeta t={t} post={post} />
       <Heading className="mt-3 text-xl font-semibold leading-snug tracking-[-0.025em]">
-        <Link href={postHref(post.slug)} className="transition hover:text-primary hover:no-underline">
+        <Link lang={langOf(post, t)} href={t.href(postHref(post.slug))} className="transition hover:text-primary hover:no-underline">
           {post.title}
         </Link>
       </Heading>
-      {post.summary ? <p className="mt-3 line-clamp-3 text-sm leading-6 text-muted-foreground">{post.summary}</p> : null}
+      {post.summary ? <p lang={langOf(post, t)} className="mt-3 line-clamp-3 text-sm leading-6 text-muted-foreground">{post.summary}</p> : null}
     </article>
   );
 }
 
-function FeaturedPost({ post }: { readonly post: Post }) {
+function FeaturedPost({ t, post }: PostProps) {
   return (
     <article className="grid gap-6 lg:grid-cols-[1.15fr_0.85fr] lg:items-center">
-      <Link href={postHref(post.slug)} tabIndex={-1} aria-hidden="true" className="block hover:no-underline">
+      <Link href={t.href(postHref(post.slug))} tabIndex={-1} aria-hidden="true" className="block hover:no-underline">
         <CoverImage
           cover={post.cover}
           title={post.title}
@@ -57,26 +63,31 @@ function FeaturedPost({ post }: { readonly post: Post }) {
         />
       </Link>
       <div className="space-y-5 lg:p-6">
-        <PostMeta post={post} />
+        <PostMeta t={t} post={post} />
         <h2 className="text-balance text-3xl font-semibold leading-tight tracking-[-0.035em] sm:text-4xl">
-          <Link href={postHref(post.slug)} className="hover:text-primary hover:no-underline">
+          <Link lang={langOf(post, t)} href={t.href(postHref(post.slug))} className="hover:text-primary hover:no-underline">
             {post.title}
           </Link>
         </h2>
-        {post.summary ? <p className="text-base leading-7 text-muted-foreground">{post.summary}</p> : null}
+        {post.summary ? (
+          <p lang={langOf(post, t)} className="text-base leading-7 text-muted-foreground">
+            {post.summary}
+          </p>
+        ) : null}
       </div>
     </article>
   );
 }
 
 type PostListProps = {
+  readonly t: Translator;
   readonly posts: readonly Post[];
   /** Shows the first post larger. */
   readonly hasFeatured?: boolean;
   readonly emptyText: string;
 };
 
-export function PostList({ posts, hasFeatured, emptyText }: PostListProps) {
+export function PostList({ t, posts, hasFeatured, emptyText }: PostListProps) {
   if (posts.length === 0) {
     return <p className="rounded-2xl border border-dashed border-border p-10 text-center text-muted-foreground">{emptyText}</p>;
   }
@@ -84,11 +95,11 @@ export function PostList({ posts, hasFeatured, emptyText }: PostListProps) {
   const grid = hasFeatured ? others : posts;
   return (
     <div className="space-y-10">
-      {hasFeatured ? <FeaturedPost post={first} /> : null}
+      {hasFeatured ? <FeaturedPost t={t} post={first} /> : null}
       {grid.length > 0 ? (
         <div className={cn("grid gap-x-6 gap-y-10 md:grid-cols-2 xl:grid-cols-3", hasFeatured && "border-t border-border/70 pt-8")}>
           {grid.map((post) => (
-            <PostCard key={post.id} post={post} headingLevel={hasFeatured ? "h3" : "h2"} />
+            <PostCard key={post.id} t={t} post={post} headingLevel={hasFeatured ? "h3" : "h2"} />
           ))}
         </div>
       ) : null}
@@ -96,28 +107,28 @@ export function PostList({ posts, hasFeatured, emptyText }: PostListProps) {
   );
 }
 
-type PageNavProps = { readonly base: string; readonly page: number; readonly pageCount: number };
+type PageNavProps = { readonly t: Translator; /** Without the language. */ readonly base: string; readonly page: number; readonly pageCount: number };
 
-export function PageNav({ base, page, pageCount }: PageNavProps) {
+export function PageNav({ t, base, page, pageCount }: PageNavProps) {
   if (pageCount <= 1) {
     return null;
   }
   const style = cn(buttonVariants({ variant: "outline", size: "lg" }), "rounded-full");
   return (
-    <nav aria-label="Pagination" className="flex items-center justify-between gap-4 border-t border-border/70 pt-8 text-sm">
+    <nav aria-label={t("nav.pagination")} className="flex items-center justify-between gap-4 border-t border-border/70 pt-8 text-sm">
       {page > 1 ? (
-        <Link href={pageHref(base, page - 1)} rel="prev" className={style}>
-          Newer
+        <Link href={t.href(pageHref(base, page - 1))} rel="prev" className={style}>
+          {t("blog.newer")}
         </Link>
       ) : (
         <span />
       )}
       <span className="text-muted-foreground">
-        Page {page} of {pageCount}
+        {t("blog.pageOf", { page, pages: pageCount })}
       </span>
       {page < pageCount ? (
-        <Link href={pageHref(base, page + 1)} rel="next" className={style}>
-          Older
+        <Link href={t.href(pageHref(base, page + 1))} rel="next" className={style}>
+          {t("blog.older")}
         </Link>
       ) : (
         <span />

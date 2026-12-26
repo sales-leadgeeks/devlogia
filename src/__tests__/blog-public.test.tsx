@@ -15,6 +15,7 @@ const card = (slug: string, title: string): PostCard => ({
   cover: null,
   tags: [prisma],
   author: { name: "Ann Author", slug: "ann" },
+  locale: "en",
 });
 
 const main = card("prisma-main", "Prisma deployment guide");
@@ -31,6 +32,7 @@ const article: PublicPost = {
   authorAvatarUrl: null,
   series: { slug: "databases", title: "Databases", parts: [{ slug: "prisma-main", title: main.title, part: 1 }, { slug: "prisma-related", title: related.title, part: 2 }] },
   images: [],
+  locales: ["en"],
 };
 
 const queries = vi.hoisted(() => ({
@@ -64,7 +66,7 @@ beforeEach(() => {
 
 describe("public blog discovery", () => {
   it("links the journal to its topics and months", async () => {
-    const { default: BlogPage } = await import("@/app/(public)/blog/page");
+    const { default: BlogPage } = await import("@/app/[lang]/blog/page");
     const { BlogIndex } = await import("@/components/blog/blog-index");
     expect(BlogPage().type).toBe(BlogIndex);
     render(await BlogIndex({ page: 1 }));
@@ -75,7 +77,7 @@ describe("public blog discovery", () => {
   });
 
   it("renders tag archive breadcrumbs", async () => {
-    const { default: TagPage } = await import("@/app/(public)/blog/tags/[slug]/page");
+    const { default: TagPage } = await import("@/app/[lang]/blog/tags/[slug]/page");
     const { TagPosts } = await import("@/components/blog/tag-posts");
     const page = await TagPage({ params: Promise.resolve({ slug: "prisma" }) });
     expect(page.props).toEqual({ slug: "prisma", page: 1 });
@@ -87,10 +89,10 @@ describe("public blog discovery", () => {
   });
 
   it("renders related posts, the author and the place in the series", async () => {
-    const { default: BlogPostPage } = await import("@/app/(public)/blog/[slug]/page");
+    const { default: BlogPostPage } = await import("@/app/[lang]/blog/[slug]/page");
     render(await BlogPostPage({ params: Promise.resolve({ slug: "prisma-main" }) }));
 
-    const region = screen.getByRole("region", { name: "Related posts" });
+    const region = screen.getByRole("region", { name: "Related articles" });
     expect(within(region).getByRole("link", { name: "Prisma search playbook" })).toHaveAttribute("href", "/blog/prisma-related");
     expect(screen.getAllByRole("link", { name: "Ann Author" })[0]).toHaveAttribute("href", "/blog/authors/ann");
     const series = screen.getByRole("navigation", { name: "Series: Databases" });
@@ -101,7 +103,7 @@ describe("public blog discovery", () => {
 
 describe("search page", () => {
   const open = async (params: Record<string, string>) => {
-    const { default: SearchPage } = await import("@/app/(public)/search/page");
+    const { default: SearchPage } = await import("@/app/[lang]/search/page");
     render(await SearchPage({ searchParams: Promise.resolve(params) }));
   };
 
@@ -110,7 +112,7 @@ describe("search page", () => {
     await open({ q: "missing", tag: "prisma" });
 
     expect(screen.getByRole("status")).toHaveTextContent("Nothing matches “missing”.");
-    expect(screen.getByRole("link", { name: "search without filters" })).toHaveAttribute("href", "/search?q=missing");
+    expect(screen.getByRole("link", { name: "Search without filters" })).toHaveAttribute("href", "/search?q=missing");
   });
 
   it("marks matches, names the corrected spelling and links to the next page with all filters", async () => {

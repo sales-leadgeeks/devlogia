@@ -2,6 +2,7 @@ import { getToken } from "next-auth/jwt";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 
+import { decideLocale, type LocaleDecision } from "@/i18n/routing";
 import { PUBLIC_ADMIN_PAGES } from "@/lib/auth/public-pages";
 import { isBetaModuleEnabled, resolveBetaModule } from "@/lib/feature-flags";
 import { logger } from "@/lib/logger";
@@ -17,7 +18,7 @@ const jsonError = (error: string, status: number) => NextResponse.json({ error }
 const MAINTENANCE_EXCEPTIONS = ["/api", "/admin", "/_next", "/maintenance", "/uploads"];
 
 /** An answer that ends the request here, or null to go on to the page or route. */
-async function decide(request: NextRequest): Promise<NextResponse | null> {
+async function decide(request: NextRequest, locale: LocaleDecision): Promise<NextResponse | null> {
   const { pathname, search } = request.nextUrl;
 
   const betaModule = resolveBetaModule(pathname);
@@ -33,6 +34,10 @@ async function decide(request: NextRequest): Promise<NextResponse | null> {
     const maintenanceUrl = new URL("/maintenance", request.url);
     maintenanceUrl.searchParams.set("from", pathname);
     return NextResponse.rewrite(maintenanceUrl);
+  }
+
+  if (locale.type === "redirect") {
+    return NextResponse.redirect(new URL(locale.pathname + search, request.url), 308);
   }
 
   const isAdminApi = isUnder(pathname, "/api/admin");
@@ -70,7 +75,8 @@ export default async function proxy(request: NextRequest) {
   const nonce = usesNonce(pathname) ? btoa(crypto.randomUUID()) : undefined;
   const policy = contentSecurityPolicy(pathname, nonce);
 
-  let response = await decide(request);
+  const locale = decideLocale(pathname);
+  let response = await decide(request, locale);
   if (!response) {
     const headers = new Headers(request.headers);
     headers.set("x-request-id", requestId);
@@ -79,7 +85,13 @@ export default async function proxy(request: NextRequest) {
     if (nonce) {
       headers.set("content-security-policy", policy);
     }
-    response = NextResponse.next({ request: { headers } });
+    if (locale.type === "rewrite") {
+      const target = request.nextUrl.clone();
+      target.pathname = locale.pathname;
+      response = NextResponse.rewrite(target, { request: { headers } });
+    } else {
+      response = NextResponse.next({ request: { headers } });
+    }
   }
 
   // The sandbox has a policy of its own, which a second one would only break.

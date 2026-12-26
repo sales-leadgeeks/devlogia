@@ -8,10 +8,12 @@ import { FrequencyField } from "@/components/newsletter/frequency-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useTranslator } from "@/i18n/client";
 import { sendJson } from "@/lib/client/fetch-json";
 import { useAction } from "@/lib/hooks/use-action";
 
 export function NewsletterForm() {
+  const t = useTranslator();
   const [email, setEmail] = useState("");
   const [frequency, setFrequency] = useState<SubscriptionFrequency>("EVERY_POST");
   const [sentTo, setSentTo] = useState<string | null>(null);
@@ -20,7 +22,7 @@ export function NewsletterForm() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const website = new FormData(event.currentTarget).get("website");
-    const body = { email, frequency, locale: document.documentElement.lang || "en", website: String(website ?? "") };
+    const body = { email, frequency, locale: t.locale, website: String(website ?? "") };
     if (await run(() => sendJson("POST", "/api/subscribe", body))) {
       setSentTo(email);
     }
@@ -29,13 +31,10 @@ export function NewsletterForm() {
   if (sentTo) {
     return (
       <div role="status" className="space-y-3 text-sm leading-6">
-        <p className="text-lg font-semibold">Check your inbox</p>
-        <p>
-          We sent a link to <strong className="break-all">{sentTo}</strong>. Open it to confirm that you want our emails. It can take
-          a few minutes, and sometimes it ends up in the spam folder.
-        </p>
+        <p className="text-lg font-semibold">{t("newsletter.checkInbox")}</p>
+        <p className="break-words">{t("newsletter.sent", { email: sentTo })}</p>
         <Button type="button" variant="outline" size="sm" onClick={() => setSentTo(null)}>
-          Use another address
+          {t("newsletter.otherAddress")}
         </Button>
       </div>
     );
@@ -44,7 +43,7 @@ export function NewsletterForm() {
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
       <div className="space-y-2">
-        <Label htmlFor="newsletter-email">Email address</Label>
+        <Label htmlFor="newsletter-email">{t("newsletter.email")}</Label>
         <Input
           id="newsletter-email"
           type="email"
@@ -59,11 +58,11 @@ export function NewsletterForm() {
       </div>
       <FrequencyField value={frequency} onChange={setFrequency} />
       <div aria-hidden="true" className="absolute -left-[9999px]">
-        <label htmlFor="newsletter-website">Leave this empty</label>
+        <label htmlFor="newsletter-website">{t("trap.label")}</label>
         <input id="newsletter-website" name="website" tabIndex={-1} autoComplete="off" />
       </div>
       <Button type="submit" disabled={isPending} className="w-full">
-        {isPending ? "Sending…" : "Subscribe"}
+        {t(isPending ? "sending" : "newsletter.subscribe")}
       </Button>
       <FormError>{error}</FormError>
     </form>

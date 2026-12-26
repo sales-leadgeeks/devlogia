@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { unstable_cache } from "next/cache";
 
+import { DEFAULT_LOCALE, toLocale, type Locale } from "@/i18n/config";
 import { publiclyVisible } from "@/lib/cms/visibility";
 import { decodeCursor, encodeCursor } from "@/lib/pagination";
 import { isSqlite, prisma } from "@/lib/prisma";
@@ -25,6 +26,8 @@ import { tagSlug } from "@/lib/utils";
  * and a tag that is named like the query counts most. When nothing matches, unknown words are
  * replaced by similar ones from titles, summaries and tags; when still nothing matches, one of the
  * words is enough. SQLite, used for local development only, compares texts directly.
+ *
+ * Posts are found by their own text and by their translation into the language of the reader.
  */
 
 export type SearchSort = "relevance" | "newest";
@@ -37,6 +40,8 @@ export type SearchOptions = {
   readonly sort?: SearchSort;
   readonly limit?: number;
   readonly cursor?: string | null;
+  /** The language of the reader. */
+  readonly locale?: Locale;
 };
 
 export type SearchHit = {
@@ -50,6 +55,8 @@ export type SearchHit = {
   readonly publishedAt: string | null;
   readonly tags: ReadonlyArray<{ readonly name: string; readonly slug: string }>;
   readonly score: number;
+  /** The language of the title and the text. */
+  readonly locale: Locale;
 };
 
 export type SearchResult = {
@@ -61,7 +68,7 @@ export type SearchResult = {
 };
 
 type Ranked = { readonly id: string; readonly score: number; readonly publishedAt: Date };
-type Page = Required<Pick<SearchOptions, "limit" | "sort">> & Pick<SearchOptions, "tag" | "year" | "cursor">;
+type Page = Required<Pick<SearchOptions, "limit" | "sort" | "locale">> & Pick<SearchOptions, "tag" | "year" | "cursor">;
 
 const TITLE_WEIGHT = 3;
 const TAG_WEIGHT = 5;
@@ -115,15 +122,14 @@ async function rankInMySql(terms: readonly string[], mode: "all" | "any", page: 
     others.length > 0 && isRequired
       ? Prisma.sql`AND (${Prisma.join(others.map(contains), mode === "all" ? " AND " : " OR ")})`
       : Prisma.empty;
-  const textHits =
+  const textHits = (id: Prisma.Sql, source: Prisma.Sql) =>
     indexed.length > 0
       ? Prisma.sql`
-          SELECT p.id,
+          SELECT ${id} AS id,
             MATCH(p.title) AGAINST (${against} IN BOOLEAN MODE) * ${TITLE_WEIGHT}
               + MATCH(p.title, p.summary, p.contentMdx) AGAINST (${against} IN BOOLEAN MODE) AS score
-          FROM Post p
-          WHERE MATCH(p.title, p.summary, p.contentMdx) AGAINST (${against} IN BOOLEAN MODE) ${direct}`
-      : Prisma.sql`SELECT p.id, 1 AS score FROM Post p WHERE p.status = 'PUBLISHED' ${direct}`;
+          FROM ${source} AND MATCH(p.title, p.summary, p.contentMdx) AGAINST (${against} IN BOOLEAN MODE) ${direct}`
+      : Prisma.sql`SELECT ${id} AS id, 1 AS score FROM ${source} ${direct}`;
 
   const { offset, after } = readPosition(page);
   const isNewest = page.sort === "newest";
@@ -131,7 +137,9 @@ async function rankInMySql(terms: readonly string[], mode: "all" | "any", page: 
   const rows = await prisma.$queryRaw<Array<{ id: string; score: unknown; publishedAt: Date }>>`
     SELECT p.id, p.publishedAt, CAST(ROUND(SUM(hits.score), 4) AS DECIMAL(20, 4)) AS score
     FROM (
-      ${textHits}
+      ${textHits(Prisma.sql`p.id`, Prisma.sql`Post p WHERE p.status = 'PUBLISHED'`)}
+      UNION ALL
+      ${textHits(Prisma.sql`p.postId`, Prisma.sql`PostTranslation p WHERE p.status = 'PUBLISHED' AND p.locale = ${page.locale}`)}
       UNION ALL
       SELECT pt.postId AS id, ${TAG_WEIGHT} AS score
       FROM Tag t JOIN PostTag pt ON pt.tagId = t.id
@@ -147,14 +155,28 @@ async function rankInMySql(terms: readonly string[], mode: "all" | "any", page: 
   return rows.map(({ id, score, publishedAt }) => ({ id, score: Number(score), publishedAt }));
 }
 
+const inText = (term: string) => [{ title: { contains: term } }, { summary: { contains: term } }, { contentMdx: { contains: term } }];
+
+const textSelect = { title: true, summary: true, contentMdx: true, locale: true } as const;
+
+const textSelectFor = (locale: Locale) => ({
+  ...textSelect,
+  translations: { where: { locale, status: "PUBLISHED" as const }, select: textSelect },
+});
+
+type Text = { readonly title: string; readonly summary: string | null; readonly contentMdx: string; readonly locale: string };
+
+/** The text in the language of the reader, if there is one. */
+const textFor = (row: Text & { readonly translations: readonly Text[] }, locale: Locale): Text =>
+  row.locale === locale ? row : (row.translations[0] ?? row);
+
 /** Good enough for a developer's machine: reads the matching posts and counts the matches. */
 async function rankDirectly(terms: readonly string[], mode: "all" | "any", page: Page): Promise<Ranked[]> {
   const { start, end } = dateRange(page.year, new Date());
   const matches = terms.map((term) => ({
     OR: [
-      { title: { contains: term } },
-      { summary: { contains: term } },
-      { contentMdx: { contains: term } },
+      ...inText(term),
+      { translations: { some: { locale: page.locale, status: "PUBLISHED" as const, OR: inText(term) } } },
       { tags: { some: { tag: { slug: tagSlug(term) } } } },
     ],
   }));
@@ -165,19 +187,22 @@ async function rankDirectly(terms: readonly string[], mode: "all" | "any", page:
       ...(page.tag ? { tags: { some: { tag: { slug: page.tag } } } } : {}),
       ...(mode === "all" ? { AND: matches } : { OR: matches }),
     },
-    select: { id: true, title: true, summary: true, contentMdx: true, publishedAt: true, tags: { select: { tag: { select: { slug: true } } } } },
+    select: { id: true, ...textSelectFor(page.locale), publishedAt: true, tags: { select: { tag: { select: { slug: true } } } } },
     take: 1000,
   });
   const count = (text: string) => highlight(text, terms).filter((part) => part.isMatch).length;
   const names = new Set(terms.map(tagSlug));
-  const ranked = rows.map((row) => ({
-    id: row.id,
-    publishedAt: row.publishedAt ?? new Date(0),
-    score:
-      count(row.title) * TITLE_WEIGHT +
-      count(`${row.summary ?? ""} ${plainText(row.contentMdx)}`) +
-      row.tags.filter(({ tag }) => names.has(tag.slug)).length * TAG_WEIGHT,
-  }));
+  const ranked = rows.map((row) => {
+    const text = textFor(row, page.locale);
+    return {
+      id: row.id,
+      publishedAt: row.publishedAt ?? new Date(0),
+      score:
+        count(text.title) * TITLE_WEIGHT +
+        count(`${text.summary ?? ""} ${plainText(text.contentMdx)}`) +
+        row.tags.filter(({ tag }) => names.has(tag.slug)).length * TAG_WEIGHT,
+    };
+  });
   const key = (row: Ranked) => (page.sort === "newest" ? row.publishedAt.getTime() : row.score);
   ranked.sort((a, b) => key(b) - key(a) || (a.id < b.id ? 1 : -1));
   const { offset, after } = readPosition(page);
@@ -193,16 +218,13 @@ const rank = (terms: readonly string[], mode: "all" | "any", page: Page) =>
 /** Words for corrections. They change slowly, and an old list only misses the newest post. */
 const loadVocabulary = unstable_cache(
   async () => {
-    const [posts, tags] = await Promise.all([
-      prisma.post.findMany({
-        where: publiclyVisible(),
-        orderBy: { publishedAt: "desc" },
-        take: 5000,
-        select: { title: true, summary: true },
-      }),
+    const newest = { orderBy: { publishedAt: "desc" }, take: 5000, select: { title: true, summary: true } } as const;
+    const [posts, translations, tags] = await Promise.all([
+      prisma.post.findMany({ where: publiclyVisible(), ...newest }),
+      prisma.postTranslation.findMany({ where: { status: "PUBLISHED", post: publiclyVisible() }, ...newest }),
       prisma.tag.findMany({ select: { name: true }, take: 5000 }),
     ]);
-    const texts = [...posts.map(({ title, summary }) => `${title} ${summary ?? ""}`), ...tags.map(({ name }) => name)];
+    const texts = [...[...posts, ...translations].map(({ title, summary }) => `${title} ${summary ?? ""}`), ...tags.map(({ name }) => name)];
     // The cache stores JSON, so the map travels as a list.
     return [...buildVocabulary(texts)];
   },
@@ -210,15 +232,13 @@ const loadVocabulary = unstable_cache(
   { revalidate: 600 },
 );
 
-async function loadHits(ranked: readonly Ranked[], terms: readonly string[]): Promise<SearchHit[]> {
+async function loadHits(ranked: readonly Ranked[], terms: readonly string[], locale: Locale): Promise<SearchHit[]> {
   const rows = await prisma.post.findMany({
     where: { id: { in: ranked.map(({ id }) => id) } },
     select: {
       id: true,
       slug: true,
-      title: true,
-      summary: true,
-      contentMdx: true,
+      ...textSelectFor(locale),
       coverUrl: true,
       publishedAt: true,
       tags: { select: { tag: { select: { name: true, slug: true } } } },
@@ -227,22 +247,25 @@ async function loadHits(ranked: readonly Ranked[], terms: readonly string[]): Pr
   const byId = new Map(rows.map((row) => [row.id, row]));
   return ranked.flatMap(({ id, score }) => {
     const row = byId.get(id);
-    return row
-      ? [
-          {
-            id,
-            slug: row.slug,
-            title: row.title,
-            titleParts: highlight(row.title, terms),
-            summary: row.summary,
-            snippet: snippet(row.contentMdx, terms),
-            coverUrl: row.coverUrl,
-            publishedAt: row.publishedAt?.toISOString() ?? null,
-            tags: row.tags.map(({ tag }) => tag),
-            score,
-          },
-        ]
-      : [];
+    if (!row) {
+      return [];
+    }
+    const text = textFor(row, locale);
+    return [
+      {
+        id,
+        slug: row.slug,
+        title: text.title,
+        titleParts: highlight(text.title, terms),
+        summary: text.summary,
+        snippet: snippet(text.contentMdx, terms),
+        coverUrl: row.coverUrl,
+        publishedAt: row.publishedAt?.toISOString() ?? null,
+        tags: row.tags.map(({ tag }) => tag),
+        score,
+        locale: toLocale(text.locale),
+      },
+    ];
   });
 }
 
@@ -254,6 +277,7 @@ export async function searchPosts(options: SearchOptions): Promise<SearchResult>
     cursor: options.cursor,
     sort: options.sort ?? "relevance",
     limit: Math.min(Math.max(options.limit ?? 10, 1), MAX_LIMIT),
+    locale: options.locale ?? DEFAULT_LOCALE,
   };
   const original = queryTerms(query);
   let terms = original;
@@ -278,7 +302,7 @@ export async function searchPosts(options: SearchOptions): Promise<SearchResult>
   return {
     query,
     correctedQuery: isCorrected ? terms.join(" ") : null,
-    results: await loadHits(visible, terms),
+    results: await loadHits(visible, terms, page.locale),
     nextCursor: ranked.length > page.limit && last ? nextCursor(page, last) : null,
   };
 }
@@ -311,7 +335,7 @@ export async function findSimilarPosts(postId: string, limit = 3): Promise<Array
     shared.forEach((row) => add(row.postId, row._count._all / post.tags.length));
   }
   const terms = queryTerms([post.title, ...post.tags.map(({ tag }) => tag.name)].join(" "));
-  const textual = await rank(terms, "any", { limit: 20, sort: "relevance" });
+  const textual = await rank(terms, "any", { limit: 20, sort: "relevance", locale: DEFAULT_LOCALE });
   const best = Math.max(...textual.filter(({ id }) => id !== postId).map(({ score }) => score), 0);
   if (best > 0) {
     textual.forEach(({ id, score }) => add(id, score / best));

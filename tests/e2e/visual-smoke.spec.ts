@@ -116,7 +116,7 @@ test("visual smoke screenshots", async ({ page }, testInfo) => {
 
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: /publish smarter/i }),
+    page.getByRole("heading", { name: "Write, review and publish on a site you own." }),
   ).toBeVisible();
   await attachScreenshot(page, testInfo, "landing");
 
@@ -135,7 +135,7 @@ test("visual smoke screenshots", async ({ page }, testInfo) => {
 
   await page.goto("/subscribe");
   await expect(
-    page.getByRole("heading", { name: /one thoughtful email/i }),
+    page.getByRole("heading", { name: "New articles, in your inbox." }),
   ).toBeVisible();
   await attachScreenshot(page, testInfo, "subscribe");
 
@@ -212,7 +212,7 @@ test("visual smoke screenshots", async ({ page }, testInfo) => {
 
   await page.goto("/subscribe");
   await expect(
-    page.getByRole("heading", { name: /one thoughtful email/i }),
+    page.getByRole("heading", { name: "New articles, in your inbox." }),
   ).toBeVisible();
   await expectResponsivePage(page);
   await attachScreenshot(page, testInfo, "subscribe-mobile");

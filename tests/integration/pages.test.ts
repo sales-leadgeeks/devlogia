@@ -52,7 +52,7 @@ describe("admin pages routes (status/publishedAt)", () => {
     expect(typeof response.body.page.publishedAt).toBe("string");
     expect(await auditActions(response.body.page.id)).toEqual(["page:create", "page:publish"]);
     expect((await lastRevision(response.body.page.id)).reason).toBe("publish");
-    expect(cacheCalls).toContain(`/${slug}`);
+    expect(cacheCalls).toContain(`/en/${slug}`);
   });
 
   it("POST without published creates a DRAFT", async () => {
@@ -167,7 +167,7 @@ describe("pages follow the same workflow as posts", () => {
     const page = await createPage({ status: "PUBLISHED", publishedAt: firstPublishedAt });
     expect((await call(DELETE, { method: "DELETE", params: { id: page.id } })).status).toBe(200);
     expect(await auditActions(page.id)).toEqual(["page:delete"]);
-    expect(cacheCalls).toContain(`/${page.slug}`);
+    expect(cacheCalls).toContain(`/id/${page.slug}`);
     expect((await call(DELETE, { method: "DELETE", params: { id: page.id } })).status).toBe(404);
   });
 });

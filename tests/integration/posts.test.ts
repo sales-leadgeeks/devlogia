@@ -230,7 +230,7 @@ describe("side effects", () => {
     expect(await eventsFor(post)).toEqual([`post.${event}`]);
     const [revision] = await prisma.postRevision.findMany({ where: { postId: post.id } });
     expect(revision.reason).toBe(event === "published" ? "publish" : "manual");
-    expect(cacheCalls).toEqual(expect.arrayContaining(["tag:content", `/blog/${post.slug}`, "/api/sitemap", "/rss.xml"]));
+    expect(cacheCalls).toEqual(expect.arrayContaining(["tag:content", `/en/blog/${post.slug}`, `/id/blog/${post.slug}`]));
   });
 
   test("a refused change leaves no trace", async () => {
@@ -248,7 +248,7 @@ describe("side effects", () => {
     signIn(await createUser("editor"));
     const slug = unique("renamed");
     await save(post, { slug });
-    expect(cacheCalls).toEqual(expect.arrayContaining([`/blog/${post.slug}`, `/blog/${slug}`]));
+    expect(cacheCalls).toEqual(expect.arrayContaining([`/en/blog/${post.slug}`, `/en/blog/${slug}`]));
     expect(await eventsFor(post)).toEqual([]);
   });
 
@@ -258,7 +258,7 @@ describe("side effects", () => {
     expect((await call(DELETE, { method: "DELETE", params: { id: post.id } })).status).toBe(200);
     expect(await eventsFor(post)).toEqual(["post.unpublished"]);
     expect(await auditActions(post.id)).toEqual(["post:delete"]);
-    expect(cacheCalls).toContain(`/blog/${post.slug}`);
+    expect(cacheCalls).toContain(`/en/blog/${post.slug}`);
     expect(await prisma.post.count({ where: { id: post.id } })).toBe(0);
   });
 });

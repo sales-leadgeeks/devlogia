@@ -5,6 +5,7 @@ import { useEffect } from "react";
 
 import { NoticePage } from "@/components/feedback/NoticePage";
 import { Button } from "@/components/ui/button";
+import { useTranslator } from "@/i18n/client";
 
 /** What Next.js passes to an `error.tsx`. */
 export type ErrorPageProps = {
@@ -20,6 +21,7 @@ type Props = ErrorPageProps & {
 };
 
 export function ErrorPage({ error, retry, home, hint }: Props) {
+  const t = useTranslator();
   useEffect(() => {
     console.error(error);
   }, [error]);
@@ -27,12 +29,12 @@ export function ErrorPage({ error, retry, home, hint }: Props) {
   return (
     <div role="alert">
       <NoticePage
-        code="Error"
-        title="This page did not load"
+        code={t("error.code")}
+        title={t("error.title")}
         actions={
           <>
             <Button type="button" onClick={retry}>
-              Try again
+              {t("tryAgain")}
             </Button>
             <Button asChild variant="outline">
               <Link href={home.href}>{home.label}</Link>
@@ -40,11 +42,11 @@ export function ErrorPage({ error, retry, home, hint }: Props) {
           </>
         }
       >
-        <p>Something went wrong on our side. Trying again often helps, because many problems last only a moment.</p>
+        <p>{t("error.text")}</p>
         {hint ? <p>{hint}</p> : null}
         {error.digest ? (
           <p className="text-sm">
-            If it keeps happening, tell us this code: <code className="select-all font-mono text-foreground">{error.digest}</code>
+            {t("error.report")} <code className="select-all font-mono text-foreground">{error.digest}</code>
           </p>
         ) : null}
       </NoticePage>

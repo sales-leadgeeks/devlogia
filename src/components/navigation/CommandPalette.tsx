@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import type { PaletteLink } from "@/components/navigation/PaletteDialog";
+import { useTranslator } from "@/i18n/client";
 
 /** Loaded when it is opened for the first time. Most visitors never do. */
 const PaletteDialog = dynamic(() => import("@/components/navigation/PaletteDialog"), { ssr: false });
@@ -39,9 +40,10 @@ export function CommandPalette({ links }: CommandPaletteProps) {
 
 /** A link to the search page that opens the palette instead when scripts are running. */
 export function CommandPaletteTrigger() {
+  const t = useTranslator();
   return (
     <Link
-      href="/search"
+      href={t.href("/search")}
       prefetch={false}
       onClick={(event) => {
         if (!event.metaKey && !event.ctrlKey && !event.shiftKey) {
@@ -55,7 +57,7 @@ export function CommandPaletteTrigger() {
         <circle cx="7" cy="7" r="4.5" />
         <path d="M10.5 10.5 14 14" />
       </svg>
-      <span className="sr-only sm:not-sr-only">Search</span>
+      <span className="sr-only sm:not-sr-only">{t("search")}</span>
     </Link>
   );
 }

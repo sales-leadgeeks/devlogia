@@ -41,9 +41,9 @@ describe("/api/posts/search", () => {
     const result = { query: "Next.js", correctedQuery: null, results: [{ id: "p1", title: "Next.js Guide", score: 4.2 }], nextCursor: null };
     searchPostsMock.mockResolvedValueOnce(result);
 
-    const { status, body } = await search("q=Next.js&tag=nextjs&year=2024&sort=newest&limit=5");
+    const { status, body } = await search("q=Next.js&tag=nextjs&year=2024&sort=newest&limit=5&locale=id");
     expect(status).toBe(200);
     expect(body).toEqual(result);
-    expect(searchPostsMock).toHaveBeenCalledWith({ query: "Next.js", tag: "nextjs", year: 2024, sort: "newest", limit: 5 });
+    expect(searchPostsMock).toHaveBeenCalledWith({ query: "Next.js", tag: "nextjs", year: 2024, sort: "newest", limit: 5, locale: "id" });
   });
 });

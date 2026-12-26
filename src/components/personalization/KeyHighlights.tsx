@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { useTranslator } from "@/i18n/client";
 import { fetchJson } from "@/lib/client/fetch-json";
 import type { SummaryResult } from "@/lib/personalization/types";
 
@@ -12,6 +13,7 @@ type KeyHighlightsProps = { readonly slug: string };
  * jump while they load, and nobody pays for summaries that nobody reads.
  */
 export function KeyHighlights({ slug }: KeyHighlightsProps) {
+  const t = useTranslator();
   const [summary, setSummary] = useState<SummaryResult | null>(null);
   const [state, setState] = useState<"idle" | "loading" | "failed">("idle");
 
@@ -37,10 +39,10 @@ export function KeyHighlights({ slug }: KeyHighlightsProps) {
         }
       }}
     >
-      <summary className="cursor-pointer text-sm font-medium">Key points, summarized by AI</summary>
+      <summary className="cursor-pointer text-sm font-medium">{t("summary.title")}</summary>
       <div aria-live="polite" className="mt-3 space-y-4 text-sm leading-6">
-        {state === "loading" ? <p className="text-muted-foreground">Reading the article…</p> : null}
-        {state === "failed" ? <p className="text-muted-foreground">There is no summary right now. Close this and try again later.</p> : null}
+        {state === "loading" ? <p className="text-muted-foreground">{t("summary.loading")}</p> : null}
+        {state === "failed" ? <p className="text-muted-foreground">{t("summary.failed")}</p> : null}
         {summary ? (
           <>
             <p>{summary.summary}</p>
@@ -51,7 +53,7 @@ export function KeyHighlights({ slug }: KeyHighlightsProps) {
                 ))}
               </ul>
             ) : null}
-            <p className="text-xs text-muted-foreground">AI can be wrong. The article has the details.</p>
+            <p className="text-xs text-muted-foreground">{t("summary.note")}</p>
           </>
         ) : null}
       </div>

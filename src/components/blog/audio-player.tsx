@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
+import { useTranslator } from "@/i18n/client";
 import { useIsHydrated } from "@/lib/hooks/use-is-hydrated";
 import { readSpeechParts, type SpeechPart } from "@/lib/tts/article-text";
 
@@ -23,13 +24,14 @@ const RATES = [0.75, 1, 1.25, 1.5, 2];
  * browsers stop after about 15 seconds of one text, and parts make it possible to jump.
  */
 export function AudioArticlePlayer({ title, articleId, minutes }: AudioArticlePlayerProps) {
+  const t = useTranslator();
   const isHydrated = useIsHydrated();
   const [status, setStatus] = useState<Status>("idle");
   const [progress, setProgress] = useState(0);
   const [rate, setRate] = useState(1);
   const [voices, setVoices] = useState<readonly SpeechSynthesisVoice[]>([]);
   const [voiceName, setVoiceName] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [hasFailed, setHasFailed] = useState(false);
 
   const partsRef = useRef<readonly SpeechPart[]>([]);
   const positionRef = useRef(0);
@@ -71,7 +73,8 @@ export function AudioArticlePlayer({ title, articleId, minutes }: AudioArticlePl
         }
         const utterance = new SpeechSynthesisUtterance(part.text);
         utterance.rate = options.rate;
-        utterance.lang = voice?.lang ?? document.documentElement.lang;
+        // The article can be in another language than the page around it.
+        utterance.lang = voice?.lang ?? document.getElementById(articleId)?.lang ?? document.documentElement.lang;
         utterance.voice = voice ?? null;
         utterance.onend = () => {
           if (run === runRef.current) {
@@ -81,17 +84,17 @@ export function AudioArticlePlayer({ title, articleId, minutes }: AudioArticlePl
         utterance.onerror = () => {
           if (run === runRef.current) {
             setStatus("idle");
-            setError("Your browser could not read this article aloud.");
+            setHasFailed(true);
           }
         };
         synthesis.speak(utterance);
       };
 
-      setError(null);
+      setHasFailed(false);
       setStatus("playing");
       speak(start);
     },
-    [],
+    [articleId],
   );
 
   function play() {
@@ -135,7 +138,7 @@ export function AudioArticlePlayer({ title, articleId, minutes }: AudioArticlePl
   }
 
   return (
-    <section aria-label="Listen to this article" className="rounded-2xl border border-border bg-card px-4 py-3">
+    <section aria-label={t("listen.label")} className="rounded-2xl border border-border bg-card px-4 py-3">
       <div className="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-3">
         <Button
           type="button"
@@ -147,10 +150,10 @@ export function AudioArticlePlayer({ title, articleId, minutes }: AudioArticlePl
           <svg aria-hidden="true" viewBox="0 0 24 24" className="size-3.5 fill-current">
             <path d={status === "playing" ? "M6 19h4V5H6v14zm8-14v14h4V5h-4z" : "M8 5v14l11-7z"} />
           </svg>
-          {status === "playing" ? "Pause" : status === "paused" ? "Resume" : "Listen"}
+          {t(status === "playing" ? "listen.pause" : status === "paused" ? "listen.resume" : "listen.start")}
         </Button>
         {status === "idle" ? (
-          <p className="text-sm text-muted-foreground">About {minutes} min, read aloud by your browser</p>
+          <p className="text-sm text-muted-foreground">{t("listen.about", { minutes })}</p>
         ) : (
           <>
             <input
@@ -159,11 +162,11 @@ export function AudioArticlePlayer({ title, articleId, minutes }: AudioArticlePl
               max={100}
               value={Math.round(progress * 100)}
               onChange={(event) => seek(Number(event.target.value) / 100)}
-              aria-label="Position in the article"
+              aria-label={t("listen.position")}
               className="h-6 min-w-32 flex-1 cursor-pointer accent-primary"
             />
             <Select
-              aria-label="Speed"
+              aria-label={t("listen.speed")}
               value={rate}
               onChange={(event) => change({ rate: Number(event.target.value) })}
               className="h-9 w-24"
@@ -176,12 +179,12 @@ export function AudioArticlePlayer({ title, articleId, minutes }: AudioArticlePl
             </Select>
             {voices.length > 1 ? (
               <Select
-                aria-label="Voice"
+                aria-label={t("listen.voice")}
                 value={voiceName}
                 onChange={(event) => change({ voiceName: event.target.value })}
                 className="h-9 w-40"
               >
-                <option value="">Default voice</option>
+                <option value="">{t("listen.defaultVoice")}</option>
                 {voices.map((voice) => (
                   <option key={voice.voiceURI} value={voice.name}>
                     {voice.name} ({voice.lang})
@@ -190,14 +193,14 @@ export function AudioArticlePlayer({ title, articleId, minutes }: AudioArticlePl
               </Select>
             ) : null}
             <Button type="button" size="sm" variant="ghost" onClick={() => halt("idle")}>
-              Stop
+              {t("listen.stop")}
             </Button>
           </>
         )}
       </div>
-      {error ? (
+      {hasFailed ? (
         <p role="alert" className="mt-2 text-sm text-destructive">
-          {error}
+          {t("listen.failed")}
         </p>
       ) : null}
     </section>

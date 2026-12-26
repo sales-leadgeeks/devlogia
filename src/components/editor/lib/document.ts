@@ -18,6 +18,7 @@ type ContentRecord = {
   canonicalUrl?: string | null;
   ogImageUrl?: string | null;
   status: PostStatus;
+  locale?: string;
   tags?: ReadonlyArray<string | { tag: { name: string } }>;
   series?: { title: string } | null;
   seriesPosition?: number | null;
@@ -41,6 +42,7 @@ export function toEditorPost(record: ContentRecord): EditorPost {
     canonicalUrl: record.canonicalUrl ?? "",
     ogImageUrl: record.ogImageUrl ?? "",
     status: record.status,
+    locale: record.locale ?? "en",
     tags: (record.tags ?? []).map((item) => (typeof item === "string" ? item : item.tag.name)),
     series: record.series?.title ?? "",
     seriesPosition: record.seriesPosition ? String(record.seriesPosition) : "",
@@ -61,6 +63,7 @@ export const EMPTY_POST: EditorPost = {
   canonicalUrl: "",
   ogImageUrl: "",
   status: "DRAFT",
+  locale: "en",
   tags: [],
   series: "",
   seriesPosition: "",
@@ -82,6 +85,7 @@ export const EDITABLE_FIELDS = {
   seoDescription: "SEO description",
   canonicalUrl: "Canonical URL",
   ogImageUrl: "Social image",
+  locale: "Language",
 } as const satisfies Partial<Record<keyof EditorPost, string>>;
 
 export type EditableField = keyof typeof EDITABLE_FIELDS;

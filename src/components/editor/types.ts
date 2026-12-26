@@ -14,6 +14,8 @@ export type EditorPost = {
   canonicalUrl: string;
   ogImageUrl: string;
   status: PostStatus;
+  /** The language it is written in. */
+  locale: string;
   tags: string[];
   /** The title of the series, or empty. */
   series: string;
