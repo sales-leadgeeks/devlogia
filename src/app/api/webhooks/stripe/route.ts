@@ -1,29 +1,28 @@
-import { NextResponse } from "next/server";
-
+import { badRequest, unavailable } from "@/lib/api/errors";
+import { readBodyBytes, route } from "@/lib/api/handler";
 import { handleStripeEvent, parseStripeWebhook } from "@/lib/billing/stripe";
+import { logger } from "@/lib/logger";
 import { tenantConfig } from "@/lib/tenant";
 
-export const dynamic = "force-dynamic";
+/** Stripe's documented payloads stay far below this. */
+const MAX_EVENT_BYTES = 1024 * 1024;
 
-export async function POST(request: Request) {
-  if (tenantConfig.billing.provider !== "stripe") {
-    return NextResponse.json({ error: "Stripe billing disabled" }, { status: 503 });
+/** The endpoint to register in Stripe. Authenticated by the signature over the raw body. */
+export const POST = route({ access: "public" }, async ({ request }) => {
+  if (tenantConfig.billing.provider !== "stripe" || !tenantConfig.billing.stripeWebhookSecret) {
+    throw unavailable("Stripe billing disabled");
   }
 
-  const signature = request.headers.get("stripe-signature");
-  const payload = await request.text();
-
+  const payload = Buffer.from(await readBodyBytes(request, MAX_EVENT_BYTES));
+  let event: Awaited<ReturnType<typeof parseStripeWebhook>>;
   try {
-    const event = await parseStripeWebhook({ payload, signature });
-    const result = await handleStripeEvent(event);
-    const body: Record<string, unknown> = { status: result.status };
-    if ("plan" in result) {
-      body.plan = result.plan ?? null;
-    }
-
-    return NextResponse.json(body);
+    event = await parseStripeWebhook({ payload, signature: request.headers.get("stripe-signature") });
   } catch (error) {
-    console.error("Stripe webhook failed", error);
-    return NextResponse.json({ error: "Invalid webhook" }, { status: 400 });
+    logger.warn({ err: error }, "Rejected a Stripe webhook");
+    throw badRequest("Invalid webhook");
   }
-}
+
+  // Failures past this point answer 500, so Stripe delivers the event again.
+  const result = await handleStripeEvent(event);
+  return "plan" in result ? { status: result.status, plan: result.plan ?? null } : { status: result.status };
+});

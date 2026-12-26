@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import { forbidden } from "@/lib/api/errors";
 import { logger } from "@/lib/logger";
 import { presenceManager } from "@/lib/collaboration/presence";
 import {
@@ -128,9 +129,7 @@ export async function createCollaborationResponse({
 }) {
   const membership = await ensureWorkspaceMember(workspaceId, userId);
   if (!membership) {
-    const error = new Error("User is not a member of the workspace");
-    (error as Error & { status?: number }).status = 403;
-    throw error;
+    throw forbidden("You are not a member of this workspace");
   }
   const session = await startWorkspaceSession(workspaceId);
   const sessionId = session?.id ?? randomUUID();

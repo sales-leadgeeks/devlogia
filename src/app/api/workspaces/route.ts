@@ -1,53 +1,22 @@
-import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 
-import { forbidden, unauthorized } from "@/lib/api/responses";
-import { auth } from "@/lib/auth";
-import { can } from "@/lib/rbac";
-import { logger } from "@/lib/logger";
+import { route } from "@/lib/api/handler";
 import { createWorkspace, listWorkspaces } from "@/lib/collaboration/workspace";
+import { idSchema } from "@/lib/validations/common";
 
-export const dynamic = "force-dynamic";
+export const GET = route(
+  { access: "workspace:view", query: z.object({ tenantId: idSchema }) },
+  async ({ query }) => ({ workspaces: await listWorkspaces(query) }),
+);
 
-export async function GET(request: NextRequest) {
-  const session = await auth();
-  if (!session?.user) {
-    return unauthorized();
-  }
-  if (!can(session.user, "workspace:view")) {
-    return forbidden();
-  }
-  const url = new URL(request.url);
-  const tenantId = url.searchParams.get("tenantId");
-  if (!tenantId) {
-    return NextResponse.json({ error: "tenantId query parameter is required" }, { status: 400 });
-  }
-  try {
-    const workspaces = await listWorkspaces({ tenantId });
-    return NextResponse.json({ workspaces }, { status: 200 });
-  } catch (error) {
-    logger.error({ err: error }, "Failed to list workspaces");
-    const status = (error as { status?: number }).status ?? 500;
-    const message = error instanceof Error ? error.message : "Failed to load workspaces";
-    return NextResponse.json({ error: message }, { status });
-  }
-}
+const createSchema = z.object({
+  tenantId: idSchema,
+  name: z.string().trim().min(3).max(191),
+  slug: z.string().trim().min(3).max(191).optional(),
+  createdBy: idSchema.optional(),
+});
 
-export async function POST(request: NextRequest) {
-  const session = await auth();
-  if (!session?.user) {
-    return unauthorized();
-  }
-  if (!can(session.user, "workspace:manage")) {
-    return forbidden();
-  }
-  const payload = await request.json().catch(() => ({}));
-  try {
-    const workspace = await createWorkspace(payload);
-    return NextResponse.json({ workspace }, { status: 201 });
-  } catch (error) {
-    logger.error({ err: error }, "Failed to create workspace");
-    const status = (error as { status?: number }).status ?? 400;
-    const message = error instanceof Error ? error.message : "Invalid request";
-    return NextResponse.json({ error: message }, { status });
-  }
-}
+export const POST = route({ access: "workspace:manage", body: createSchema }, async ({ user, body }) => {
+  const workspace = await createWorkspace({ ...body, createdBy: body.createdBy ?? user.id });
+  return Response.json({ workspace }, { status: 201 });
+});

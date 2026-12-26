@@ -1,84 +1,59 @@
-import { NextResponse } from "next/server";
+import { z } from "zod";
 
-import { auth } from "@/lib/auth";
+import { notFound } from "@/lib/api/errors";
+import { route } from "@/lib/api/handler";
 import { isDatabaseEnabled, prisma } from "@/lib/prisma";
+import { idSchema } from "@/lib/validations/common";
 
-export async function GET() {
-  const session = await auth();
-  if (!session?.user?.id || !isDatabaseEnabled) {
-    return NextResponse.json({ bookmarks: [] });
+export const GET = route({ access: "optional", requiresDatabase: false }, async ({ user }) => {
+  if (!user || !isDatabaseEnabled) {
+    return { bookmarks: [] };
   }
 
-  try {
-    const bookmarks = await prisma.bookmark.findMany({
-      where: { userId: session.user.id },
-      orderBy: { createdAt: "desc" },
-      select: {
-        id: true,
-        postId: true,
-        createdAt: true,
-        post: {
-          select: {
-            id: true,
-            slug: true,
-            title: true,
-            summary: true,
-            coverUrl: true,
-            publishedAt: true,
-            tags: { select: { tag: { select: { name: true, slug: true } } } },
-          },
+  const bookmarks = await prisma.bookmark.findMany({
+    where: { userId: user.id, post: { status: "PUBLISHED" } },
+    orderBy: { createdAt: "desc" },
+    select: {
+      id: true,
+      postId: true,
+      createdAt: true,
+      post: {
+        select: {
+          id: true,
+          slug: true,
+          title: true,
+          summary: true,
+          coverUrl: true,
+          publishedAt: true,
+          tags: { select: { tag: { select: { name: true, slug: true } } } },
         },
       },
-    });
+    },
+  });
+  return { bookmarks };
+});
 
-    return NextResponse.json({ bookmarks });
-  } catch (error) {
-    console.error("Failed to fetch bookmarks", error);
-    return NextResponse.json({ error: "Failed to fetch bookmarks" }, { status: 500 });
-  }
-}
-
-export async function POST(request: Request) {
-  const session = await auth();
-  const body = await request.json().catch(() => ({}));
-  const { postId } = body;
-
-  if (!postId || typeof postId !== "string") {
-    return NextResponse.json({ error: "Post ID is required" }, { status: 400 });
-  }
-
-  if (!session?.user?.id || !isDatabaseEnabled) {
-    // Return mock response for unauthenticated/guest users so frontend can rely on localStorage fallback
-    return NextResponse.json({ bookmarked: true, guest: true });
-  }
-
-  try {
-    const existing = await prisma.bookmark.findUnique({
-      where: {
-        userId_postId: {
-          userId: session.user.id,
-          postId,
-        },
-      },
-    });
-
-    if (existing) {
-      await prisma.bookmark.delete({
-        where: { id: existing.id },
-      });
-      return NextResponse.json({ bookmarked: false });
+/** Toggles a bookmark. Guests keep their list in the browser, so there is nothing to store. */
+export const POST = route(
+  {
+    access: "optional",
+    body: z.object({ postId: idSchema }),
+    rateLimit: { name: "bookmarks", limit: 60, windowMs: 60_000 },
+    requiresDatabase: false,
+  },
+  async ({ user, body: { postId } }) => {
+    if (!user || !isDatabaseEnabled) {
+      return { bookmarked: true, guest: true };
     }
 
-    await prisma.bookmark.create({
-      data: {
-        userId: session.user.id,
-        postId,
-      },
-    });
-
-    return NextResponse.json({ bookmarked: true });
-  } catch (error) {
-    console.error(`Failed to toggle bookmark for post ${postId}`, error);
-    return NextResponse.json({ error: "Failed to toggle bookmark" }, { status: 500 });
-  }
-}
+    const removed = await prisma.bookmark.deleteMany({ where: { userId: user.id, postId } });
+    if (removed.count > 0) {
+      return { bookmarked: false };
+    }
+    if (!(await prisma.post.findFirst({ where: { id: postId, status: "PUBLISHED" }, select: { id: true } }))) {
+      throw notFound("Post not found");
+    }
+    await prisma.bookmark.create({ data: { userId: user.id, postId } });
+    return { bookmarked: true };
+  },
+);

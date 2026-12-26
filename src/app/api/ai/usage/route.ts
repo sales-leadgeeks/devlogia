@@ -1,34 +1,11 @@
-import { NextRequest, NextResponse } from "next/server";
+import { logAIExtensionUsage, usageLogSchema } from "@/lib/ai/extensions";
+import { route } from "@/lib/api/handler";
 
-import { forbidden, unauthorized } from "@/lib/api/responses";
-import { auth } from "@/lib/auth";
-import { can } from "@/lib/rbac";
-import { logger } from "@/lib/logger";
-import { logAIExtensionUsage } from "@/lib/ai/extensions";
-
-export const dynamic = "force-dynamic";
-
-export async function POST(request: NextRequest) {
-  const session = await auth();
-  if (!session?.user) {
-    return unauthorized();
-  }
-  if (!can(session.user, "ai:use")) {
-    return forbidden();
-  }
-
-  const payload = await request.json().catch(() => ({}));
-  try {
-    const result = await logAIExtensionUsage(payload);
-    return NextResponse.json({
-      logId: result.logId,
-      quota: result.quota.status,
-      warnings: result.quota.triggered,
-    });
-  } catch (error) {
-    logger.error({ err: error }, "Failed to record AI usage");
-    const status = (error as { status?: number }).status ?? 400;
-    const message = error instanceof Error ? error.message : "Invalid request";
-    return NextResponse.json({ error: message }, { status });
-  }
-}
+export const POST = route(
+  { access: "ai:use", apiKeyScope: "ai:use", body: usageLogSchema.omit({ userId: true }) },
+  async ({ user, body }) => {
+    // Usage is always charged to the caller; a client cannot log it for somebody else.
+    const result = await logAIExtensionUsage({ ...body, userId: user.id });
+    return { logId: result.logId, quota: result.quota.status, warnings: result.quota.triggered };
+  },
+);

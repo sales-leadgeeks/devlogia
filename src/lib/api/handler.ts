@@ -1,4 +1,4 @@
-import type { z } from "zod";
+import { z } from "zod";
 
 import {
   badRequest,
@@ -60,6 +60,8 @@ type RouteOptions<A extends Access, S extends ApiKeyScope | undefined, P, Q, B> 
   readonly body?: z.ZodType<B>;
   readonly maxBodyBytes?: number;
   readonly rateLimit?: RateLimitRule;
+  /** Runs first, for checks that do not depend on the caller, such as a feature that is off. */
+  readonly precondition?: () => void;
   /** Set to false for routes that still work without a database. */
   readonly requiresDatabase?: boolean;
   /**
@@ -244,9 +246,17 @@ function toHttpError(error: unknown, request: Request): HttpError {
     return error;
   }
 
+  // Services validate their own input too; those errors describe the request as well.
+  if (error instanceof z.ZodError) {
+    return invalidInput(error);
+  }
+
   const code = typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
   if (code === "P2025") {
     return notFound();
+  }
+  if (code === "P2003" || code === "P2014") {
+    return conflict("Something else still refers to this record, or it refers to one that does not exist");
   }
   if (code === "P2002") {
     return conflict("That value is already in use");
@@ -276,6 +286,7 @@ export function route<
 ) {
   return async (request: Request, context?: NextRouteContext): Promise<Response> => {
     try {
+      options.precondition?.();
       const principal = await resolvePrincipal(options.access, options.apiKeyScope, request);
       const rateHeaders = options.rateLimit ? await enforceRateLimit(options.rateLimit, request, principal) : null;
 

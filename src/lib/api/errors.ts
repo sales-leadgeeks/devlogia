@@ -8,6 +8,7 @@ export type ApiErrorCode =
   | "unsupported_media_type"
   | "unprocessable"
   | "rate_limited"
+  | "budget_exceeded"
   | "internal_error"
   | "bad_gateway"
   | "unavailable";

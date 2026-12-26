@@ -7,6 +7,7 @@ import {
 } from "@prisma/client";
 import { z } from "zod";
 
+import { conflict, forbidden, notFound, unavailable } from "@/lib/api/errors";
 import { isDatabaseEnabled, prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import { slugify } from "@/lib/utils";
@@ -36,6 +37,22 @@ export const pluginPublishSchema = z
     message: "Plugin requires either a slug or name",
     path: ["slug"],
   });
+
+const hasChanges = (body: object) => Object.values(body).some((value) => value !== undefined);
+
+export const pluginUpdateSchema = z
+  .object({
+    name: z.string().trim().min(3).max(191),
+    summary: z.string().trim().max(512).nullable(),
+    description: z.string().trim().max(4096).nullable(),
+    version: z.string().trim().min(1).max(32),
+    visibility: z.enum(PluginVisibility),
+    repositoryUrl: urlSchema.nullable(),
+    websiteUrl: urlSchema.nullable(),
+    metadata: z.record(z.string(), z.json()),
+  })
+  .partial()
+  .refine(hasChanges, "No updatable fields provided");
 
 export type PluginPublishPayload = z.infer<typeof pluginPublishSchema>;
 
@@ -68,6 +85,21 @@ const extensionRegistrationSchema = z.object({
   metadata: z.record(z.string(), z.any()).optional(),
   targetTenantId: z.string().cuid().optional(),
 });
+
+export const extensionUpdateSchema = z
+  .object({
+    name: z.string().trim().min(3).max(191),
+    description: z.string().trim().max(512).nullable(),
+    surface: z.enum(ExtensionSurface),
+    runtime: z.enum(ExtensionRuntime),
+    entrypoint: z.string().trim().min(1).max(512),
+    configSchema: z.record(z.string(), z.json()),
+    sandboxConfig: z.record(z.string(), z.json()),
+    metadata: z.record(z.string(), z.json()),
+    targetTenantId: z.string().max(191).nullable(),
+  })
+  .partial()
+  .refine(hasChanges, "No updatable fields provided");
 
 export type ExtensionRegistrationPayload = z.infer<typeof extensionRegistrationSchema>;
 
@@ -121,7 +153,7 @@ const toJsonValue = (value: Record<string, unknown> | undefined): Prisma.InputJs
 export async function publishPlugin(payload: unknown, context: PluginMutationContext) {
   const parsed = pluginPublishSchema.parse(payload ?? {});
   if (!isDatabaseEnabled) {
-    throw new Error("Database is not available");
+    throw unavailable("Database unavailable");
   }
 
   const derivedSlug = slugify(parsed.slug ?? parsed.name).slice(0, 191);
@@ -190,7 +222,7 @@ export async function listPlugins(options: PluginListOptions = {}) {
 export async function registerExtension(payload: unknown, context: ExtensionMutationContext) {
   const parsed = extensionRegistrationSchema.parse(payload ?? {});
   if (!isDatabaseEnabled) {
-    throw new Error("Database is not available");
+    throw unavailable("Database unavailable");
   }
 
   const plugin = await prisma.plugin.findUnique({
@@ -203,7 +235,7 @@ export async function registerExtension(payload: unknown, context: ExtensionMuta
   });
 
   if (!plugin) {
-    throw new Error("Plugin not found");
+    throw notFound("Plugin not found");
   }
 
   if (
@@ -211,7 +243,7 @@ export async function registerExtension(payload: unknown, context: ExtensionMuta
     plugin.publisherTenantId &&
     plugin.publisherTenantId !== (context.publisherTenantId ?? null)
   ) {
-    throw new Error("Forbidden");
+    throw forbidden();
   }
 
   try {
@@ -239,7 +271,7 @@ export async function registerExtension(payload: unknown, context: ExtensionMuta
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       logger.warn({ key: parsed.key, pluginId: parsed.pluginId }, "Extension key already exists");
-      throw new Error("Extension key already exists for plugin");
+      throw conflict("Extension key already exists for plugin");
     }
 
     logger.error({ error, pluginId: parsed.pluginId }, "Failed to register extension");
@@ -296,7 +328,7 @@ export async function markPluginInstalled(
   status: PluginInstallStatus = PluginInstallStatus.ACTIVE,
 ) {
   if (!isDatabaseEnabled) {
-    throw new Error("Database is not available");
+    throw unavailable("Database unavailable");
   }
 
   const data = {

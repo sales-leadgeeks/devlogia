@@ -1,36 +1,20 @@
-import { NextRequest, NextResponse } from "next/server";
-import { z } from "zod";
-
-import { auth } from "@/lib/auth";
+import { forbidden, notFound } from "@/lib/api/errors";
+import { route } from "@/lib/api/handler";
 import { getSubmission, updateSubmission } from "@/lib/devportal/submission-store";
+import { idParams } from "@/lib/validations/common";
+import { submissionUpdateSchema } from "@/lib/validations/submission";
 
-const updateSchema = z.object({
-  repoUrl: z.string().url().optional(),
-  version: z.string().min(1).optional(),
-  manifest: z.string().min(1).optional(),
-  scopes: z.array(z.string()).optional(),
-});
-
-export async function PATCH(request: NextRequest, context: { params: Promise<{ id: string }> }) {
-  const { id } = await context.params;
-  const session = await auth();
-  const submission = getSubmission(id);
-
-  if (!submission) {
-    return NextResponse.json({ error: "Submission not found" }, { status: 404 });
-  }
-
-  const ownerId = session?.user?.id ?? "guest";
-  if (submission.ownerId !== ownerId) {
-    return NextResponse.json({ error: "You cannot modify this submission" }, { status: 403 });
-  }
-
-  const body = await request.json().catch(() => null);
-  const parsed = updateSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid update payload" }, { status: 400 });
-  }
-
-  const updated = updateSubmission(id, parsed.data);
-  return NextResponse.json({ submission: updated });
-}
+export const PATCH = route(
+  { access: "session", params: idParams, body: submissionUpdateSchema },
+  ({ user, params: { id }, body }) => {
+    const submission = getSubmission(id);
+    if (!submission) {
+      throw notFound("Submission not found");
+    }
+    if (submission.ownerId !== user.id) {
+      throw forbidden("You cannot modify this submission");
+    }
+    // What was reviewed must be what is approved, so an edit starts the review again.
+    return { submission: updateSubmission(id, { ...body, status: "in_review" }) };
+  },
+);

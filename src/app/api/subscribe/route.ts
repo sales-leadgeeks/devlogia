@@ -1,93 +1,61 @@
-import { NextResponse } from "next/server";
+import { z } from "zod";
 
+import { badGateway, unavailable } from "@/lib/api/errors";
+import { route } from "@/lib/api/handler";
 import { logger } from "@/lib/logger";
-import {
-  buildRateLimitHeaders,
-  checkRateLimit,
-  isRateLimitBypassed,
-  parseRateLimit,
-  resolveRateLimitKey,
-} from "@/lib/ratelimit";
+import { parseRateLimit } from "@/lib/ratelimit";
 
-const provider = (process.env.NEWSLETTER_PROVIDER ?? "").trim().toLowerCase();
-const subscribeRateLimit = parseRateLimit(process.env.SUBSCRIBE_RATE_LIMIT, 10);
-const subscribeRateWindow = parseRateLimit(process.env.SUBSCRIBE_RATE_LIMIT_WINDOW_MS, 60_000);
+const bodySchema = z.object({ email: z.email("Please provide a valid email.").max(191).toLowerCase() });
 
-function isValidEmail(value: string) {
-  return /\S+@\S+\.\S+/.test(value);
+type ProviderRequest = { url: string; authorization: string };
+
+function resolveProvider(): ProviderRequest {
+  const provider = (process.env.NEWSLETTER_PROVIDER ?? "").trim().toLowerCase();
+  if (provider === "buttondown" && process.env.BUTTONDOWN_API_KEY) {
+    return {
+      url: "https://api.buttondown.email/v1/subscribers",
+      authorization: `Token ${process.env.BUTTONDOWN_API_KEY}`,
+    };
+  }
+  if (provider === "resend" && process.env.RESEND_API_KEY && process.env.RESEND_AUDIENCE_ID) {
+    return {
+      url: `https://api.resend.com/audiences/${process.env.RESEND_AUDIENCE_ID}/contacts`,
+      authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+    };
+  }
+  throw unavailable("Newsletter provider is not configured.");
 }
 
-export async function POST(request: Request) {
-  const identifier = resolveRateLimitKey(request, "subscribe-anonymous");
-  const rateKey = `subscribe:${identifier}`;
-  const bypass = isRateLimitBypassed(request);
-  const rateResult = await checkRateLimit(rateKey, subscribeRateLimit, subscribeRateWindow, { bypass });
-  const rateHeaders = buildRateLimitHeaders(rateResult, subscribeRateLimit);
-
-  if (!rateResult.success) {
-    return NextResponse.json({ error: "Too many requests" }, { status: 429, headers: rateHeaders });
-  }
-
-  const body = await request.json().catch(() => null);
-  const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
-
-  if (!isValidEmail(email)) {
-    return NextResponse.json({ error: "Please provide a valid email." }, { status: 400, headers: rateHeaders });
-  }
-
-  if (!provider) {
-    return NextResponse.json({ error: "Newsletter provider is not configured." }, { status: 503, headers: rateHeaders });
-  }
-
-  try {
-    if (provider === "buttondown") {
-      const apiKey = process.env.BUTTONDOWN_API_KEY;
-      if (!apiKey) {
-        return NextResponse.json({ error: "Buttondown API key missing." }, { status: 500, headers: rateHeaders });
-      }
-
-      const response = await fetch("https://api.buttondown.email/v1/subscribers", {
+export const POST = route(
+  {
+    access: "public",
+    body: bodySchema,
+    rateLimit: {
+      name: "subscribe",
+      limit: parseRateLimit(process.env.SUBSCRIBE_RATE_LIMIT, 10),
+      windowMs: parseRateLimit(process.env.SUBSCRIBE_RATE_LIMIT_WINDOW_MS, 60_000),
+    },
+    requiresDatabase: false,
+  },
+  async ({ body }) => {
+    const provider = resolveProvider();
+    let response: Response;
+    try {
+      response = await fetch(provider.url, {
         method: "POST",
-        headers: {
-          Authorization: `Token ${apiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ email }),
+        headers: { Authorization: provider.authorization, "Content-Type": "application/json" },
+        body: JSON.stringify({ email: body.email }),
+        signal: AbortSignal.timeout(10_000),
       });
-
-      if (!response.ok && response.status !== 409) {
-        const detail = await response.text();
-        console.error("Buttondown subscription failed", detail);
-        return NextResponse.json({ error: "Unable to subscribe right now." }, { status: 502, headers: rateHeaders });
-      }
-    } else if (provider === "resend") {
-      const apiKey = process.env.RESEND_API_KEY;
-      const audienceId = process.env.RESEND_AUDIENCE_ID;
-      if (!apiKey || !audienceId) {
-        return NextResponse.json({ error: "Resend configuration incomplete." }, { status: 500, headers: rateHeaders });
-      }
-
-      const response = await fetch(`https://api.resend.com/audiences/${audienceId}/contacts`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ email }),
-      });
-
-      if (!response.ok && response.status !== 409) {
-        const detail = await response.text();
-        console.error("Resend subscription failed", detail);
-        return NextResponse.json({ error: "Unable to subscribe right now." }, { status: 502, headers: rateHeaders });
-      }
-    } else {
-      return NextResponse.json({ error: "Unsupported provider." }, { status: 400, headers: rateHeaders });
+    } catch (error) {
+      throw badGateway("Unable to subscribe right now.", { cause: error });
     }
 
-    return NextResponse.json({ ok: true }, { headers: rateHeaders });
-  } catch (error) {
-    logger.error({ err: error }, "Newsletter subscription failed");
-    return NextResponse.json({ error: "Unable to subscribe right now." }, { status: 500, headers: rateHeaders });
-  }
-}
+    // 409 means already subscribed. Saying so would reveal who reads the newsletter.
+    if (!response.ok && response.status !== 409) {
+      logger.error({ status: response.status }, "Newsletter provider rejected a subscription");
+      throw badGateway("Unable to subscribe right now.");
+    }
+    return { ok: true };
+  },
+);

@@ -1,6 +1,7 @@
 import Stripe from "stripe";
 import type { Prisma } from "@prisma/client";
 
+import { badRequest, notFound, unavailable } from "@/lib/api/errors";
 import { prisma } from "@/lib/prisma";
 import type { TenantPlanTier } from "@/lib/tenant";
 import { tenantConfig } from "@/lib/tenant";
@@ -145,11 +146,11 @@ export async function createStripeCheckoutSession(input: CheckoutSessionInput) {
   const { plan, priceId } = resolvePlanConfiguration(input.plan);
 
   if (plan === "free") {
-    throw new Error("Free plan does not require a Stripe checkout session");
+    throw badRequest("The free plan does not need a checkout");
   }
 
   if (!priceId) {
-    throw new Error(`Stripe price ID is not configured for the ${plan} plan`);
+    throw unavailable(`The ${plan} plan is not available for purchase yet`);
   }
 
   const stripe = getStripeClient();
@@ -182,7 +183,7 @@ export async function createStripeCheckoutSession(input: CheckoutSessionInput) {
 
 export async function createMarketplaceCheckoutSession(input: MarketplaceCheckoutInput) {
   if (input.quantity <= 0) {
-    throw new Error("Quantity must be greater than zero");
+    throw badRequest("Quantity must be greater than zero");
   }
 
   const product = await prisma.product.findUnique({
@@ -191,7 +192,7 @@ export async function createMarketplaceCheckoutSession(input: MarketplaceCheckou
   });
 
   if (!product || !product.active) {
-    throw new Error("Product is not available for purchase");
+    throw notFound("Product is not available for purchase");
   }
 
   const buyerAccount = await ensureStripeCustomer({ tenantId: input.tenantId, email: input.customerEmail });

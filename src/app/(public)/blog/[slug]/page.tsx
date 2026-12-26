@@ -15,7 +15,6 @@ import { FeedbackForm } from "@/components/feedback-form";
 import { KeyHighlights } from "@/components/personalization/KeyHighlights";
 import { PersonalizedFeedSection } from "@/components/personalization/PersonalizedFeedSection";
 import { AudioArticlePlayer } from "@/components/blog/audio-player";
-import { ArticleTranslationControl } from "@/components/blog/article-translation-control";
 import { renderMdx } from "@/lib/mdx";
 import { calculateReadingTime } from "@/lib/reading-time";
 import { buildTagHref, type BlogPostWithRelations } from "@/lib/blog-public";
@@ -299,12 +298,6 @@ export default async function BlogPostPage({ params }: PageProps) {
         <div className="min-w-0">
           <div className="mb-6 space-y-4">
             <AudioArticlePlayer title={post.title} contentMdx={post.contentMdx} />
-            <ArticleTranslationControl
-              postId={post.id}
-              initialTitle={post.title}
-              initialSummary={post.summary ?? ""}
-              initialContentMdx={post.contentMdx}
-            />
           </div>
           <div className="mb-10">
             <KeyHighlights slug={post.slug} />

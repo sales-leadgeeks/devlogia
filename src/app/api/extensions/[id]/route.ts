@@ -1,150 +1,45 @@
-import { NextRequest, NextResponse } from "next/server";
+import type { Prisma } from "@prisma/client";
 
-import { forbidden, unauthorized } from "@/lib/api/responses";
-import { auth } from "@/lib/auth";
-import { can } from "@/lib/rbac";
-import { logger } from "@/lib/logger";
-import { prisma, isDatabaseEnabled } from "@/lib/prisma";
+import { notFound } from "@/lib/api/errors";
+import { route } from "@/lib/api/handler";
+import { recordAuditLog } from "@/lib/audit";
+import { extensionUpdateSchema } from "@/lib/plugins/registry";
+import { prisma } from "@/lib/prisma";
+import { idParams } from "@/lib/validations/common";
 
-type RouteParams = {
-  params: Promise<{ id: string }>;
-};
+const include = {
+  plugin: { select: { id: true, name: true, slug: true, visibility: true } },
+  _count: { select: { usages: true } },
+} satisfies Prisma.ExtensionInclude;
 
-export const dynamic = "force-dynamic";
-
-export async function GET(_request: NextRequest, { params }: RouteParams) {
-  const session = await auth();
-  if (!session?.user) {
-    return unauthorized();
+export const GET = route({ access: "marketplace:view", params: idParams }, async ({ params: { id } }) => {
+  const extension = await prisma.extension.findUnique({ where: { id }, include });
+  if (!extension) {
+    throw notFound("Extension not found");
   }
-  if (!can(session.user, "marketplace:view")) {
-    return forbidden();
-  }
+  return { extension };
+});
 
-  const { id } = await params;
-
-  try {
-    if (!isDatabaseEnabled) {
-      return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
-    }
-
-    const extension = await prisma.extension.findUnique({
-      where: { id },
-      include: {
-        plugin: { select: { id: true, name: true, slug: true, visibility: true } },
-        _count: { select: { usages: true } },
-      },
-    });
-
-    if (!extension) {
-      return NextResponse.json({ error: "Extension not found" }, { status: 404 });
-    }
-
-    return NextResponse.json({ extension }, { status: 200 });
-  } catch (error) {
-    logger.error({ err: error, extensionId: id }, "Failed to load extension");
-    const message = error instanceof Error ? error.message : "Failed to load extension";
-    return NextResponse.json({ error: message }, { status: 500 });
-  }
-}
-
-export async function PATCH(request: NextRequest, { params }: RouteParams) {
-  const session = await auth();
-  if (!session?.user) {
-    return unauthorized();
-  }
-  if (!can(session.user, "marketplace:publish")) {
-    return forbidden();
-  }
-
-  const { id } = await params;
-
-  try {
-    const body = await request.json().catch(() => null);
-    if (!body || typeof body !== "object") {
-      return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
-    }
-
-    if (!isDatabaseEnabled) {
-      return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
-    }
-
-    const allowedFields = new Set(["name", "description", "surface", "runtime", "entrypoint", "configSchema", "sandboxConfig", "metadata", "targetTenantId", "active"]);
-    const updates: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(body as Record<string, unknown>)) {
-      if (!allowedFields.has(key)) {
-        continue;
-      }
-      if (key === "metadata" && typeof value === "object" && !Array.isArray(value)) {
-        updates.metadata = value;
-        continue;
-      }
-      if (key === "sandboxConfig" && typeof value === "object" && !Array.isArray(value)) {
-        updates.sandboxConfig = value;
-        continue;
-      }
-      if (key === "configSchema" && typeof value === "object" && !Array.isArray(value)) {
-        updates.configSchema = value;
-        continue;
-      }
-      if (typeof value === "string" && value.length <= 512) {
-        updates[key] = value.trim();
-      }
-      if (key === "active" && typeof value === "boolean") {
-        updates.active = value;
-      }
-    }
-
-    if (!Object.keys(updates).length) {
-      return NextResponse.json({ error: "No updatable fields provided" }, { status: 400 });
-    }
-
+export const PATCH = route(
+  { access: "marketplace:publish", params: idParams, body: extensionUpdateSchema },
+  async ({ user, params: { id }, body }) => {
     const extension = await prisma.extension.update({
       where: { id },
-      data: updates,
-      include: {
-        plugin: { select: { id: true, name: true, slug: true, visibility: true } },
-        _count: { select: { usages: true } },
-      },
+      data: body as Prisma.ExtensionUncheckedUpdateInput,
+      include,
     });
+    await recordAuditLog({
+      userId: user.id,
+      action: "extension:update",
+      targetId: id,
+      meta: { fields: Object.keys(body) },
+    });
+    return { extension };
+  },
+);
 
-    return NextResponse.json({ extension }, { status: 200 });
-  } catch (error) {
-    logger.error({ err: error, extensionId: id }, "Failed to update extension");
-    const prismaError = error as { code?: string; message?: string };
-    if (prismaError.code === "P2025") {
-      return NextResponse.json({ error: "Extension not found" }, { status: 404 });
-    }
-    const message = error instanceof Error ? error.message : "Failed to update extension";
-    return NextResponse.json({ error: message }, { status: 500 });
-  }
-}
-
-export async function DELETE(_request: NextRequest, { params }: RouteParams) {
-  const session = await auth();
-  if (!session?.user) {
-    return unauthorized();
-  }
-  if (!can(session.user, "marketplace:manage")) {
-    return forbidden();
-  }
-
-  const { id } = await params;
-
-  try {
-    if (!isDatabaseEnabled) {
-      return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
-    }
-
-    await prisma.extension.delete({ where: { id } });
-    return NextResponse.json({ success: true }, { status: 200 });
-  } catch (error) {
-    logger.error({ err: error, extensionId: id }, "Failed to delete extension");
-    const prismaError = error as { code?: string; message?: string };
-    if (prismaError.code === "P2025") {
-      return NextResponse.json({ error: "Extension not found" }, { status: 404 });
-    }
-    const message = error instanceof Error ? error.message : "Failed to delete extension";
-    return NextResponse.json({ error: message }, { status: 500 });
-  }
-}
+export const DELETE = route({ access: "marketplace:manage", params: idParams }, async ({ user, params: { id } }) => {
+  const extension = await prisma.extension.delete({ where: { id } });
+  await recordAuditLog({ userId: user.id, action: "extension:delete", targetId: id, meta: { key: extension.key } });
+  return { success: true };
+});

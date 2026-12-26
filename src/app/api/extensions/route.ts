@@ -1,68 +1,28 @@
-import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 
-import { forbidden, unauthorized } from "@/lib/api/responses";
-import { auth } from "@/lib/auth";
+import { forbidden } from "@/lib/api/errors";
+import { route } from "@/lib/api/handler";
 import { listExtensions, registerExtension } from "@/lib/plugins/registry";
 import { can } from "@/lib/rbac";
-import { logger } from "@/lib/logger";
+import { flagSchema, idSchema } from "@/lib/validations/common";
 
-export const dynamic = "force-dynamic";
+const querySchema = z.object({
+  tenantId: idSchema.optional(),
+  pluginId: idSchema.optional(),
+  includePrivate: flagSchema,
+});
 
-export async function GET(request: NextRequest) {
-  const session = await auth();
-  if (!session?.user) {
-    return unauthorized();
+export const GET = route({ access: "session", query: querySchema }, async ({ user, query }) => {
+  if (query.includePrivate && !can(user, "marketplace:manage")) {
+    throw forbidden();
   }
+  return { extensions: await listExtensions(query) };
+});
 
-  const url = new URL(request.url);
-  const tenantId = url.searchParams.get("tenantId") ?? undefined;
-  const pluginId = url.searchParams.get("pluginId") ?? undefined;
-  const includePrivate = url.searchParams.get("includePrivate") === "true";
-
-  if (includePrivate && !can(session.user, "marketplace:manage")) {
-    return forbidden();
-  }
-
-  try {
-    const extensions = await listExtensions({ tenantId, pluginId, includePrivate });
-    return NextResponse.json({ extensions }, { status: 200 });
-  } catch (error) {
-    logger.error({ error }, "Failed to list extensions");
-    const status = (error as { status?: number }).status ?? 400;
-    const message = error instanceof Error ? error.message : "Invalid request";
-    return NextResponse.json({ error: message }, { status });
-  }
-}
-
-export async function POST(request: NextRequest) {
-  const session = await auth();
-  if (!session?.user) {
-    return unauthorized();
-  }
-
-  if (!can(session.user, "marketplace:publish")) {
-    return forbidden();
-  }
-
-  const raw = await request.json().catch(() => ({}));
-
-  try {
-    const extension = await registerExtension(raw, {
-      actorId: session.user.id,
-      publisherTenantId: typeof raw?.publisherTenantId === "string" ? raw.publisherTenantId : undefined,
-    });
-    return NextResponse.json({ extension }, { status: 201 });
-  } catch (error) {
-    logger.error({ error }, "Failed to register extension");
-    let status = 400;
-    if (error instanceof Error) {
-      if (error.message === "Database is not available") {
-        status = 503;
-      } else if (error.message === "Forbidden") {
-        status = 403;
-      }
-    }
-    const message = error instanceof Error ? error.message : "Invalid request";
-    return NextResponse.json({ error: message }, { status });
-  }
-}
+export const POST = route(
+  { access: "marketplace:publish", body: z.looseObject({ publisherTenantId: idSchema.optional() }) },
+  async ({ user, body }) => {
+    const extension = await registerExtension(body, { actorId: user.id, publisherTenantId: body.publisherTenantId });
+    return Response.json({ extension }, { status: 201 });
+  },
+);

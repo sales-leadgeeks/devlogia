@@ -1,76 +1,46 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { badRequest, notFound } from "@/lib/api/errors";
+import { route } from "@/lib/api/handler";
+import { isDatabaseEnabled, prisma } from "@/lib/prisma";
 import { calculateAudioMetadata } from "@/lib/tts/cleaner";
-import { prisma, isDatabaseEnabled } from "@/lib/prisma";
+import { idSchema, MAX_CONTENT_BODY_BYTES } from "@/lib/validations/common";
 
-const ttsSchema = z.object({
-  postId: z.string().optional(),
-  slug: z.string().optional(),
-  title: z.string().optional(),
-  contentMdx: z.string().optional(),
+const rateLimit = { name: "narration", limit: 30, windowMs: 60_000 } as const;
+
+const referenceSchema = z.object({ postId: idSchema.optional(), slug: z.string().max(191).optional() });
+const bodySchema = referenceSchema.extend({
+  title: z.string().max(300).optional(),
+  contentMdx: z.string().max(500_000).optional(),
 });
 
-export async function POST(request: Request) {
-  const rawBody = await request.json().catch(() => null);
-  const parsed = ttsSchema.safeParse(rawBody);
-
-  if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
-  }
-
-  const { postId, slug } = parsed.data;
-  let { title, contentMdx } = parsed.data;
-
-  if ((postId || slug) && isDatabaseEnabled) {
-    try {
-      const post = await prisma.post.findFirst({
-        where: postId ? { id: postId, status: "PUBLISHED" } : { slug: slug, status: "PUBLISHED" },
-      });
-      if (post) {
-        title = post.title;
-        contentMdx = post.contentMdx;
-      }
-    } catch (error) {
-      console.warn("Failed to fetch post for TTS from DB", error);
-    }
-  }
-
-  if (!title || !contentMdx) {
-    return NextResponse.json({ error: "Missing post title or content" }, { status: 400 });
-  }
-
-  const metadata = calculateAudioMetadata(title, contentMdx);
-
-  return NextResponse.json(metadata);
+function findPublishedPost({ postId, slug }: z.infer<typeof referenceSchema>) {
+  return prisma.post.findFirst({
+    where: { ...(postId ? { id: postId } : { slug }), status: "PUBLISHED" },
+    select: { title: true, contentMdx: true },
+  });
 }
 
-export async function GET(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const postId = searchParams.get("postId");
-  const slug = searchParams.get("slug");
-
-  if (!postId && !slug) {
-    return NextResponse.json({ error: "Specify postId or slug parameter" }, { status: 400 });
+export const GET = route({ access: "public", query: referenceSchema, rateLimit }, async ({ query }) => {
+  if (!query.postId && !query.slug) {
+    throw badRequest("Specify postId or slug parameter");
   }
-
-  if (!isDatabaseEnabled) {
-    return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
+  const post = await findPublishedPost(query);
+  if (!post) {
+    throw notFound("Post not found");
   }
+  return calculateAudioMetadata(post.title, post.contentMdx);
+});
 
-  try {
-    const post = await prisma.post.findFirst({
-      where: postId ? { id: postId, status: "PUBLISHED" } : { slug: slug!, status: "PUBLISHED" },
-    });
-
-    if (!post) {
-      return NextResponse.json({ error: "Post not found" }, { status: 404 });
+/** Narration data for a published post, or for text sent in the request (the editor preview). */
+export const POST = route(
+  { access: "public", body: bodySchema, maxBodyBytes: MAX_CONTENT_BODY_BYTES, rateLimit, requiresDatabase: false },
+  async ({ body }) => {
+    const isReference = Boolean(body.postId || body.slug) && isDatabaseEnabled;
+    const { title, contentMdx } = (isReference ? await findPublishedPost(body) : null) ?? body;
+    if (!title || !contentMdx) {
+      throw badRequest("Missing post title or content");
     }
-
-    const metadata = calculateAudioMetadata(post.title, post.contentMdx);
-    return NextResponse.json(metadata);
-  } catch (error) {
-    console.error("TTS fetch error", error);
-    return NextResponse.json({ error: "Failed to load narration" }, { status: 500 });
-  }
-}
+    return calculateAudioMetadata(title, contentMdx);
+  },
+);

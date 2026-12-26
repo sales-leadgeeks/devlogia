@@ -1,3 +1,4 @@
+import { HttpError } from "@/lib/api/errors";
 import { prisma, isDatabaseEnabled } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 
@@ -143,9 +144,7 @@ export async function applyQuotaUsage(tenantId: string, tokensUsed: number): Pro
   const [limit, currentUsed] = await Promise.all([fetchTenantLimit(tenantId), fetchTenantUsage(tenantId)]);
   const prospective = currentUsed + tokensUsed;
   if (limit !== null && limit > 0 && prospective > limit) {
-    const error = new Error("AI quota exceeded");
-    (error as Error & { status?: number }).status = 402;
-    throw error;
+    throw new HttpError(402, "budget_exceeded", "AI quota exceeded");
   }
   const status = buildStatus(limit, prospective);
   const triggered = calculateThresholdTriggers(limit, currentUsed, prospective);

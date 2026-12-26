@@ -1,51 +1,36 @@
 import { randomBytes } from "node:crypto";
 
-import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { auth } from "@/lib/auth";
-import {
-  buildRateLimitHeaders,
-  checkRateLimit,
-  parseRateLimit,
-  resolveRateLimitKey,
-} from "@/lib/ratelimit";
+import { unauthorized } from "@/lib/api/errors";
+import { route } from "@/lib/api/handler";
+import { parseRateLimit } from "@/lib/ratelimit";
+import { API_KEY_SCOPES } from "@/lib/security/api-key-scopes";
+import { safeEqual } from "@/lib/security/constant-time";
 
-const requestSchema = z.object({
-  scopes: z.array(z.string()).optional(),
-});
+const TOKEN_LIFETIME_MS = 60 * 60_000;
 
-export async function POST(request: Request) {
-  const session = await auth();
-  const userId = session?.user?.id ?? "anonymous";
-  const limit = parseRateLimit(process.env.DEVPORTAL_RATE_LIMIT_RPM, 120);
-  const rateKey = `devportal:playground:${userId}:${resolveRateLimitKey(request, userId)}`;
-  const rate = await checkRateLimit(rateKey, limit, 60_000);
-  const rateHeaders = buildRateLimitHeaders(rate, limit);
-
-  if (!rate.success) {
-    return NextResponse.json({ error: "Sandbox token rate limit exceeded" }, { status: 429, headers: rateHeaders });
-  }
-
-  const sandboxKey = request.headers.get("x-devportal-sandbox-key");
-  const expectedKey = process.env.DEVPORTAL_SANDBOX_API_KEY;
-  if (expectedKey && sandboxKey && sandboxKey !== expectedKey) {
-    return NextResponse.json({ error: "Invalid sandbox key" }, { status: 401 });
-  }
-
-  const body = await request.json().catch(() => ({}));
-  const payload = requestSchema.safeParse(body);
-  const now = Date.now();
-  const expiresAt = new Date(now + 60 * 60 * 1000).toISOString();
-
-  const token = randomBytes(24).toString("hex");
-
-  return NextResponse.json(
-    {
-      token,
-      expiresAt,
-      scopes: payload.success ? payload.data.scopes ?? [] : [],
+export const POST = route(
+  {
+    access: "optional",
+    body: z.object({ scopes: z.array(z.enum(API_KEY_SCOPES)).max(API_KEY_SCOPES.length).default([]) }),
+    rateLimit: {
+      name: "devportal-token",
+      limit: parseRateLimit(process.env.DEVPORTAL_RATE_LIMIT_RPM, 120),
+      windowMs: 60_000,
+      by: "user",
     },
-    { headers: rateHeaders },
-  );
-}
+    requiresDatabase: false,
+  },
+  ({ request, body }) => {
+    const presented = request.headers.get("x-devportal-sandbox-key");
+    if (process.env.DEVPORTAL_SANDBOX_API_KEY && presented && !safeEqual(presented, process.env.DEVPORTAL_SANDBOX_API_KEY)) {
+      throw unauthorized("Invalid sandbox key");
+    }
+    return {
+      token: randomBytes(24).toString("hex"),
+      expiresAt: new Date(Date.now() + TOKEN_LIFETIME_MS).toISOString(),
+      scopes: body.scopes,
+    };
+  },
+);

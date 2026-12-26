@@ -1,221 +1,90 @@
-import { createHash } from "node:crypto";
-
-import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { resolveAIProvider } from "@/lib/ai/provider";
-import {
-  cacheDeterministicResult,
-  enforceCreatorRateLimit,
-  enforceMonthlyBudget,
-  getDeterministicCache,
-  maskSensitiveContent,
-  moderateContent,
-  recordAIUsage,
-  recordAuditLog,
-} from "@/lib/ai/guardrails";
-import { type SeoSuggestion } from "@/lib/ai/types";
-import { generateEmbedding, cosineSimilarity } from "@/lib/ai/embeddings";
-import { auth } from "@/lib/auth";
-import { buildRateLimitHeaders, type RateLimitResult } from "@/lib/ratelimit";
-import { prisma, isDatabaseEnabled } from "@/lib/prisma";
-import { can } from "@/lib/rbac";
+import { cosineSimilarity, generateEmbedding } from "@/lib/ai/embeddings";
+import { authorizeAIPost, requireAI, runAITask } from "@/lib/ai/task";
+import type { SeoSuggestion, SEOValidation } from "@/lib/ai/types";
+import { route } from "@/lib/api/handler";
+import { ensureUniqueSlug } from "@/lib/cms/slugs";
+import { logger } from "@/lib/logger";
+import { prisma } from "@/lib/prisma";
 import { slugify } from "@/lib/utils";
+import { AI_MAX_BODY_BYTES, aiContentSchema, aiSummarySchema, aiTitleSchema } from "@/lib/validations/ai";
+import { idSchema } from "@/lib/validations/common";
 
-const requestSchema = z.object({
-  postId: z.string().optional(),
-  title: z.string().min(3),
-  summary: z.string().optional(),
-  content: z.string().min(20),
-  language: z.string().optional(),
+const bodySchema = z.object({
+  postId: idSchema.optional(),
+  title: aiTitleSchema,
+  summary: aiSummarySchema,
+  content: aiContentSchema.min(20),
+  language: z.string().max(35).optional(),
 });
 
-export async function POST(request: Request) {
-  const providerName = (process.env.AI_PROVIDER || "none").toLowerCase();
-  if (providerName === "none") {
-    return NextResponse.json({ error: "AI assistant disabled" }, { status: 503 });
-  }
+/** Above this cosine similarity two titles compete for the same searches. */
+const SIMILAR_TITLE_THRESHOLD = 0.82;
+const COMPARED_TITLES = 50;
 
-  const session = await auth();
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-  if (!can(session.user, "ai:use")) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
-
-  const rawBody = await request.json().catch(() => null);
-  const parsed = requestSchema.safeParse(rawBody);
-  if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
-  }
-  const payload = parsed.data;
-
-  const rateLimit = await enforceCreatorRateLimit(session.user.id);
-  if (!rateLimit.success) {
-    return NextResponse.json({ error: "AI rate limit exceeded" }, { status: 429, headers: buildRateLimitHeaders(rateLimit, 30) });
-  }
-
-  const provider = resolveAIProvider();
-  const cacheKey = createHash("sha1").update(JSON.stringify(payload)).digest("hex");
-  const cached = await getDeterministicCache<{ suggestion: SeoSuggestion; usage: { tokensIn: number; tokensOut: number; costUsd: number } }>(`seo:${cacheKey}`);
-  if (cached) {
-    const response = await buildSeoResponse({
-      suggestion: cached.suggestion,
-      usage: cached.usage,
-      rateLimit,
-      cached: true,
-    });
-    return response;
-  }
-
-  const masked = maskSensitiveContent(`${payload.title}\n${payload.summary ?? ""}\n${payload.content}`);
-  const moderation = await moderateContent(masked, "prompt");
-  if (moderation.flagged) {
-    await recordAuditLog({
-      userId: session.user.id,
-      postId: payload.postId,
+export const POST = route(
+  {
+    access: "ai:use",
+    apiKeyScope: "ai:use",
+    precondition: requireAI,
+    body: bodySchema,
+    maxBodyBytes: AI_MAX_BODY_BYTES,
+  },
+  async ({ user, body }) => {
+    await authorizeAIPost(user, body.postId);
+    const { result, cached, headers } = await runAITask({
+      user,
+      postId: body.postId,
       task: "seo",
-      prompt: masked,
-      model: providerName,
-      provider: providerName,
-      tokens: 0,
-      moderated: true,
-    });
-    return NextResponse.json({ error: "Request blocked by moderation" }, { status: 422 });
-  }
-
-  try {
-    const result = await provider.optimizeSeo(payload);
-    const suggestion = await ensureSeoValidity(result.suggestion, payload.postId);
-    const budget = await enforceMonthlyBudget({ userId: session.user.id, additionalCost: result.usage.costUsd });
-
-    await cacheDeterministicResult(`seo:${cacheKey}`, { suggestion, usage: result.usage }, 12 * 3600);
-
-    await recordAIUsage({
-      userId: session.user.id,
-      postId: payload.postId,
-      task: "seo",
-      model: process.env.AI_MODEL_WRITER || process.env.AI_MODEL || "gpt-4o-mini",
-      provider: providerName,
-      usage: result.usage,
+      prompt: `${body.title}\n${body.summary ?? ""}\n${body.content}`,
+      run: (provider) => provider.optimizeSeo(body),
+      output: ({ suggestion }) => `${suggestion.title}\n${suggestion.metaDescription}\n${suggestion.faqs.join("\n")}`,
+      cache: { input: body, ttlSeconds: 12 * 3600 },
     });
 
-    await recordAuditLog({
-      userId: session.user.id,
-      postId: payload.postId,
-      task: "seo",
-      prompt: masked,
-      model: process.env.AI_MODEL_WRITER || process.env.AI_MODEL || "gpt-4o-mini",
-      provider: providerName,
-      tokens: result.usage.tokensIn + result.usage.tokensOut,
-      moderated: false,
-    });
+    // Never cached: whether a slug is free changes with every post.
+    const suggestion = await validateSuggestion(result.suggestion, body.postId);
+    return Response.json({ suggestion, usage: result.usage, cached }, { headers });
+  },
+);
 
-    const response = await buildSeoResponse({
-      suggestion,
-      usage: result.usage,
-      rateLimit,
-      budget,
-    });
+async function validateSuggestion(suggestion: SeoSuggestion, postId: string | undefined) {
+  const slug = slugify(suggestion.slug || suggestion.title).slice(0, 80);
+  const availableSlug = slug ? await ensureUniqueSlug(prisma.post, slug, postId) : slug;
+  const validation: SEOValidation = {
+    slugAvailable: availableSlug === slug,
+    conflictingTitles: await findSimilarTitles(suggestion.title, postId),
+  };
 
-    return response;
-  } catch (error) {
-    console.error("AI SEO optimizer failed", error);
-    return NextResponse.json({ error: "AI request failed" }, { status: 502 });
-  }
-}
-
-async function buildSeoResponse({
-  suggestion,
-  usage,
-  rateLimit,
-  budget,
-  cached = false,
-}: {
-  suggestion: SeoSuggestion & { validation?: { slugAvailable: boolean; conflictingTitles: Array<{ id: string; title: string; similarity: number }> } };
-  usage: { tokensIn: number; tokensOut: number; costUsd: number };
-  rateLimit: RateLimitResult;
-  budget?: Awaited<ReturnType<typeof enforceMonthlyBudget>>;
-  cached?: boolean;
-}) {
-  const response = NextResponse.json({ suggestion, usage, cached }, { status: 200 });
-  response.headers.set("X-AI-Usage-Tokens-In", String(usage.tokensIn ?? 0));
-  response.headers.set("X-AI-Usage-Tokens-Out", String(usage.tokensOut ?? 0));
-  response.headers.set("X-AI-Cost-USD", usage.costUsd ? usage.costUsd.toFixed(6) : "0");
-  Object.entries(buildRateLimitHeaders(rateLimit, 30)).forEach(([key, value]) => response.headers.set(key, value));
-
-  if (budget) {
-    response.headers.set("X-AI-Budget-Limit", String(budget.limit ?? 0));
-    response.headers.set(
-      "X-AI-Budget-Remaining",
-      Number.isFinite(budget.remaining) ? String(Math.max(0, Math.round(budget.remaining))) : "-1",
-    );
-    if (!budget.allowed) {
-      response.headers.set("X-AI-Budget-Status", "exceeded");
-    } else if (budget.limit && budget.limit > 0) {
-      const spent = budget.limit - (budget.remaining ?? 0);
-      if (budget.limit > 0 && spent / budget.limit >= 0.8) {
-        response.headers.set("X-AI-Budget-Status", "warning");
-      }
-    }
-  }
-
-  return response;
-}
-
-async function ensureSeoValidity(suggestion: SeoSuggestion, postId?: string) {
-  const validated = { ...suggestion };
-  validated.title = validated.title.slice(0, 60);
-  validated.metaDescription = validated.metaDescription.slice(0, 155);
-  validated.slug = slugify(validated.slug).slice(0, 80);
-
-  const validation = { slugAvailable: true, conflictingTitles: [] as Array<{ id: string; title: string; similarity: number }> };
-
-  if (isDatabaseEnabled) {
-    try {
-      const existing = await prisma.post.findFirst({
-        where: {
-          slug: validated.slug,
-          NOT: postId ? { id: postId } : undefined,
-        },
-        select: { id: true },
-      });
-      if (existing) {
-        validation.slugAvailable = false;
-        validated.slug = uniqueSlug(validated.slug);
-      }
-
-      const posts = await prisma.post.findMany({
-        where: postId ? { id: { not: postId } } : undefined,
-        select: { id: true, title: true },
-        orderBy: { updatedAt: "desc" },
-        take: 50,
-      });
-      const baseEmbedding = await generateEmbedding(validated.title);
-      const conflicts: Array<{ id: string; title: string; similarity: number }> = [];
-      for (const post of posts) {
-        const targetEmbedding = await generateEmbedding(post.title);
-        const similarity = cosineSimilarity(baseEmbedding.vector, targetEmbedding.vector);
-        if (similarity >= 0.82) {
-          conflicts.push({ id: post.id, title: post.title, similarity: Number(similarity.toFixed(3)) });
-        }
-      }
-      validation.conflictingTitles = conflicts;
-    } catch (error) {
-      console.error("SEO validation failed", error);
-    }
-  }
-
-  return { ...validated, validation } as SeoSuggestion & {
-    validation: {
-      slugAvailable: boolean;
-      conflictingTitles: Array<{ id: string; title: string; similarity: number }>;
-    };
+  return {
+    ...suggestion,
+    title: suggestion.title.slice(0, 60),
+    metaDescription: suggestion.metaDescription.slice(0, 155),
+    slug: availableSlug,
+    validation,
   };
 }
 
-function uniqueSlug(base: string) {
-  const suffix = Date.now().toString(36).slice(-4);
-  return `${base}-${suffix}`;
+async function findSimilarTitles(title: string, postId: string | undefined) {
+  try {
+    const posts = await prisma.post.findMany({
+      where: postId ? { id: { not: postId } } : undefined,
+      select: { id: true, title: true },
+      orderBy: { updatedAt: "desc" },
+      take: COMPARED_TITLES,
+    });
+    const base = await generateEmbedding(title);
+    const compared = await Promise.all(
+      posts.map(async (post) => ({
+        ...post,
+        similarity: Number(cosineSimilarity(base.vector, (await generateEmbedding(post.title)).vector).toFixed(3)),
+      })),
+    );
+    return compared.filter((post) => post.similarity >= SIMILAR_TITLE_THRESHOLD);
+  } catch (error) {
+    // Only a hint for the author, so the suggestion is still useful without it.
+    logger.warn({ err: error }, "Could not compare titles for the SEO suggestion");
+    return [];
+  }
 }

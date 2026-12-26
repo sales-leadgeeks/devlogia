@@ -1,5 +1,6 @@
 import { BillingAccountStatus, Prisma } from "@prisma/client";
 
+import { unavailable } from "@/lib/api/errors";
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import { tenantConfig } from "@/lib/tenant";
@@ -56,7 +57,6 @@ type EnsureConnectAccountOptions = {
   email?: string | null;
   businessName?: string | null;
   businessUrl?: string | null;
-  tosAcceptanceIp?: string | null;
 };
 
 export async function ensureConnectAccount(options: EnsureConnectAccountOptions) {
@@ -66,7 +66,7 @@ export async function ensureConnectAccount(options: EnsureConnectAccountOptions)
   }
 
   if (!tenantConfig.billing.stripeSecretKey) {
-    throw new Error("Stripe secret key must be configured before creating Connect accounts");
+    throw unavailable("Payments are not configured");
   }
 
   const stripe = getStripeClient();
@@ -81,10 +81,6 @@ export async function ensureConnectAccount(options: EnsureConnectAccountOptions)
     metadata: {
       tenantId: options.tenantId,
     },
-    tos_acceptance:
-      options.tosAcceptanceIp && options.tosAcceptanceIp.length > 0
-        ? { ip: options.tosAcceptanceIp, date: Math.floor(Date.now() / 1000) }
-        : undefined,
   });
 
   logger.info({ tenantId: options.tenantId, connectAccountId: created.id }, "Provisioned Stripe Connect account");
@@ -114,7 +110,6 @@ type CreateOnboardingLinkInput = {
   email?: string | null;
   businessName?: string | null;
   businessUrl?: string | null;
-  tosAcceptanceIp?: string | null;
 };
 
 export async function createConnectOnboardingLink(input: CreateOnboardingLinkInput) {
@@ -123,7 +118,6 @@ export async function createConnectOnboardingLink(input: CreateOnboardingLinkInp
     email: input.email,
     businessName: input.businessName,
     businessUrl: input.businessUrl,
-    tosAcceptanceIp: input.tosAcceptanceIp,
   });
 
   if (!account.connectAccountId) {

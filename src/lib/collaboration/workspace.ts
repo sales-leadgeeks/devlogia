@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 
+import { unavailable } from "@/lib/api/errors";
 import { prisma, isDatabaseEnabled } from "@/lib/prisma";
 import { slugify } from "@/lib/utils";
 import { presenceManager } from "@/lib/collaboration/presence";
@@ -44,9 +45,7 @@ export type WorkspaceSummary = Prisma.WorkspaceGetPayload<{
 export async function createWorkspace(payload: unknown) {
   const parsed = workspaceInputSchema.parse(payload ?? {});
   if (!isDatabaseEnabled) {
-    const error = new Error("Database is not available");
-    (error as Error & { status?: number }).status = 503;
-    throw error;
+    throw unavailable("Database unavailable");
   }
   const baseSlug = parsed.slug ? slugify(parsed.slug) : slugify(parsed.name);
   const slug = baseSlug.slice(0, 191);

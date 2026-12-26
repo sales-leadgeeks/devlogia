@@ -10,7 +10,7 @@ type CommentRecord = {
 };
 
 const findManyMock = vi.fn<() => Promise<CommentRecord[]>>(async () => []);
-const findUniquePostMock = vi.fn(async () => ({ id: "post_1" }));
+const findPostMock = vi.fn(async () => ({ id: "post_1" }));
 const createCommentMock = vi.fn<() => Promise<CommentRecord>>(async () => ({
   id: "comment_1",
   postId: "post_1",
@@ -33,7 +33,7 @@ vi.mock("@/lib/prisma", () => ({
       findUnique: vi.fn(),
     },
     post: {
-      findUnique: findUniquePostMock,
+      findFirst: findPostMock,
     },
   },
 }));
@@ -42,9 +42,9 @@ describe("/api/posts/[id]/comments", () => {
   beforeEach(() => {
     dbState.enabled = true;
     findManyMock.mockReset();
-    findUniquePostMock.mockReset();
+    findPostMock.mockReset();
     createCommentMock.mockReset();
-    findUniquePostMock.mockResolvedValue({ id: "post_1" });
+    findPostMock.mockResolvedValue({ id: "post_1" });
   });
 
   test("GET returns list of approved comments", async () => {

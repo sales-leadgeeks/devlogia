@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { loginAsSuperadmin } from "./auth-helper";
 
 const ONE_BY_ONE_PNG_BASE64 =
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR4nGNgYAAAAAMAASsJTYQAAAAASUVORK5CYII=";
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWMwTpsJAAICATMDms/iAAAAAElFTkSuQmCC";
 
 test("admin can upload media and publish with OG", async ({
   page,
@@ -34,6 +34,12 @@ test("admin can upload media and publish with OG", async ({
 
   await expect(page.getByText(/Cover diperbarui/i)).toBeVisible();
   await expect(page.getByLabel("Cover image URL")).toHaveValue(/\/uploads\//);
+
+  // The file did not exist when the app was built, so this also proves runtime uploads are served.
+  const coverUrl = await page.getByLabel("Cover image URL").inputValue();
+  const served = await request.get(coverUrl);
+  expect(served.status()).toBe(200);
+  expect(served.headers()["content-type"]).toBe("image/png");
   await expect(page.getByText(/Terakhir disimpan/i)).toBeVisible();
 
   await page.getByRole("button", { name: /publish/i }).click();

@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/auth", () => ({ auth: mocks.auth }));
 vi.mock("@/lib/prisma", () => ({
+  isDatabaseEnabled: true,
   prisma: { post: { findUnique: mocks.findUnique } },
 }));
 vi.mock("@/lib/ai/provider", () => ({
@@ -25,6 +26,8 @@ vi.mock("@/lib/ai/guardrails", () => ({
   recordAIUsage: mocks.recordAIUsage,
   recordAuditLog: mocks.recordAuditLog,
   maskSensitiveContent: (value: string) => value,
+  getDeterministicCache: vi.fn(async () => null),
+  cacheDeterministicResult: vi.fn(),
 }));
 
 const post = {

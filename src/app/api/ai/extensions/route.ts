@@ -1,66 +1,20 @@
-import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 
-import { forbidden, unauthorized } from "@/lib/api/responses";
-import { auth } from "@/lib/auth";
-import { aiExtensionInputSchema } from "@/lib/ai/extensions";
+import { aiExtensionInputSchema, createAIExtension, listAIExtensions } from "@/lib/ai/extensions";
+import { forbidden } from "@/lib/api/errors";
+import { route } from "@/lib/api/handler";
 import { can } from "@/lib/rbac";
-import { logger } from "@/lib/logger";
-import { createAIExtension, listAIExtensions } from "@/lib/ai/extensions";
+import { flagSchema, idSchema } from "@/lib/validations/common";
 
-export const dynamic = "force-dynamic";
+const querySchema = z.object({ tenantId: idSchema, includeInactive: flagSchema });
 
-export async function GET(request: NextRequest) {
-  const session = await auth();
-  if (!session?.user) {
-    return unauthorized();
+export const GET = route({ access: "ai:extensions:view", query: querySchema }, async ({ user, query }) => {
+  if (query.includeInactive && !can(user, "ai:extensions:manage")) {
+    throw forbidden();
   }
-  if (!can(session.user, "ai:extensions:view")) {
-    return forbidden();
-  }
+  return { extensions: await listAIExtensions(query) };
+});
 
-  const url = new URL(request.url);
-  const tenantId = url.searchParams.get("tenantId");
-  if (!tenantId) {
-    return NextResponse.json({ error: "tenantId query parameter is required" }, { status: 400 });
-  }
-  const includeInactive = url.searchParams.get("includeInactive") === "true";
-  if (includeInactive && !can(session.user, "ai:extensions:manage")) {
-    return forbidden();
-  }
-
-  try {
-    const extensions = await listAIExtensions({ tenantId, includeInactive });
-    return NextResponse.json({ extensions }, { status: 200 });
-  } catch (error) {
-    logger.error({ err: error }, "Failed to list AI extensions");
-    const status = (error as { status?: number }).status ?? 500;
-    const message = error instanceof Error ? error.message : "Failed to load extensions";
-    return NextResponse.json({ error: message }, { status });
-  }
-}
-
-export async function POST(request: NextRequest) {
-  const session = await auth();
-  if (!session?.user) {
-    return unauthorized();
-  }
-  if (!can(session.user, "ai:extensions:manage")) {
-    return forbidden();
-  }
-
-  const payload = await request.json().catch(() => null);
-  const parsed = aiExtensionInputSchema.safeParse(payload ?? {});
-  if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten() }, { status: 422 });
-  }
-
-  try {
-    const extension = await createAIExtension(parsed.data);
-    return NextResponse.json({ extension }, { status: 201 });
-  } catch (error) {
-    logger.error({ err: error }, "Failed to create AI extension");
-    const status = (error as { status?: number }).status ?? 400;
-    const message = error instanceof Error ? error.message : "Invalid request";
-    return NextResponse.json({ error: message }, { status });
-  }
-}
+export const POST = route({ access: "ai:extensions:manage", body: aiExtensionInputSchema }, async ({ body }) =>
+  Response.json({ extension: await createAIExtension(body) }, { status: 201 }),
+);

@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 
+import { notFound, unavailable } from "@/lib/api/errors";
 import { prisma, isDatabaseEnabled } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import { applyQuotaUsage, getTenantQuotaStatus, type QuotaApplicationResult } from "@/lib/ai/quota";
@@ -37,7 +38,7 @@ const extensionListOptionsSchema = z.object({
 
 export type AIExtensionListOptions = z.infer<typeof extensionListOptionsSchema>;
 
-const usageLogSchema = z
+export const usageLogSchema = z
   .object({
     tenantId: z.string().cuid(),
     userId: z.string().cuid(),
@@ -81,9 +82,7 @@ const toJson = (value?: Record<string, unknown>): Prisma.InputJsonValue | undefi
 export async function createAIExtension(payload: unknown): Promise<TenantAIExtension> {
   const parsed = aiExtensionInputSchema.parse(payload ?? {});
   if (!isDatabaseEnabled) {
-    const error = new Error("Database is not available");
-    (error as Error & { status?: number }).status = 503;
-    throw error;
+    throw unavailable("Database unavailable");
   }
 
   const metadata = toJson(parsed.metadata);
@@ -214,9 +213,7 @@ export async function logAIExtensionUsage(payload: unknown): Promise<UsageLogRes
   });
 
   if (!extension) {
-    const error = new Error("Extension is not active or not found for tenant");
-    (error as Error & { status?: number }).status = 404;
-    throw error;
+    throw notFound("Extension is not active or not found for tenant");
   }
 
   const quota = await applyQuotaUsage(parsed.tenantId, parsed.tokensUsed);

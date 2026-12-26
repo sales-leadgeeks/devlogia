@@ -1,40 +1,35 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { logger } from "@/lib/logger";
+import { route } from "@/lib/api/handler";
+import { isDatabaseEnabled, prisma } from "@/lib/prisma";
 
-const telemetrySchema = z.object({
-  event: z.string().min(1),
-  timestamp: z.string().optional(),
-  payload: z.record(z.string(), z.any()).default({}),
+const scalar = z.union([z.string().max(2_000), z.number(), z.boolean(), z.null()]);
+
+/**
+ * Only the events the site sends, with flat values. Anything else an anonymous client could store
+ * here would pollute reports that treat these rows as facts.
+ */
+const eventSchema = z.object({
+  event: z.enum(["page-view", "page-session", "share", "feedback"]),
+  timestamp: z.iso.datetime().optional(),
+  payload: z
+    .record(z.string().max(64), z.union([scalar, z.array(scalar).max(20)]))
+    .refine((payload) => Object.keys(payload).length <= 20, "Too many fields")
+    .default({}),
 });
 
-export async function POST(request: Request) {
-  const prismaModule = await import("@/lib/prisma");
-  const { prisma, isDatabaseEnabled } = prismaModule;
-
-  const json = await request.json().catch(() => ({}));
-  const parsed = telemetrySchema.safeParse(json);
-
-  if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
-  }
-
-  const payload = parsed.data;
-  logger.info({ event: payload.event, payload: payload.payload }, "Telemetry event received");
-
-  if (isDatabaseEnabled) {
-    try {
-      await prisma.auditLog.create({
-        data: {
-          action: `telemetry:${payload.event}`,
-          meta: payload,
-        },
-      });
-    } catch (error) {
-      logger.warn({ err: error }, "Failed to persist telemetry event");
+export const POST = route(
+  {
+    access: "public",
+    body: eventSchema,
+    maxBodyBytes: 8 * 1024,
+    rateLimit: { name: "telemetry", limit: 120, windowMs: 60_000 },
+    requiresDatabase: false,
+  },
+  async ({ body }) => {
+    if (isDatabaseEnabled) {
+      await prisma.auditLog.create({ data: { action: `telemetry:${body.event}`, meta: body } });
     }
-  }
-
-  return NextResponse.json({ status: "accepted" }, { status: 202 });
-}
+    return Response.json({ status: "accepted" }, { status: 202 });
+  },
+);

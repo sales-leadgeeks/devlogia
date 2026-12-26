@@ -35,12 +35,12 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 | 1.2  | Upload content validation | done | `media.test.ts` (magic bytes, EXIF and GPS removed, polyglots, bombs), `uploads.test.ts`; S3 driver checked against a SeaweedFS S3 server with signature verification | Also fixed: uploads were 404 under `next start`, and a storage outage silently switched to local disk |
 | 1.3  | API cache headers | done | `cache-policy.test.ts` covers every API route file; `api-cache-headers.spec.ts` checks the headers of the running production build | Reproduced: authenticated responses were `public, s-maxage=60`, and the config rule also overrode handlers that set `no-store` |
 | 1.4  | Privilege gaps G1 to G14                        | todo   |          |       |
-| 1.5  | API key gaps K1 to K3                           | todo   |          |       |
-| 1.6  | Draft preview access                            | todo   |          |       |
-| 1.7  | Auth self-test and cron secrets                 | todo   |          |       |
+| 1.5  | API key gaps K1 to K3 | done | `api-keys.test.ts` (integration), `api-key-manager.test.ts`: scopes enforced, owner role applied, expiry, rotation race | Keys work on public reads, analytics, AI and federation routes; `posts:write` follows with 2.1 |
+| 1.6  | Draft preview access | done | `/api/draft`, its secret and cookie are gone; the editor only uses signed, 15-minute, per-post preview links |  |
+| 1.7  | Auth self-test and cron secrets | done | `/api/auth/self-test` removed; cron secret in headers only, compared in constant time (`publish-scheduled/route.test.ts`) |  |
 | 1.8  | Account security                                | todo   |          |       |
 | 1.9  | CSP and origin checks                           | todo   |          |       |
-| 1.10 | Input validation and error format               | todo   |          |       |
+| 1.10 | Input validation and error format | doing |  | All handlers except post writes use `route()`; those follow with 2.1 |
 | 1.11 | AI audit-log encryption                         | todo   |          |       |
 | 1.12 | Environment validation                          | todo   |          |       |
 | 2.1  | Post lifecycle state machine                    | todo   |          |       |
@@ -97,6 +97,8 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 - Writers may upload media and see only their own files; viewers may not. Writers need images for their drafts.
 - API keys act as the account that issued them, narrowed by scope. Environment keys have no account, so they only work for read scopes.
 - `viewer` keeps read access to posts and pages (`post:view`, `page:view`) but not to comments, which contain visitor email addresses.
+- `/api/auth/self-test` was removed rather than restricted: signing in tests the same thing.
+- The public on-demand translation button and `/api/posts/translate` were removed: anyone could spend AI budget with it, and the result was never shown. Reviewed translations (5.4) replace them.
 
 ## Owner actions
 

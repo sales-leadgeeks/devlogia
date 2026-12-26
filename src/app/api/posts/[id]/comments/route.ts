@@ -1,96 +1,66 @@
-import { NextResponse } from "next/server";
+import { z } from "zod";
 
+import { badRequest, notFound } from "@/lib/api/errors";
+import { route } from "@/lib/api/handler";
 import { isDatabaseEnabled, prisma } from "@/lib/prisma";
+import { idParams, idSchema } from "@/lib/validations/common";
 
-type RouteParams = {
-  params: Promise<{ id: string }>;
-};
+const publicComment = {
+  id: true,
+  postId: true,
+  parentId: true,
+  authorName: true,
+  content: true,
+  createdAt: true,
+} as const;
 
-export async function GET(_request: Request, { params }: RouteParams) {
-  const { id } = await params;
+const commentSchema = z.object({
+  authorName: z.string("Author name is required").trim().min(1, "Author name is required").max(80),
+  authorEmail: z.email("Valid email address is required").max(191).toLowerCase(),
+  content: z.string("Comment content is required").trim().min(1, "Comment content is required").max(5_000),
+  parentId: idSchema.nullish(),
+});
 
-  if (!isDatabaseEnabled) {
-    return NextResponse.json({ comments: [] });
-  }
-
-  try {
+export const GET = route(
+  { access: "public", params: idParams, requiresDatabase: false },
+  async ({ params: { id } }) => {
+    if (!isDatabaseEnabled) {
+      return { comments: [] };
+    }
     const comments = await prisma.comment.findMany({
       where: { postId: id, status: "APPROVED" },
       orderBy: { createdAt: "asc" },
-      select: {
-        id: true,
-        postId: true,
-        parentId: true,
-        authorName: true,
-        content: true,
-        createdAt: true,
-      },
+      select: publicComment,
     });
+    return { comments };
+  },
+);
 
-    return NextResponse.json({ comments });
-  } catch (error) {
-    console.error(`Failed to fetch comments for post ${id}`, error);
-    return NextResponse.json({ error: "Failed to fetch comments" }, { status: 500 });
-  }
-}
-
-export async function POST(request: Request, { params }: RouteParams) {
-  const { id } = await params;
-
-  if (!isDatabaseEnabled) {
-    return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
-  }
-
-  try {
-    const body = await request.json();
-    const { authorName, authorEmail, content, parentId } = body;
-
-    if (!authorName || typeof authorName !== "string" || !authorName.trim()) {
-      return NextResponse.json({ error: "Author name is required" }, { status: 400 });
+export const POST = route(
+  {
+    access: "public",
+    params: idParams,
+    body: commentSchema,
+    rateLimit: { name: "comments", limit: 5, windowMs: 60_000 },
+  },
+  async ({ params: { id }, body }) => {
+    if (!(await prisma.post.findFirst({ where: { id, status: "PUBLISHED" }, select: { id: true } }))) {
+      throw notFound("Post not found");
     }
-
-    if (!authorEmail || typeof authorEmail !== "string" || !authorEmail.includes("@")) {
-      return NextResponse.json({ error: "Valid email address is required" }, { status: 400 });
-    }
-
-    if (!content || typeof content !== "string" || !content.trim()) {
-      return NextResponse.json({ error: "Comment content is required" }, { status: 400 });
-    }
-
-    const post = await prisma.post.findUnique({ where: { id } });
-    if (!post) {
-      return NextResponse.json({ error: "Post not found" }, { status: 404 });
-    }
-
-    if (parentId) {
-      const parentComment = await prisma.comment.findUnique({ where: { id: parentId } });
-      if (!parentComment || parentComment.postId !== id) {
-        return NextResponse.json({ error: "Parent comment not found" }, { status: 400 });
+    if (body.parentId) {
+      const parent = await prisma.comment.findFirst({
+        where: { id: body.parentId, postId: id, status: "APPROVED" },
+        select: { id: true },
+      });
+      if (!parent) {
+        throw badRequest("The comment you are replying to does not exist");
       }
     }
 
     const comment = await prisma.comment.create({
-      data: {
-        postId: id,
-        parentId: parentId || null,
-        authorName: authorName.trim(),
-        authorEmail: authorEmail.trim().toLowerCase(),
-        content: content.trim(),
-        status: "APPROVED",
-      },
-      select: {
-        id: true,
-        postId: true,
-        parentId: true,
-        authorName: true,
-        content: true,
-        createdAt: true,
-      },
+      data: { ...body, parentId: body.parentId ?? null, postId: id, status: "APPROVED" },
+      select: publicComment,
     });
-
-    return NextResponse.json({ comment }, { status: 201 });
-  } catch (error) {
-    console.error(`Failed to create comment for post ${id}`, error);
-    return NextResponse.json({ error: "Failed to submit comment" }, { status: 500 });
-  }
-}
+    return Response.json({ comment }, { status: 201 });
+  },
+);

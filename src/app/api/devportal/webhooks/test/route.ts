@@ -1,23 +1,21 @@
 import { createHmac, randomBytes } from "node:crypto";
 import { performance } from "node:perf_hooks";
 
-import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { auth } from "@/lib/auth";
-import type { Role } from "@/lib/rbac";
+import { badRequest, conflict, HttpError, unavailable, unprocessable } from "@/lib/api/errors";
+import { route } from "@/lib/api/handler";
+import { logger } from "@/lib/logger";
 import { ReplayStoreUnavailableError, registerNonce } from "@/lib/security/replay-store";
 import { OutboundAddressBlockedError, sendGuardedRequest, validateOutboundUrl } from "@/lib/security/outbound-url";
 
 const requestSchema = z.object({
-  url: z.string().url(),
-  event: z.string().min(1),
+  url: z.url().max(2048),
+  event: z.string().min(1).max(128),
   payload: z.unknown().optional(),
   headers: z.record(z.string(), z.string()).optional(),
   nonce: z.string().min(1).max(128).optional(),
 });
-
-const ALLOWED_ROLES = new Set<Role>(["superadmin", "admin", "tenantAdmin"]);
 
 function getSigningKey() {
   const key = process.env.WEBHOOK_SIGNING_KEY;
@@ -31,49 +29,32 @@ function generateNonce() {
   return randomBytes(12).toString("hex");
 }
 
-function targetNotAllowed() {
-  return NextResponse.json({ error: "Target host not allowed" }, { status: 400 });
-}
+const targetNotAllowed = () => badRequest("Target host not allowed");
 
-export async function POST(request: Request) {
-  const session = await auth();
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-  const role = session.user.role ?? "viewer";
-  if (!ALLOWED_ROLES.has(role)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
-
-  const body = await request.json().catch(() => null);
-  const parsed = requestSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid webhook request" }, { status: 400 });
-  }
-
-  const target = await validateOutboundUrl(parsed.data.url);
+export const POST = route({ access: "webhook:test", body: requestSchema, requiresDatabase: false }, async ({ body }) => {
+  const target = await validateOutboundUrl(body.url);
   if (!target.ok) {
     if (target.reason === "protocol_not_allowed" || target.reason === "invalid_url") {
-      return NextResponse.json({ error: "Target URL not allowed" }, { status: 400 });
+      throw badRequest("Target URL not allowed");
     }
-    return targetNotAllowed();
+    throw targetNotAllowed();
   }
 
   const ttlSeconds = Number(process.env.WEBHOOK_REPLAY_TTL_SEC ?? "300");
   const ttlMs = Number.isFinite(ttlSeconds) && ttlSeconds > 0 ? ttlSeconds * 1000 : 300_000;
-  const nonce = parsed.data.nonce ?? generateNonce();
+  const nonce = body.nonce ?? generateNonce();
 
   let registered: boolean;
   try {
     registered = await registerNonce(nonce, ttlMs);
   } catch (error) {
     if (error instanceof ReplayStoreUnavailableError) {
-      return NextResponse.json({ error: "Replay protection unavailable" }, { status: 503 });
+      throw unavailable("Replay protection unavailable");
     }
     throw error;
   }
   if (!registered) {
-    return NextResponse.json({ error: "Replay detected" }, { status: 409 });
+    throw conflict("Replay detected");
   }
 
   const timestamp = Math.floor(Date.now() / 1000).toString();
@@ -81,13 +62,12 @@ export async function POST(request: Request) {
   try {
     signingKey = getSigningKey();
   } catch (error) {
-    console.error("Webhook signing key missing", error);
-    return NextResponse.json({ error: "Webhook signing key missing" }, { status: 500 });
+    throw new HttpError(500, "internal_error", "Webhook signing key missing", { cause: error });
   }
 
   const envelope = {
-    event: parsed.data.event,
-    payload: parsed.data.payload ?? {},
+    event: body.event,
+    payload: body.payload ?? {},
     timestamp,
     nonce,
   };
@@ -108,7 +88,7 @@ export async function POST(request: Request) {
         "x-devlogia-signature": signature,
         "x-devlogia-timestamp": timestamp,
         "x-devlogia-nonce": nonce,
-        ...parsed.data.headers,
+        ...body.headers,
       },
       body: serialized,
       signal: controller.signal,
@@ -120,20 +100,20 @@ export async function POST(request: Request) {
     const text = response.body;
     const excerpt = text.length > 2000 ? `${text.slice(0, 2000)}…` : text;
 
-    return NextResponse.json({
+    return {
       result: {
         status: response.status,
         latencyMs,
         body: excerpt,
         timestamp: new Date().toISOString(),
       },
-    });
+    };
   } catch (error) {
     clearTimeout(timeout);
     if (error instanceof OutboundAddressBlockedError) {
-      return targetNotAllowed();
+      throw targetNotAllowed();
     }
-    console.error("Failed to dispatch webhook", error);
-    return NextResponse.json({ error: "Failed to dispatch webhook" }, { status: 422 });
+    logger.warn({ err: error }, "Failed to dispatch test webhook");
+    throw unprocessable("Failed to dispatch webhook");
   }
-}
+});

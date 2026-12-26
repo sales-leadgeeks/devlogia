@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 
 const findManyReactionsMock = vi.fn<() => Promise<Array<{ type: string; count: number }>>>(async () => []);
 const upsertReactionMock = vi.fn(async () => ({ id: "pr_1" }));
-const findUniquePostMock = vi.fn(async () => ({ id: "post_1" }));
+const findPostMock = vi.fn(async () => ({ id: "post_1" }));
 
 const dbState = { enabled: true };
 
@@ -16,7 +16,7 @@ vi.mock("@/lib/prisma", () => ({
       upsert: upsertReactionMock,
     },
     post: {
-      findUnique: findUniquePostMock,
+      findFirst: findPostMock,
     },
   },
 }));
@@ -26,9 +26,9 @@ describe("/api/posts/[id]/reactions", () => {
     dbState.enabled = true;
     findManyReactionsMock.mockReset();
     upsertReactionMock.mockReset();
-    findUniquePostMock.mockReset();
+    findPostMock.mockReset();
     findManyReactionsMock.mockResolvedValue([]);
-    findUniquePostMock.mockResolvedValue({ id: "post_1" });
+    findPostMock.mockResolvedValue({ id: "post_1" });
   });
 
   test("GET returns initial zero reaction map", async () => {

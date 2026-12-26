@@ -1,56 +1,27 @@
-import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 
-import { forbidden, unauthorized } from "@/lib/api/responses";
-import { auth } from "@/lib/auth";
+import { route } from "@/lib/api/handler";
 import { createMarketplaceCheckoutSession } from "@/lib/billing/stripe";
-import { logger } from "@/lib/logger";
-import { can } from "@/lib/rbac";
+import { sameSiteUrlSchema } from "@/lib/validations/app-url";
+import { idSchema } from "@/lib/validations/common";
 
-export const dynamic = "force-dynamic";
+const bodySchema = z.object({
+  tenantId: idSchema,
+  productId: idSchema,
+  successUrl: sameSiteUrlSchema,
+  cancelUrl: sameSiteUrlSchema,
+  quantity: z.coerce.number().int().min(1).max(100).default(1),
+  customerEmail: z.email().max(191).optional(),
+});
 
-export async function POST(request: NextRequest) {
-  const session = await auth();
-  if (!session?.user) {
-    return unauthorized();
-  }
-
-  if (!can(session.user, "billing:checkout")) {
-    return forbidden();
-  }
-
-  const body = await request.json().catch(() => ({}));
-  const tenantId = typeof body?.tenantId === "string" ? body.tenantId : null;
-  const productId = typeof body?.productId === "string" ? body.productId : null;
-  const successUrl = typeof body?.successUrl === "string" ? body.successUrl : null;
-  const cancelUrl = typeof body?.cancelUrl === "string" ? body.cancelUrl : null;
-  const quantityRaw = typeof body?.quantity === "number" ? body.quantity : Number.parseInt(body?.quantity ?? "1", 10);
-  const quantity = Number.isFinite(quantityRaw) && quantityRaw > 0 ? quantityRaw : 1;
-
-  if (!tenantId || !productId || !successUrl || !cancelUrl) {
-    return NextResponse.json({ error: "tenantId, productId, successUrl, and cancelUrl are required" }, { status: 400 });
-  }
-
-  try {
-    const checkout = await createMarketplaceCheckoutSession({
-      tenantId,
-      productId,
-      quantity,
-      successUrl,
-      cancelUrl,
-      customerEmail: typeof body?.customerEmail === "string" ? body.customerEmail : undefined,
-    });
-
-    return NextResponse.json(
-      {
-        id: checkout.id,
-        url: checkout.url,
-        expiresAt: checkout.expires_at ? new Date(checkout.expires_at * 1000).toISOString() : null,
-      },
-      { status: 201 },
-    );
-  } catch (error) {
-    logger.error({ error, tenantId, productId }, "Failed to create marketplace checkout session");
-    const message = error instanceof Error ? error.message : "Unable to create checkout session";
-    return NextResponse.json({ error: message }, { status: 400 });
-  }
-}
+export const POST = route({ access: "billing:checkout", body: bodySchema }, async ({ body }) => {
+  const checkout = await createMarketplaceCheckoutSession(body);
+  return Response.json(
+    {
+      id: checkout.id,
+      url: checkout.url,
+      expiresAt: checkout.expires_at ? new Date(checkout.expires_at * 1000).toISOString() : null,
+    },
+    { status: 201 },
+  );
+});

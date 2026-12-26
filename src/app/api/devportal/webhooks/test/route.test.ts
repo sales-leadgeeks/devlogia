@@ -66,7 +66,7 @@ describe("POST /api/devportal/webhooks/test", () => {
     const { POST } = await loadRoute();
     const response = await POST(post({ url: PUBLIC_TARGET, event: "ping" }));
     expect(response.status).toBe(401);
-    expect(await response.json()).toEqual({ error: "Unauthorized" });
+    expect(await response.json()).toEqual({ error: "Unauthorized", code: "unauthorized" });
   });
 
   test("403 for the viewer role", async () => {
@@ -74,7 +74,7 @@ describe("POST /api/devportal/webhooks/test", () => {
     const { POST } = await loadRoute();
     const response = await POST(post({ url: PUBLIC_TARGET, event: "ping" }));
     expect(response.status).toBe(403);
-    expect(await response.json()).toEqual({ error: "Forbidden" });
+    expect(await response.json()).toEqual({ error: "Forbidden", code: "forbidden" });
   });
 
   test.each(["http://127.0.0.1/", "http://169.254.169.254/", "http://[::ffff:127.0.0.1]/", "http://[::ffff:a9fe:a9fe]/"])(
@@ -83,7 +83,7 @@ describe("POST /api/devportal/webhooks/test", () => {
       const { POST } = await loadRoute();
       const response = await POST(post({ url, event: "ping" }));
       expect(response.status).toBe(400);
-      expect(await response.json()).toEqual({ error: "Target host not allowed" });
+      expect(await response.json()).toEqual({ error: "Target host not allowed", code: "invalid_request" });
       expect(sendMock).not.toHaveBeenCalled();
     },
   );
@@ -107,7 +107,7 @@ describe("POST /api/devportal/webhooks/test", () => {
 
     const second = await POST(post({ url: PUBLIC_TARGET, event: "ping", nonce: "n-1" }));
     expect(second.status).toBe(409);
-    expect(await second.json()).toEqual({ error: "Replay detected" });
+    expect(await second.json()).toEqual({ error: "Replay detected", code: "conflict" });
   });
 
   test("Redis NX path detects replays across requests", async () => {
@@ -126,7 +126,7 @@ describe("POST /api/devportal/webhooks/test", () => {
     const { POST } = await loadRoute();
     const response = await POST(post({ url: PUBLIC_TARGET, event: "ping" }));
     expect(response.status).toBe(503);
-    expect(await response.json()).toEqual({ error: "Replay protection unavailable" });
+    expect(await response.json()).toEqual({ error: "Replay protection unavailable", code: "unavailable" });
     expect(sendMock).not.toHaveBeenCalled();
   });
 
@@ -136,6 +136,6 @@ describe("POST /api/devportal/webhooks/test", () => {
     const { POST } = await loadRoute();
     const response = await POST(post({ url: PUBLIC_TARGET, event: "ping" }));
     expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({ error: "Target host not allowed" });
+    expect(await response.json()).toEqual({ error: "Target host not allowed", code: "invalid_request" });
   });
 });
