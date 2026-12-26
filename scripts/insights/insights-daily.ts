@@ -68,7 +68,7 @@ async function main() {
   console.log(`Report saved locally to ${path.join(outputDir, filename)}`);
 
   try {
-    await uploadBuffer(buffer, `insights/${filename}`, contentType);
+    await uploadBuffer({ buffer: Buffer.from(buffer), mimeType: contentType.split(";")[0], extension: "md" });
     console.log("Report uploaded to storage");
   } catch (error) {
     console.warn("Storage upload failed", error);

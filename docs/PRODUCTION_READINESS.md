@@ -31,8 +31,8 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 | 0.2  | Editor schedule field timezone | done | b982a68, 5238036; `datetime-local.test.ts`, `local-time.test.tsx`, the spec above in UTC+7; no hydration errors at 390px and 1440px, light and dark |  |
 | 0.3  | E2E runner exit code, `db:fresh` | done | `db-fresh.test.ts` 10/10; `pnpm db:fresh` run on MySQL and SQLite; `pnpm test:e2e:full -- scheduled` 2/2 | `test:e2e:full` no longer resets the database named in `DATABASE_URL` |
 | 0.4  | Dependency advisories | done | 7709b1b; `pnpm audit --prod` reports 0 critical, 0 high (15 moderate, 3 low); lint, typecheck, 433 unit tests, build and 28/28 E2E pass on the updated versions | Remaining moderate advisories sit in `@sentry/nextjs` 9 build and OpenTelemetry packages, `@tailwindcss/typography` and `uuid`; revisit with 6.1 |
-| 1.1  | Media import by URL | doing |  |  |
-| 1.2  | Upload content validation                       | todo   |          |       |
+| 1.1  | Media import by URL | done | `outbound-url.test.ts` (redirects, DNS rebinding, size, timeout), `uploads.test.ts` (no internal address contacted, viewer denied) | Imports accept images only and give one error for every refused address |
+| 1.2  | Upload content validation | done | `media.test.ts` (magic bytes, EXIF and GPS removed, polyglots, bombs), `uploads.test.ts`; S3 driver checked against a SeaweedFS S3 server with signature verification | Also fixed: uploads were 404 under `next start`, and a storage outage silently switched to local disk |
 | 1.3  | API cache headers | done | `cache-policy.test.ts` covers every API route file; `api-cache-headers.spec.ts` checks the headers of the running production build | Reproduced: authenticated responses were `public, s-maxage=60`, and the config rule also overrode handlers that set `no-store` |
 | 1.4  | Privilege gaps G1 to G14                        | todo   |          |       |
 | 1.5  | API key gaps K1 to K3                           | todo   |          |       |
@@ -93,6 +93,10 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 - Sentry stays on 9.x for now: no critical or high advisory needs the major upgrade. Its peer range stops at Next 15, so 6.1 re-checks this.
 - `pnpm.overrides` raises `effect` and `deepmerge-ts` under `@prisma/config` only, because Prisma 6 pins both exactly and they run in the CLI, not in the app.
 - Playwright is pinned to 1.63.0, not the newest 1.66, because that is the version whose Chromium the sandbox ships, so local results use a matching browser.
+- SVG and HTML-like uploads are refused outright instead of sanitized: no feature needs them, and a sanitizer is a permanent liability.
+- Writers may upload media and see only their own files; viewers may not. Writers need images for their drafts.
+- API keys act as the account that issued them, narrowed by scope. Environment keys have no account, so they only work for read scopes.
+- `viewer` keeps read access to posts and pages (`post:view`, `page:view`) but not to comments, which contain visitor email addresses.
 
 ## Owner actions
 

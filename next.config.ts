@@ -86,7 +86,7 @@ const nextConfig: NextConfig = {
         ],
       },
       {
-        source: "/(.*)\\.(js|css|woff2|ttf|svg|png|jpg|jpeg|gif|webp)",
+        source: "/((?!uploads/).*)\\.(js|css|woff2|ttf|svg|png|jpg|jpeg|gif|webp)",
         headers: [
           {
             key: "Cache-Control",

@@ -13,6 +13,9 @@ import { BlockList, isIP, type LookupFunction } from "node:net";
  *    `lookup` hook that classifies the address actually used for the connection,
  *    which closes the DNS-rebinding window between check and connect. Redirects
  *    are never followed.
+ *
+ * `downloadGuarded` builds on both for fetching files: it re-validates every redirect
+ * and enforces a size and time limit while streaming.
  */
 
 const blockList = new BlockList();
@@ -25,15 +28,23 @@ blockList.addSubnet("127.0.0.0", 8, "ipv4"); // loopback
 blockList.addSubnet("169.254.0.0", 16, "ipv4"); // link-local / cloud metadata
 blockList.addSubnet("172.16.0.0", 12, "ipv4"); // private
 blockList.addSubnet("192.0.0.0", 24, "ipv4"); // IETF protocol assignments
+blockList.addSubnet("192.0.2.0", 24, "ipv4"); // documentation
+blockList.addSubnet("192.88.99.0", 24, "ipv4"); // 6to4 relay
 blockList.addSubnet("192.168.0.0", 16, "ipv4"); // private
 blockList.addSubnet("198.18.0.0", 15, "ipv4"); // benchmarking
+blockList.addSubnet("198.51.100.0", 24, "ipv4"); // documentation
+blockList.addSubnet("203.0.113.0", 24, "ipv4"); // documentation
 blockList.addSubnet("224.0.0.0", 4, "ipv4"); // multicast
-blockList.addAddress("255.255.255.255", "ipv4"); // broadcast
+blockList.addSubnet("240.0.0.0", 4, "ipv4"); // reserved, including broadcast
 
 // IPv6.
-blockList.addAddress("::", "ipv6"); // unspecified
-blockList.addAddress("::1", "ipv6"); // loopback
+blockList.addSubnet("::", 96, "ipv6"); // unspecified, loopback, IPv4-compatible
 blockList.addSubnet("64:ff9b::", 96, "ipv6"); // NAT64 (can embed internal IPv4)
+blockList.addSubnet("64:ff9b:1::", 48, "ipv6"); // local-use NAT64
+blockList.addSubnet("100::", 64, "ipv6"); // discard-only
+blockList.addSubnet("2001::", 32, "ipv6"); // Teredo (embeds IPv4)
+blockList.addSubnet("2001:db8::", 32, "ipv6"); // documentation
+blockList.addSubnet("2002::", 16, "ipv6"); // 6to4 (embeds IPv4)
 blockList.addSubnet("fc00::", 7, "ipv6"); // unique local
 blockList.addSubnet("fe80::", 10, "ipv6"); // link-local
 blockList.addSubnet("fec0::", 10, "ipv6"); // site-local (deprecated)
@@ -248,4 +259,133 @@ export function sendGuardedRequest(url: URL, init: GuardedRequestInit = {}): Pro
     }
     request.end();
   });
+}
+
+export type DownloadFailure =
+  | "not_allowed"
+  | "unreachable"
+  | "timeout"
+  | "too_large"
+  | "too_many_redirects"
+  | "bad_status";
+
+/**
+ * `reason` is for logs and for choosing a status code. Do not show callers the difference between
+ * `not_allowed` and `unreachable`: it would let them map the internal network.
+ */
+export class DownloadError extends Error {
+  constructor(
+    readonly reason: DownloadFailure,
+    options?: ErrorOptions,
+  ) {
+    super(`Download failed: ${reason}`, options);
+    this.name = "DownloadError";
+  }
+}
+
+export type DownloadOptions = {
+  readonly maxBytes: number;
+  /** For the whole download, redirects included. Default 15 s. */
+  readonly timeoutMs?: number;
+  readonly maxRedirects?: number;
+  readonly headers?: Record<string, string>;
+  readonly resolveAll?: ResolveAll;
+  readonly lookup?: LookupFunction;
+};
+
+type Hop = { redirectTo: URL } | { body: Buffer; contentType: string };
+
+function downloadHop(url: URL, options: DownloadOptions, signal: AbortSignal): Promise<Hop> {
+  const transport = url.protocol === "https:" ? https : http;
+
+  return new Promise<Hop>((resolve, reject) => {
+    const request = transport.request(
+      url,
+      {
+        method: "GET",
+        // Identity, so the size limit applies to the bytes that are actually kept.
+        headers: { "Accept-Encoding": "identity", "User-Agent": "Devlogia/1.0", ...options.headers },
+        signal,
+        lookup: options.lookup ?? createGuardedLookup(),
+      },
+      (response) => {
+        const status = response.statusCode ?? 0;
+        const fail = (error: DownloadError) => {
+          response.destroy();
+          reject(error);
+        };
+
+        if ([301, 302, 303, 307, 308].includes(status) && response.headers.location) {
+          response.destroy();
+          try {
+            resolve({ redirectTo: new URL(response.headers.location, url) });
+          } catch (error) {
+            reject(new DownloadError("bad_status", { cause: error }));
+          }
+          return;
+        }
+        if (status < 200 || status >= 300) {
+          fail(new DownloadError("bad_status"));
+          return;
+        }
+        if (Number(response.headers["content-length"]) > options.maxBytes) {
+          fail(new DownloadError("too_large"));
+          return;
+        }
+
+        const chunks: Buffer[] = [];
+        let received = 0;
+        response.on("data", (chunk: Buffer) => {
+          received += chunk.length;
+          if (received > options.maxBytes) {
+            fail(new DownloadError("too_large"));
+            return;
+          }
+          chunks.push(chunk);
+        });
+        response.on("end", () => {
+          resolve({ body: Buffer.concat(chunks), contentType: response.headers["content-type"] ?? "" });
+        });
+        response.on("error", reject);
+      },
+    );
+    request.on("error", reject);
+    request.end();
+  });
+}
+
+/**
+ * Downloads a file from a user-supplied URL. Every hop, redirects included, passes the same
+ * scheme, address and DNS-rebinding checks. Rejects with `DownloadError`.
+ */
+export async function downloadGuarded(rawUrl: string, options: DownloadOptions) {
+  const signal = AbortSignal.timeout(options.timeoutMs ?? 15_000);
+  let next = rawUrl;
+
+  for (let redirects = 0; redirects <= (options.maxRedirects ?? 3); redirects += 1) {
+    const target = await validateOutboundUrl(next, options.resolveAll);
+    if (!target.ok) {
+      throw new DownloadError(target.reason === "host_unresolvable" ? "unreachable" : "not_allowed");
+    }
+
+    let hop: Hop;
+    try {
+      hop = await downloadHop(target.url, options, signal);
+    } catch (error) {
+      if (error instanceof DownloadError) {
+        throw error;
+      }
+      if (error instanceof OutboundAddressBlockedError) {
+        throw new DownloadError("not_allowed", { cause: error });
+      }
+      throw new DownloadError(signal.aborted ? "timeout" : "unreachable", { cause: error });
+    }
+
+    if ("body" in hop) {
+      return { ...hop, url: target.url };
+    }
+    next = hop.redirectTo.toString();
+  }
+
+  throw new DownloadError("too_many_redirects");
 }

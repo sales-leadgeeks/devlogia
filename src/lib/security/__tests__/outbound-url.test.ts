@@ -8,6 +8,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import {
   OutboundAddressBlockedError,
   createGuardedLookup,
+  downloadGuarded,
   isBlockedAddress,
   sendGuardedRequest,
   validateOutboundUrl,
@@ -36,6 +37,11 @@ describe("isBlockedAddress", () => {
     "224.0.0.1",
     "239.255.255.250",
     "255.255.255.255",
+    "240.0.0.1",
+    "192.0.2.1",
+    "198.51.100.7",
+    "203.0.113.9",
+    "192.88.99.1",
     "::",
     "::1",
     "fc00::1",
@@ -45,6 +51,12 @@ describe("isBlockedAddress", () => {
     "fec0::1",
     "ff02::1",
     "64:ff9b::7f00:1",
+    "64:ff9b:1::a00:1",
+    "::7f00:1",
+    "2002:7f00:1::",
+    "2001:0:7f00:1::",
+    "2001:db8::1",
+    "100::1",
     "::ffff:127.0.0.1",
     "::ffff:a9fe:a9fe",
     "::ffff:10.0.0.1",
@@ -209,5 +221,97 @@ describe("sendGuardedRequest", () => {
     };
     const response = await sendGuardedRequest(new URL(`http://redirect.test:${port}/`), { lookup: permissive });
     expect(response).toEqual({ status: 302, body: "moved" });
+  });
+});
+
+describe("downloadGuarded", () => {
+  const servers: http.Server[] = [];
+  let base: string;
+  const publicDns = resolveTo("93.184.216.34");
+  // Stands in for a public server: names pass the checks, connections go to the local one.
+  const lookup = ((_hostname: string, options: { all?: boolean }, callback: (...args: unknown[]) => void) =>
+    options.all ? callback(null, [{ address: "127.0.0.1", family: 4 }]) : callback(null, "127.0.0.1", 4)) as never;
+  const requests: http.IncomingMessage[] = [];
+
+  async function serve(handler: http.RequestListener) {
+    const server = http.createServer((request, response) => {
+      requests.push(request);
+      handler(request, response);
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    servers.push(server);
+    base = `http://files.example:${(server.address() as AddressInfo).port}`;
+  }
+  const download = (path: string, options: Partial<Parameters<typeof downloadGuarded>[1]> = {}) =>
+    downloadGuarded(`${base}${path}`, { maxBytes: 1000, resolveAll: publicDns, lookup, ...options });
+
+  afterEach(async () => {
+    requests.length = 0;
+    await Promise.all(
+      servers.splice(0).map((server) => {
+        server.closeAllConnections();
+        return new Promise((resolve) => server.close(resolve));
+      }),
+    );
+  });
+
+  test("returns the bytes and follows a public redirect", async () => {
+    await serve((request, response) => {
+      if (request.url === "/moved") {
+        response.writeHead(302, { Location: "/final.png" }).end();
+        return;
+      }
+      response.writeHead(200, { "Content-Type": "image/png" }).end("pixels");
+    });
+    const result = await download("/moved");
+    expect(result.body.toString()).toBe("pixels");
+    expect(result.contentType).toBe("image/png");
+    expect(result.url.pathname).toBe("/final.png");
+  });
+
+  test.each([
+    "http://127.0.0.1/admin",
+    "http://169.254.169.254/latest/meta-data/",
+    "http://localhost:6379/",
+    "file:///etc/passwd",
+    "gopher://example.com/",
+  ])("does not follow a redirect to %s", async (location) => {
+    await serve((_request, response) => void response.writeHead(302, { Location: location }).end());
+    const resolveAll = async (hostname: string) => resolveTo(hostname === "localhost" ? "127.0.0.1" : "93.184.216.34")();
+    await expect(download("/", { resolveAll })).rejects.toMatchObject({ reason: "not_allowed" });
+    expect(requests).toHaveLength(1);
+  });
+
+  test("blocks a name that resolves to an internal address only when connecting", async () => {
+    await serve((_request, response) => void response.end("secret"));
+    const rebinding = createGuardedLookup((_hostname, _options, callback) =>
+      callback(null, [{ address: "127.0.0.1", family: 4 }]),
+    );
+    await expect(download("/", { lookup: rebinding })).rejects.toMatchObject({ reason: "not_allowed" });
+    expect(requests).toHaveLength(0);
+  });
+
+  test("stops at the size limit, declared or not", async () => {
+    await serve((request, response) => {
+      if (request.url === "/declared") {
+        response.writeHead(200, { "Content-Length": "5000" }).end("x".repeat(5000));
+        return;
+      }
+      const timer = setInterval(() => response.write("x".repeat(400)), 1);
+      response.on("close", () => clearInterval(timer));
+    });
+    await expect(download("/declared")).rejects.toMatchObject({ reason: "too_large" });
+    await expect(download("/endless")).rejects.toMatchObject({ reason: "too_large" });
+  });
+
+  test("gives up on slow servers, redirect loops and error pages", async () => {
+    await serve((request, response) => {
+      if (request.url === "/loop") response.writeHead(302, { Location: "/loop" }).end();
+      if (request.url === "/error") response.writeHead(500).end();
+    });
+    await expect(download("/slow", { timeoutMs: 50 })).rejects.toMatchObject({ reason: "timeout" });
+    await expect(download("/loop")).rejects.toMatchObject({ reason: "too_many_redirects" });
+    expect(requests.filter((request) => request.url === "/loop")).toHaveLength(4);
+    await expect(download("/error")).rejects.toMatchObject({ reason: "bad_status" });
   });
 });

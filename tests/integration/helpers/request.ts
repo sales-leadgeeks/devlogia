@@ -1,4 +1,5 @@
-type Handler = (request: Request, context?: { params: Promise<unknown> }) => Promise<Response>;
+/** Handlers differ in their params type; `never` accepts all of them. */
+type Handler = (request: Request, context: never) => Promise<Response>;
 
 type CallOptions = {
   readonly method?: string;
@@ -16,7 +17,7 @@ export async function call(handler: Handler, options: CallOptions = {}) {
     headers: { ...(hasBody ? { "Content-Type": "application/json" } : {}), ...options.headers },
     body: hasBody ? (typeof options.body === "string" ? options.body : JSON.stringify(options.body)) : undefined,
   });
-  const response = await handler(request, { params: Promise.resolve(options.params ?? {}) });
+  const response = await handler(request, { params: Promise.resolve(options.params ?? {}) } as never);
   const text = await response.text();
 
   return {
