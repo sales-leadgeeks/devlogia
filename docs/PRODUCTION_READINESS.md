@@ -46,7 +46,7 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 | 2.1  | Post lifecycle state machine | done | `lifecycle.test.ts` (56 cases), `posts.test.ts`, `posts-bulk.test.ts`, `scheduler.test.ts`, `revisions.test.ts` on MySQL; `editorial-workflow.spec.ts` |  |
 | 2.2  | Public visibility filter | done | `visibility.ts` used by every public query; `public-api.test.ts`, `api-keys.test.ts`; migration `20261226110000` checked on a row without a date |  |
 | 2.3  | Webhook delivery through the outbox | done | `outbox.test.ts`: fan-out, backoff, dead letter, replay, four concurrent workers, lease takeover; `webhooks.test.ts`: signature; `/admin/webhooks` viewed at 390px and 1440px |  |
-| 2.4  | Comment moderation                              | todo   |          |       |
+| 2.4  | Comment moderation | done | `comments.test.ts` (15 cases on MySQL), `spam.test.ts`, `comments.spec.ts`; thread, queue and settings viewed at 390px and 1440px | Reply notifications from 5.1 are part of it |
 | 2.5  | Edit-conflict detection and resolution | done | `posts.test.ts` (two simultaneous saves), `editor-workflow.test.tsx` (keep mine, take theirs, combine), `editorial-workflow.spec.ts` (two tabs) |  |
 | 2.6  | Page scheduling, revisions and review | done | `pages.test.ts`; pages share the editor, the review queue and the scheduler with posts; `pages-crud.spec.ts` |  |
 | 3.1  | Full-text search                                | todo   |          |       |
@@ -116,6 +116,8 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 - `uqr` was added for the QR code: it has no dependencies, and an own QR encoder would be more code to maintain.
 - Static and ISR pages keep `'unsafe-inline'` for script elements. Next.js writes page data into inline scripts there. A nonce would make them dynamic, and hashing the finished HTML would also allow whatever was injected into it. Instead they forbid event handlers and eval, and author content is reduced to an allowlist on the server.
 - Embedded code samples run in a sandboxed frame at `/sandbox` without network access.
+- New comments wait for a moderator by default. Owners can let returning commenters or everybody through; comments with signs of spam always wait.
+- Site settings live in one table, `SiteSetting`, with a typed schema and defaults per group.
 
 ## Owner actions
 
