@@ -1,40 +1,33 @@
 import { z } from "zod";
 
-import { notFound } from "@/lib/api/errors";
-import { authorize, route } from "@/lib/api/handler";
-import { recordAuditLog } from "@/lib/audit";
+import { forbidden, notFound } from "@/lib/api/errors";
+import { route, type SessionUser } from "@/lib/api/handler";
+import { moderateComments, type ModerationAction } from "@/lib/comments/service";
 import { prisma } from "@/lib/prisma";
+import { commentStatusSchema } from "@/lib/validations/comment";
 import { idParams } from "@/lib/validations/common";
 
-const updateSchema = z.object({ status: z.enum(["APPROVED", "PENDING", "SPAM"]) });
+const ACTIONS = { APPROVED: "approve", PENDING: "pending", SPAM: "spam" } as const;
+
+async function moderateOne(user: SessionUser, id: string, action: ModerationAction) {
+  const { found, changed } = await moderateComments(user, [id], action);
+  if (found === 0) {
+    throw notFound("Comment not found");
+  }
+  if (changed === 0) {
+    throw forbidden();
+  }
+}
 
 export const PATCH = route(
-  { access: "session", params: idParams, body: updateSchema },
-  async ({ user, params: { id }, body }) => {
-    const comment = await prisma.comment.findUnique({
-      where: { id },
-      select: { status: true, post: { select: { authorId: true } } },
-    });
-    if (!comment) {
-      throw notFound("Comment not found");
-    }
-    authorize(user, "comment:moderate", comment.post);
-
-    const updated = await prisma.comment.update({ where: { id }, data: { status: body.status } });
-    await recordAuditLog({
-      userId: user.id,
-      action: "comment:update_status",
-      targetId: id,
-      meta: { previousStatus: comment.status, newStatus: body.status },
-    });
-
-    return { comment: updated };
+  { access: "session", params: idParams, body: z.object({ status: commentStatusSchema }) },
+  async ({ user, params: { id }, body: { status } }) => {
+    await moderateOne(user, id, ACTIONS[status]);
+    return { comment: await prisma.comment.findUniqueOrThrow({ where: { id } }) };
   },
 );
 
 export const DELETE = route({ access: "comment:delete", params: idParams }, async ({ user, params: { id } }) => {
-  await prisma.comment.delete({ where: { id } });
-  await recordAuditLog({ userId: user.id, action: "comment:delete", targetId: id });
-
+  await moderateOne(user, id, "delete");
   return { success: true };
 });

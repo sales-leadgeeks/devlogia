@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { EditorialCover } from "@/components/blog/editorial-cover";
 import { BookmarkButton } from "@/components/blog/bookmark-button";
 import { CommentSection } from "@/components/blog/comment-section";
+import { isEmailEnabled } from "@/lib/email/transport";
 import { PostReactions } from "@/components/blog/post-reactions";
 import { TableOfContents } from "@/components/blog/table-of-contents";
 import { publiclyVisible } from "@/lib/cms/visibility";
@@ -312,7 +313,7 @@ export default async function BlogPostPage({ params }: PageProps) {
           </div>
           <PostReactions postId={post.id} />
           <FeedbackForm slug={post.slug} />
-          <CommentSection postId={post.id} />
+          <CommentSection postId={post.id} canNotify={isEmailEnabled()} />
         </div>
 
         <aside

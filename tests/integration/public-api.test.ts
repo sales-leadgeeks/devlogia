@@ -28,12 +28,14 @@ afterEach(() => {
 describe("comments", () => {
   const comment = { authorName: "Ann", authorEmail: "Ann@Example.com", content: "Hello" };
 
-  test("returns the comment without the email address", async () => {
+  test("accepts a comment for review and never shows the email address", async () => {
     const post = await published();
     const created = await call(addComment, { params: { id: post.id }, body: comment });
-    expect(created.status).toBe(201);
+    expect(created.status).toBe(202);
     expect(JSON.stringify(created.body)).not.toMatch(/example\.com/i);
+    await prisma.comment.updateMany({ where: { postId: post.id }, data: { status: "APPROVED" } });
     const listed = await call(listComments, { params: { id: post.id } });
+    expect(listed.body.comments).toHaveLength(1);
     expect(JSON.stringify(listed.body)).not.toMatch(/example\.com/i);
   });
 
@@ -55,7 +57,7 @@ describe("comments", () => {
     for (let index = 0; index < 6; index += 1) {
       statuses.push((await call(addComment, { params: { id: post.id }, body: comment })).status);
     }
-    expect(statuses).toEqual([201, 201, 201, 201, 201, 429]);
+    expect(statuses).toEqual([202, 202, 202, 202, 202, 429]);
   });
 });
 

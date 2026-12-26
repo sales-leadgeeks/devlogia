@@ -40,7 +40,7 @@ test.describe("admin console smoke", () => {
     ).toBeVisible();
     for (const status of ["all", "pending", "approved", "spam"]) {
       await expect(
-        page.getByRole("button", { name: new RegExp(`^${status}\\s*\\d*$`, "i") }),
+        page.getByRole("link", { name: new RegExp(`^${status} \\(\\d+\\)$`, "i") }),
       ).toBeVisible();
     }
 

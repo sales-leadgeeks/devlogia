@@ -1,0 +1,42 @@
+import { z } from "zod";
+
+import { prisma } from "@/lib/prisma";
+
+/**
+ * Settings that administrators change while the site runs. Each group is one row in `SiteSetting`.
+ * Fields that are missing in the database, because they are new, get their default.
+ */
+const GROUPS = {
+  comments: z.object({
+    /** Turns new comments off everywhere. Existing ones stay visible. */
+    isOpen: z.boolean().default(true),
+    /**
+     * What appears without a moderator: nothing, comments of people who had one approved before, or
+     * everything that does not look like spam.
+     */
+    autoApprove: z.enum(["never", "returning", "always"]).default("never"),
+    /** Days after publication until a post stops taking comments. Null never closes them. */
+    closeAfterDays: z.number().int().min(1).max(3650).nullable().default(null),
+    /** Sends the author of a post an email when a comment waits for a decision. */
+    notifyAuthors: z.boolean().default(true),
+  }),
+} as const;
+
+export type SettingsGroup = keyof typeof GROUPS;
+export type Settings<G extends SettingsGroup> = z.infer<(typeof GROUPS)[G]>;
+
+export const settingsSchema = <G extends SettingsGroup>(group: G): (typeof GROUPS)[G] => GROUPS[group];
+
+export async function readSettings<G extends SettingsGroup>(group: G): Promise<Settings<G>> {
+  const row = await prisma.siteSetting.findUnique({ where: { key: group } });
+  const parsed = GROUPS[group].safeParse(row?.value ?? {});
+  // A value this version cannot read must not take the site down.
+  return (parsed.success ? parsed.data : GROUPS[group].parse({})) as Settings<G>;
+}
+
+export async function writeSettings<G extends SettingsGroup>(group: G, value: Settings<G>, userId: string) {
+  await prisma.$transaction([
+    prisma.siteSetting.upsert({ where: { key: group }, create: { key: group, value }, update: { value } }),
+    prisma.auditLog.create({ data: { userId, action: "settings:update", targetId: group, meta: value } }),
+  ]);
+}

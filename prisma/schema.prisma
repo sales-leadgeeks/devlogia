@@ -955,21 +955,42 @@ enum CommentStatus {
 }
 
 model Comment {
-  id          String        @id @default(cuid()) @db.VarChar(191)
-  postId      String        @db.VarChar(191)
-  parentId    String?       @db.VarChar(191)
-  authorName  String        @db.VarChar(191)
-  authorEmail String        @db.VarChar(191)
-  content     String        @db.Text
-  status      CommentStatus @default(APPROVED)
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
-  post        Post          @relation(fields: [postId], references: [id], onDelete: Cascade)
-  parent      Comment?      @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
-  replies     Comment[]     @relation("CommentReplies")
+  id              String        @id @default(cuid()) @db.VarChar(191)
+  postId          String        @db.VarChar(191)
+  /// The first comment of the thread. Threads have two levels.
+  parentId        String?       @db.VarChar(191)
+  /// The comment that was answered, which can be a reply itself.
+  replyToId       String?       @db.VarChar(191)
+  authorName      String        @db.VarChar(191)
+  authorEmail     String        @db.VarChar(191)
+  content         String        @db.Text
+  status          CommentStatus @default(PENDING)
+  /// What the spam check noticed, for moderators.
+  flags           String?       @db.VarChar(255)
+  /// The author wants an email when somebody replies.
+  notifyReplies   Boolean       @default(false)
+  /// When the email about this reply was queued, so that it is sent once.
+  replyNotifiedAt DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  post            Post          @relation(fields: [postId], references: [id], onDelete: Cascade)
+  parent          Comment?      @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies         Comment[]     @relation("CommentReplies")
+  replyTo         Comment?      @relation("CommentAnswers", fields: [replyToId], references: [id], onDelete: SetNull)
+  answers         Comment[]     @relation("CommentAnswers")
 
   @@index([postId, status, createdAt])
   @@index([parentId])
+  @@index([replyToId])
+  @@index([status, createdAt])
+  @@index([authorEmail])
+}
+
+/// Settings administrators change while the site runs. See `src/lib/settings.ts`.
+model SiteSetting {
+  key       String   @id @db.VarChar(64)
+  value     Json
+  updatedAt DateTime @updatedAt
 }
 
 model PostReaction {

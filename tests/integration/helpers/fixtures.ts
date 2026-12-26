@@ -47,9 +47,10 @@ export async function createPage(data: Partial<Prisma.PageUncheckedCreateInput> 
   return prisma.page.create({ data: { title: `Title of ${slug}`, slug, contentMdx: "Body text", status: "DRAFT", ...data } });
 }
 
+/** A comment readers can see, unless `data` says otherwise. */
 export async function createComment(postId: string, data: Partial<Prisma.CommentUncheckedCreateInput> = {}) {
   return prisma.comment.create({
-    data: { postId, authorName: "Reader", authorEmail: "reader@example.com", content: "Nice post", ...data },
+    data: { postId, authorName: "Reader", authorEmail: "reader@example.com", content: "Nice post", status: "APPROVED", ...data },
   });
 }
 
