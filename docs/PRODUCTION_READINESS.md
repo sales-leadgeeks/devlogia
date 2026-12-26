@@ -49,16 +49,16 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 | 2.4  | Comment moderation | done | `comments.test.ts` (15 cases on MySQL), `spam.test.ts`, `comments.spec.ts`; thread, queue and settings viewed at 390px and 1440px | Reply notifications from 5.1 are part of it |
 | 2.5  | Edit-conflict detection and resolution | done | `posts.test.ts` (two simultaneous saves), `editor-workflow.test.tsx` (keep mine, take theirs, combine), `editorial-workflow.spec.ts` (two tabs) |  |
 | 2.6  | Page scheduling, revisions and review | done | `pages.test.ts`; pages share the editor, the review queue and the scheduler with posts; `pages-crud.spec.ts` |  |
-| 3.1  | Full-text search                                | todo   |          |       |
-| 3.2  | Pagination, indexes and query plans             | todo   |          |       |
-| 3.3  | Embedding fallback                              | todo   |          |       |
-| 3.4  | Images                                          | todo   |          |       |
-| 3.5  | Caching, Lighthouse, code splitting             | todo   |          |       |
-| 4.1  | Loading, error and not-found states             | todo   |          |       |
-| 4.2  | WCAG 2.2 AA, dialog primitive, axe              | todo   |          |       |
-| 4.3  | Design pass                                     | todo   |          |       |
+| 3.1  | Full-text search | done | `3897862`; `search.test.ts` (ranking, filters, typos, paging on MySQL), `text.test.ts`, `search-and-pagination.spec.ts`; also tried on SQLite | Relevance pages by position, because scores shift with every new post |
+| 3.2  | Pagination, indexes and query plans | done | `pnpm db:seed:large` + slow query log on 10,000 posts: media library 5.5 s → <0.1 s, `/api/admin/posts` 48 MB → one page; slowest request left 0.5 s (two-letter search). `admin-lists.test.ts`, `media-library.test.ts`, `pagination.test.ts` | Telemetry rows share the audit table until 5.6 |
+| 3.3  | Embedding fallback | done | `bc8446a`; `recommendations.test.ts` > without embeddings, `blog-queries.test.ts` > related posts |  |
+| 3.4  | Images | done | `3897862`; `mdx-article.test.tsx` > images, `blog-queries.test.ts` > covers, `uploads.test.ts` (size and preview stored) | Hosts: storage settings plus `IMAGE_HOSTS`. Images uploaded before have no size until the job in 6.2 measures them |
+| 3.5  | Caching, Lighthouse, code splitting | done | Mobile Lighthouse on the production build (performance/accessibility/best practices/SEO): home 92/99/100/100, blog 97/100/100/100, article 97/100/96/100. `caching.spec.ts` (static pages show every change at once). Script size per page: public 192–211 KB, charts and Swagger UI only on their own pages | The article lost best-practice points only because the sandbox blocks unsplash.com |
+| 4.1  | Loading, error and not-found states | done | `error-page.test.tsx`, `error-pages.spec.ts`; screenshots at 390 and 1440 px | Loading states only where a page cannot be missing, so 404 stays 404 |
+| 4.2  | WCAG 2.2 AA, dialog primitive, axe | done | `accessibility.spec.ts`: axe (WCAG 2.2 AA + best practices) finds nothing on 43 pages in two variants; focus trap, Escape, focus return and skip link tested; `dialog.test.tsx` | Swagger UI's own markup is excluded |
+| 4.3  | Design pass | done | Console shell, dashboard, page headers, lists, empty states, dialogs and toasts unified; screenshots at 390 and 1440 px in both themes; no sideways scrolling (`accessibility.spec.ts`) | The landing page follows in 5.10, analytics and insights in 5.6 |
 | 4.4  | Editor split and writing tools | done | `text-edit.test.ts`, `publish-checklist.test.ts`, `editor-workflow.test.tsx`, `editor-tools.spec.ts` (shortcuts with undo, slash menu, paste, library) | Done together with 2.1 because the workflow needed a new editor structure |
-| 4.5  | Role-aware navigation, profile and security     | todo   |          |       |
+| 4.5  | Role-aware navigation, profile and security | done | `navigation.test.ts` (each entry asks for the permission of its page), `account.spec.ts` (profile and security page) | The command palette uses the same list |
 | 5.1  | Reader features                                 | todo   |          |       |
 | 5.2  | Newsletter                                      | todo   |          |       |
 | 5.3  | Site pages and consent                          | todo   |          |       |
@@ -86,6 +86,8 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 | ----- | ------ |
 | 0 | 2026-12-26: lint, typecheck, 433 unit tests, build, OpenAPI, migrations, 28/28 E2E (`CI=1`) and audit pass locally. No CI run: Actions is not enabled on the fork. |
 | 1 | 2026-12-26: lint, typecheck, 1341 tests (74.08% lines), build, OpenAPI, migrations, environment templates, 40/40 E2E (`CI=1`) and audit (0 critical, 0 high) pass locally. |
+| 2 | 2026-12-26: the same checks pass with 1373 tests (74.36% lines) and 41/41 E2E. |
+| 3 | 2026-12-26: the same checks pass with 1460 tests (76.04% lines) and 47/47 E2E. Lighthouse numbers are in row 3.5. |
 
 ## Decisions
 
@@ -118,6 +120,8 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 - Embedded code samples run in a sandboxed frame at `/sandbox` without network access.
 - New comments wait for a moderator by default. Owners can let returning commenters or everybody through; comments with signs of spam always wait.
 - Site settings live in one table, `SiteSetting`, with a typed schema and defaults per group.
+- Lists use keyset cursors with “Newest/Older” links and no page numbers; the browser goes back. Public blog pages keep numbered addresses, because they are cached and crawled
+- The hosted documentation search (Algolia) is removed: it never worked, and five documents fit in the navigation
 
 ## Owner actions
 
