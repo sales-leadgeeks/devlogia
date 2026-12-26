@@ -94,6 +94,8 @@ const PERMISSIONS = {
   "marketplace:manage": { any: MANAGERS },
   "submission:review": { any: MANAGERS },
   "webhook:test": { any: MANAGERS },
+  "webhook:view": { any: ADMINS },
+  "webhook:manage": { any: ADMINS },
   "federation:view": { any: [...MANAGERS, "viewer"] },
 } as const satisfies Record<string, Rule>;
 

@@ -21,6 +21,7 @@ export const ADMIN_NAVIGATION: readonly AdminNavEntry[] = [
   { href: "/admin/analytics", label: "Analytics", action: "analytics:view" },
   { href: "/admin/federation", label: "Federation", action: "federation:view", module: "federation" },
   { href: "/admin/api-keys", label: "API Keys", action: "api_key:view" },
+  { href: "/admin/webhooks", label: "Webhooks", action: "webhook:view" },
   { href: "/admin/users", label: "Users", action: "user:list" },
   { href: "/admin/audit", label: "Audit", action: "audit:view" },
   { href: "/admin/settings", label: "Settings", action: "settings:manage" },

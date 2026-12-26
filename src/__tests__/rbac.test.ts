@@ -77,6 +77,8 @@ const MATRIX: Record<Action, string> = {
   "marketplace:manage": "AAA---",
   "submission:review": "AAA---",
   "webhook:test": "AAA---",
+  "webhook:view": "AA----",
+  "webhook:manage": "AA----",
   "federation:view": "AAA--A",
 };
 

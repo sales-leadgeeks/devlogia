@@ -11,3 +11,9 @@ export const flagSchema = z
 
 /** Upper bound for requests that carry a whole post or page. */
 export const MAX_CONTENT_BODY_BYTES = 2 * 1024 * 1024;
+
+/** Query parameters of every list that is read page by page. `cursor` is the previous `nextCursor`. */
+export const pageQuery = {
+  cursor: z.string().max(500).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+};
