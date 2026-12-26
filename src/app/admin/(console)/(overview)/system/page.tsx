@@ -1,0 +1,102 @@
+import type { Metadata } from "next";
+
+import { DatabaseNotice } from "@/components/admin/DatabaseNotice";
+import { PageHeader } from "@/components/admin/PageHeader";
+import { RunJobButton } from "@/components/admin/RunJobButton";
+import { Badge } from "@/components/ui/badge";
+import { LocalTime } from "@/components/ui/local-time";
+import { readQueues } from "@/lib/admin/system";
+import { requirePageAccess } from "@/lib/auth/page-guard";
+import { listJobs, type JobState } from "@/lib/jobs";
+import { isDatabaseEnabled } from "@/lib/prisma";
+import { can } from "@/lib/rbac";
+import { buildMetadata } from "@/lib/seo";
+
+export const metadata: Metadata = buildMetadata({ title: "System", description: "Scheduled jobs and queues." });
+
+const STATUS = {
+  never: { label: "Never ran", variant: "warning" },
+  running: { label: "Running", variant: "info" },
+  ok: { label: "OK", variant: "success" },
+  failed: { label: "Failed", variant: "danger" },
+  late: { label: "Late", variant: "warning" },
+} as const satisfies Record<JobState["status"], unknown>;
+
+const interval = (minutes: number) =>
+  minutes % 1440 === 0 ? (minutes === 1440 ? "daily" : `every ${minutes / 1440} days`) : minutes % 60 === 0 ? (minutes === 60 ? "hourly" : `every ${minutes / 60} hours`) : `every ${minutes} minutes`;
+
+/** "published: 2, failed: 0" */
+const describe = (summary: unknown) =>
+  summary && typeof summary === "object"
+    ? Object.entries(summary)
+        .map(([name, value]) => `${name.replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`)}: ${value}`)
+        .join(", ")
+    : null;
+
+export default async function SystemPage() {
+  const { user } = await requirePageAccess("system:view");
+  if (!isDatabaseEnabled) {
+    return <DatabaseNotice title="System unavailable" />;
+  }
+  const [jobs, queues] = await Promise.all([listJobs(), readQueues()]);
+  const isSchedulerMissing = jobs.every(({ status }) => status === "never" || status === "late");
+
+  return (
+    <div className="space-y-10">
+      <PageHeader title="System">What the site does in the background, and whether it keeps up.</PageHeader>
+
+      {isSchedulerMissing ? (
+        <p role="alert" className="rounded-xl border border-amber-500/50 bg-amber-500/10 p-4 text-sm">
+          Nothing starts the jobs. Set up a scheduler that calls <code>/api/cron/run</code> every five minutes, see{" "}
+          <code>docs/OPERATIONS.md</code>. Until then, scheduled posts do not appear and failed emails are not repeated.
+        </p>
+      ) : null}
+
+      <section aria-labelledby="jobs" className="space-y-3">
+        <h2 id="jobs" className="text-base font-semibold">
+          Jobs
+        </h2>
+        <ul className="divide-y divide-border rounded-xl border border-border">
+          {jobs.map((job) => (
+            <li key={job.name} className="flex flex-wrap items-center justify-between gap-3 px-4 py-4">
+              <div className="min-w-0 max-w-2xl space-y-1">
+                <p className="flex flex-wrap items-center gap-2 font-medium">
+                  {job.name} <Badge variant={STATUS[job.status].variant}>{STATUS[job.status].label}</Badge>
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  {job.description}, {interval(job.everyMinutes)}.
+                </p>
+                {job.startedAt ? (
+                  <p className="break-words text-xs text-muted-foreground">
+                    Last run <LocalTime value={job.startedAt} />
+                    {job.durationMs === null ? "" : `, ${job.durationMs} ms`}
+                    {job.error ? `. ${job.error}` : describe(job.summary) ? `. ${describe(job.summary)}` : ""}
+                  </p>
+                ) : null}
+              </div>
+              {can(user, "system:manage") ? <RunJobButton name={job.name} /> : null}
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section aria-labelledby="queues" className="space-y-3">
+        <h2 id="queues" className="text-base font-semibold">
+          Queues
+        </h2>
+        <ul className="grid gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-2 xl:grid-cols-4">
+          {queues.map((queue) => (
+            <li key={queue.name} className="bg-card p-5">
+              <p className="text-3xl font-semibold tabular-nums tracking-tight">{queue.waiting}</p>
+              <p className="mt-1 text-sm">{queue.name} due</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {queue.oldestMinutes === null ? "Nothing waits" : `The oldest waits ${queue.oldestMinutes} min`}
+                {queue.dead > 0 ? `, ${queue.dead} given up` : ""}
+              </p>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
+}

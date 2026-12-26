@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import { unauthorized } from "@/lib/api/errors";
 import { route } from "@/lib/api/handler";
 import { safeEqual } from "@/lib/security/constant-time";
@@ -7,8 +9,10 @@ import { safeEqual } from "@/lib/security/constant-time";
  * Query parameters are not accepted: they end up in access logs. Without a configured secret the
  * job only runs outside production, for local testing.
  */
-export function cronRoute(job: () => Promise<object>) {
-  return route({ access: "public" }, async ({ request }) => {
+const paramsSchema = z.object({ job: z.string().max(64).optional() });
+
+export function cronRoute(run: (params: z.infer<typeof paramsSchema>) => Promise<object>) {
+  return route({ access: "public", params: paramsSchema }, async ({ request, params }) => {
     const secret = process.env.CRON_SECRET;
     const presented =
       /^Bearer\s+(.+)$/i.exec(request.headers.get("authorization") ?? "")?.[1] ?? request.headers.get("x-cron-secret");
@@ -17,6 +21,6 @@ export function cronRoute(job: () => Promise<object>) {
       throw unauthorized();
     }
 
-    return { success: true, ...(await job()), timestamp: new Date().toISOString() };
+    return { success: true, ...(await run(params)), timestamp: new Date().toISOString() };
   });
 }
