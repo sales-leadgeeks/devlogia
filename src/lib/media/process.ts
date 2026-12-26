@@ -10,6 +10,8 @@ export type ProcessedFile = {
   readonly extension: string;
   readonly width: number | null;
   readonly height: number | null;
+  /** A tiny version as a data URL, shown while the image loads. */
+  readonly blurDataUrl: string | null;
 };
 
 /** Longest edge kept. Larger originals only cost storage: nothing on the site shows more. */
@@ -55,6 +57,20 @@ async function reencodeImage(buffer: Buffer, mimeType: string) {
   }
 }
 
+/** About 16 pixels wide. The browser stretches and blurs it. */
+export async function createBlurDataUrl(buffer: Buffer) {
+  try {
+    const tiny = await sharp(buffer, { limitInputPixels: MAX_INPUT_PIXELS })
+      .resize({ width: 16, height: 16, fit: "inside" })
+      .webp({ quality: 40 })
+      .toBuffer();
+    return `data:image/webp;base64,${tiny.toString("base64")}`;
+  } catch {
+    // Only decoration.
+    return null;
+  }
+}
+
 /**
  * Checks an upload by its content and returns the bytes to store. Throws an `HttpError` that
  * explains what is wrong with the file.
@@ -79,7 +95,8 @@ export async function processUpload(buffer: Buffer, options: { imagesOnly?: bool
   }
 
   if (!isImage) {
-    return { ...detected, buffer, width: null, height: null };
+    return { ...detected, buffer, width: null, height: null, blurDataUrl: null };
   }
-  return { ...detected, ...(await reencodeImage(buffer, detected.mimeType)) };
+  const image = await reencodeImage(buffer, detected.mimeType);
+  return { ...detected, ...image, blurDataUrl: await createBlurDataUrl(image.buffer) };
 }

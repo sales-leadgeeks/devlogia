@@ -1,26 +1,16 @@
 import Link from "next/link";
 
+import { CoverImage } from "@/components/blog/cover-image";
+import type { PostCard } from "@/lib/blog/queries";
 import { formatDate } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollReveal } from "@/components/ui/scroll-reveal";
 
-export type FeaturedArticleItem = {
-  id: string;
-  slug: string;
-  title: string;
-  summary: string | null;
-  coverUrl: string | null;
-  publishedAt: Date | null;
-  tags: Array<{ tag: { name: string; slug: string } }>;
-};
-
-type FeaturedArticlesProps = {
-  articles: FeaturedArticleItem[];
-};
+type FeaturedArticlesProps = { readonly articles: readonly PostCard[] };
 
 export function FeaturedArticles({ articles }: FeaturedArticlesProps) {
-  if (!articles || articles.length === 0) {
+  if (articles.length === 0) {
     return null;
   }
 
@@ -43,23 +33,16 @@ export function FeaturedArticles({ articles }: FeaturedArticlesProps) {
       </ScrollReveal>
 
       <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        {articles.map((post, index) => (
-          <ScrollReveal key={post.id} direction="up" staggerIndex={index}>
+        {articles.map((post) => (
+          <ScrollReveal key={post.id} direction="up">
             <article className="group interactive-card flex flex-col justify-between h-full rounded-2xl border border-border/80 bg-card p-6 shadow-sm hover:border-primary/40">
               <div className="space-y-4">
-                {post.coverUrl ? (
-                  <div className="aspect-video w-full overflow-hidden rounded-xl bg-muted">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={post.coverUrl}
-                      alt={post.title}
-                      className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
-                    />
-                  </div>
+                {post.cover ? (
+                  <CoverImage cover={post.cover} title={post.title} sizes="(min-width: 1024px) 26rem, (min-width: 640px) 45vw, 88vw" />
                 ) : null}
 
                 <div className="flex flex-wrap gap-1.5">
-                  {post.tags.map(({ tag }) => (
+                  {post.tags.map((tag) => (
                     <Badge key={tag.slug} variant="info" className="text-[10px]">
                       #{tag.name}
                     </Badge>
@@ -81,7 +64,7 @@ export function FeaturedArticles({ articles }: FeaturedArticlesProps) {
 
               <div className="mt-6 flex items-center justify-between border-t border-border/60 pt-4 text-xs">
                 <span className="text-muted-foreground">
-                  {post.publishedAt ? formatDate(post.publishedAt) : "Recently published"}
+                  {formatDate(post.publishedAt)}
                 </span>
                 <Link href={`/blog/${post.slug}`} className="inline-flex items-center gap-1 font-semibold text-primary hover:underline">
                   <span>Read Article</span>

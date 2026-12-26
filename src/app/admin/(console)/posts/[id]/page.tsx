@@ -19,7 +19,7 @@ type PageProps = {
 /** The post and the reader, or null when it does not exist for them. */
 const loadPost = cache(async (id: string) => {
   const { user } = await requirePageAccess("post:view");
-  const post = await prisma.post.findUnique({ where: { id }, include: { tags: { include: { tag: true } } } });
+  const post = await prisma.post.findUnique({ where: { id }, include: { tags: { include: { tag: true } }, series: { select: { title: true } } } });
   return post && can(user, "post:view", post) ? { post, user } : null;
 });
 

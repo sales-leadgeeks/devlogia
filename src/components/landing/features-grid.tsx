@@ -73,8 +73,8 @@ export function FeaturesGrid() {
       </ScrollReveal>
 
       <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        {features.map((feature, index) => (
-          <ScrollReveal key={feature.title} direction="up" staggerIndex={index}>
+        {features.map((feature) => (
+          <ScrollReveal key={feature.title} direction="up">
             <Card className="group interactive-card border-border/80 bg-card hover:border-primary/40 h-full">
               <CardHeader>
                 <div className="mb-2 inline-flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary transition-all duration-300 group-hover:bg-primary group-hover:text-primary-foreground shadow-sm">

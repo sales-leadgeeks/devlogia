@@ -2,348 +2,206 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { EditorialCover } from "@/components/blog/editorial-cover";
+import { AudioArticlePlayer } from "@/components/blog/audio-player";
+import { Avatar } from "@/components/blog/avatar";
 import { BookmarkButton } from "@/components/blog/bookmark-button";
+import { Breadcrumbs } from "@/components/blog/breadcrumbs";
 import { CommentSection } from "@/components/blog/comment-section";
-import { isEmailEnabled } from "@/lib/email/transport";
+import { CoverImage } from "@/components/blog/cover-image";
+import { minutesLabel } from "@/components/blog/post-list";
 import { PostReactions } from "@/components/blog/post-reactions";
+import { SeriesNav } from "@/components/blog/series-nav";
 import { TableOfContents } from "@/components/blog/table-of-contents";
-import { publiclyVisible } from "@/lib/cms/visibility";
-import { extractHeadings } from "@/lib/toc";
-import { RelatedPosts } from "@/components/related-posts";
-import { JsonLd } from "@/components/json-ld";
-import { PostShareSection } from "@/components/post-share-section";
 import { FeedbackForm } from "@/components/feedback-form";
+import { JsonLd } from "@/components/json-ld";
 import { KeyHighlights } from "@/components/personalization/KeyHighlights";
 import { PersonalizedFeedSection } from "@/components/personalization/PersonalizedFeedSection";
-import { AudioArticlePlayer } from "@/components/blog/audio-player";
-import { renderMdx } from "@/lib/mdx";
-import { calculateReadingTime } from "@/lib/reading-time";
-import { buildTagHref, type BlogPostWithRelations } from "@/lib/blog-public";
-import {
-  buildBlogPostingJsonLd,
-  buildBreadcrumbJsonLd,
-  buildMetadata,
-  buildOgImageUrl,
-  siteConfig,
-} from "@/lib/seo";
+import { PostShareSection } from "@/components/post-share-section";
+import { RelatedPosts } from "@/components/related-posts";
+import { isAIEnabled } from "@/lib/ai/task";
+import { authorHref, postHref, tagHref } from "@/lib/blog/links";
+import { getPost, listPosts, listRelatedPosts } from "@/lib/blog/queries";
+import { isEmailEnabled } from "@/lib/email/transport";
+import { renderArticle } from "@/lib/mdx";
+import { buildBlogPostingJsonLd, buildMetadata, buildOgImageUrl, siteConfig } from "@/lib/seo";
 import { formatDate } from "@/lib/utils";
 
-export const revalidate = 60;
+export const revalidate = 300;
 
-type PageProps = {
-  params: Promise<{ slug: string }>;
-};
+type PageProps = { readonly params: Promise<{ slug: string }> };
 
-type PublishedSlug = {
-  slug: string;
-};
+const ARTICLE_ID = "article-text";
+/** The newest posts are built ahead. Older ones are rendered on the first visit and then cached. */
+const PRERENDERED_POSTS = 50;
 
-async function getPost(
-  slug: string,
-  prismaModule?: typeof import("@/lib/prisma"),
-) {
-  const moduleRef = prismaModule ?? (await import("@/lib/prisma"));
-  const { prisma, isDatabaseEnabled } = moduleRef;
+export const generateStaticParams = async () =>
+  (await listPosts({}, 1, PRERENDERED_POSTS)).posts.map(({ slug }) => ({ slug }));
 
-  if (!isDatabaseEnabled) {
-    return null;
-  }
-
-  try {
-    return await prisma.post.findFirst({
-      where: { slug, ...publiclyVisible() },
-      include: { author: true, tags: { include: { tag: true } } },
-    });
-  } catch (error) {
-    console.error(`Failed to load post for slug "${slug}":`, error);
-    return null;
-  }
-}
-
-async function getRelatedPosts(
-  post: BlogPostWithRelations,
-  prismaModule: typeof import("@/lib/prisma"),
-) {
-  const tagSlugs = post.tags.map(({ tag }) => tag.slug);
-  if (tagSlugs.length === 0) {
-    return [];
-  }
-
-  return prismaModule.safeFindMany<BlogPostWithRelations>("post", {
-    where: {
-      ...publiclyVisible(),
-      NOT: { id: post.id },
-      tags: { some: { tag: { slug: { in: tagSlugs } } } },
-    },
-    orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
-    take: 3,
-    include: { author: true, tags: { include: { tag: true } } },
-  });
-}
-
-export async function generateMetadata({
-  params,
-}: PageProps): Promise<Metadata> {
-  const prismaModule = await import("@/lib/prisma");
-  const { slug } = await params;
-
-  if (!prismaModule.isDatabaseEnabled) {
-    return buildMetadata({ title: "Post unavailable" });
-  }
-
-  const post = await getPost(slug, prismaModule);
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const post = await getPost((await params).slug);
   if (!post) {
-    return buildMetadata({ title: "Post not found" });
+    return buildMetadata({ title: "Article not found" });
   }
 
-  const url = `${siteConfig.url}/blog/${post.slug}`;
-  const metaTitle = post.seoTitle || post.title;
-  const metaDescription = post.seoDescription || post.summary || siteConfig.description;
-  const canonicalUrl = post.canonicalUrl || url;
-  const keywords = post.tags.map(({ tag }) => tag.name);
-  const defaultOgImage = buildOgImageUrl({
-    title: post.title,
-    slug: post.slug,
-    tags: post.tags.map(({ tag }) => tag.name),
-    publishedAt: post.publishedAt ?? post.createdAt,
-  });
-  const ogImage = post.ogImageUrl || defaultOgImage;
+  const title = post.seoTitle || post.title;
+  const description = post.seoDescription || post.summary || siteConfig.description;
+  const url = post.canonicalUrl || `${siteConfig.url}${postHref(post.slug)}`;
+  const keywords = post.tags.map(({ name }) => name);
+  const image = post.ogImageUrl || buildOgImageUrl({ title: post.title, slug: post.slug, tags: keywords, publishedAt: post.publishedAt });
 
   return buildMetadata({
-    title: metaTitle,
-    description: metaDescription,
-    alternates: { canonical: canonicalUrl },
+    title,
+    description,
+    alternates: { canonical: url },
     openGraph: {
-      title: metaTitle,
-      description: metaDescription,
-      url: canonicalUrl,
+      title,
+      description,
+      url,
       type: "article",
-      publishedTime: post.publishedAt?.toISOString(),
+      publishedTime: post.publishedAt,
+      modifiedTime: post.updatedAt,
       tags: keywords,
-      images: [
-        {
-          url: ogImage,
-          width: 1200,
-          height: 630,
-          alt: metaTitle,
-        },
-      ],
+      images: [{ url: image, width: 1200, height: 630, alt: title }],
     },
-    twitter: {
-      card: "summary_large_image",
-      title: metaTitle,
-      description: metaDescription,
-      images: [ogImage],
-    },
+    twitter: { card: "summary_large_image", title, description, images: [image] },
     keywords,
   });
 }
 
-export async function generateStaticParams() {
-  const prismaModule = await import("@/lib/prisma");
-
-  if (!prismaModule.isDatabaseEnabled) {
-    return [];
-  }
-
-  try {
-    const posts = await prismaModule.safeFindMany<PublishedSlug>("post", {
-      where: publiclyVisible(),
-      select: { slug: true },
-    });
-
-    return posts.map((post) => ({ slug: post.slug }));
-  } catch (error) {
-    console.error("Failed to load published posts for static params:", error);
-    return [];
-  }
-}
-
 export default async function BlogPostPage({ params }: PageProps) {
-  const prismaModule = await import("@/lib/prisma");
-  const { slug } = await params;
-  const post = await getPost(slug, prismaModule);
-
+  const post = await getPost((await params).slug);
   if (!post) {
-    if (!prismaModule.isDatabaseEnabled) {
-      return (
-        <article className="prose prose-neutral dark:prose-invert">
-          <header className="not-prose mb-6 space-y-2">
-            <h1 className="text-3xl font-semibold tracking-tight">
-              Post unavailable
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              Configure the <code>DATABASE_URL</code> environment variable to
-              load published articles.
-            </p>
-          </header>
-        </article>
-      );
-    }
-
     notFound();
   }
 
-  const content = await renderMdx(post.contentMdx);
-  const relatedPosts = await getRelatedPosts(post, prismaModule);
-  const shareUrl = `${siteConfig.url}/blog/${post.slug}`;
-  const publishedAt = (post.publishedAt ?? post.createdAt).toISOString();
-  const updatedAt = post.updatedAt.toISOString();
-  const breadcrumbs = buildBreadcrumbJsonLd([
-    { name: "Home", url: siteConfig.url },
-    { name: "Blog", url: `${siteConfig.url}/blog` },
-    { name: post.title, url: shareUrl },
+  const [{ content, headings }, related] = await Promise.all([
+    renderArticle(post.contentMdx, { images: post.images, title: post.title }),
+    listRelatedPosts(post.id, 3),
   ]);
-  const blogPosting = buildBlogPostingJsonLd({
-    title: post.title,
-    description: post.summary ?? siteConfig.description,
-    url: shareUrl,
-    publishedAt,
-    updatedAt,
-    keywords: post.tags.map(({ tag }) => tag.name),
-    authorName: post.author?.email ?? siteConfig.author,
-  });
+  const shareUrl = `${siteConfig.url}${postHref(post.slug)}`;
+  const author = post.author.name ?? siteConfig.author;
+  const authorUrl = post.author.name && post.author.slug ? authorHref(post.author.slug) : null;
 
   return (
     <article>
-      <nav
-        aria-label="Breadcrumb"
-        className="mb-8 text-xs font-medium uppercase tracking-[0.16em] text-muted-foreground"
-      >
-        <ol className="flex flex-wrap items-center gap-2">
-          <li>
-            <Link href="/">Home</Link>
-          </li>
-          <li aria-hidden="true" className="text-border">
-            /
-          </li>
-          <li>
-            <Link href="/blog">Journal</Link>
-          </li>
-          <li aria-hidden="true" className="text-border">
-            /
-          </li>
-          <li aria-current="page" className="max-w-56 truncate text-foreground">
-            {post.title}
-          </li>
-        </ol>
-      </nav>
+      <Breadcrumbs
+        items={[
+          { name: "Journal", href: "/blog" },
+          { name: post.title, href: postHref(post.slug) },
+        ]}
+      />
 
-      <header className="mb-12 grid gap-8 lg:grid-cols-[0.9fr_1.1fr] lg:items-center lg:gap-14">
-        <div className="order-2 space-y-6 lg:order-1">
-          <div className="flex flex-wrap items-center gap-3 text-xs font-semibold uppercase tracking-[0.15em] text-primary">
-            <span>{post.tags[0]?.tag.name ?? "Devlogia Journal"}</span>
-            <span
-              className="h-1 w-1 rounded-full bg-border"
-              aria-hidden="true"
-            />
-            <span className="text-muted-foreground">
-              {post.publishedAt ? formatDate(post.publishedAt) : "Draft"}
-            </span>
-          </div>
-          <h1 className="text-balance text-4xl font-semibold leading-[1.03] tracking-[-0.045em] sm:text-6xl lg:text-7xl">
+      <header className="mb-12 mt-8 grid gap-8 lg:grid-cols-[0.9fr_1.1fr] lg:items-center lg:gap-14">
+        <div className="min-w-0 space-y-6">
+          <h1 className="text-balance break-words text-4xl font-semibold leading-[1.05] tracking-[-0.04em] sm:text-5xl lg:text-6xl">
             {post.title}
           </h1>
-          {post.summary ? (
-            <p className="max-w-2xl text-lg leading-8 text-muted-foreground">
-              {post.summary}
-            </p>
-          ) : null}
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-border/70 pt-5 text-sm">
+          {post.summary ? <p className="max-w-2xl text-lg leading-8 text-muted-foreground">{post.summary}</p> : null}
+          <div className="flex items-center gap-3 border-t border-border/70 pt-5 text-sm">
+            <Avatar name={author} url={post.authorAvatarUrl} size={40} />
             <div>
-              <p className="font-semibold text-foreground">
-                Devlogia Editorial
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {post.author?.email ?? siteConfig.author}
+              <p className="font-semibold">{authorUrl ? <Link href={authorUrl}>{author}</Link> : author}</p>
+              <p className="text-muted-foreground">
+                <time dateTime={post.publishedAt}>{formatDate(post.publishedAt)}</time> · {minutesLabel(post.minutes)}
               </p>
             </div>
-            <span className="h-8 w-px bg-border" aria-hidden="true" />
-            <p className="text-muted-foreground">
-              {calculateReadingTime(post.contentMdx).text}
-            </p>
-            {post.tags.length ? (
-              <div className="flex flex-wrap gap-2">
-                {post.tags.slice(0, 3).map(({ tag }) => (
+          </div>
+          {post.tags.length > 0 ? (
+            <ul aria-label="Topics" className="flex flex-wrap gap-2">
+              {post.tags.map((tag) => (
+                <li key={tag.slug}>
                   <Link
-                    key={tag.id}
-                    href={buildTagHref(tag.slug)}
-                    className="rounded-full bg-muted px-3 py-1 text-xs font-medium text-muted-foreground hover:text-foreground hover:no-underline"
+                    href={tagHref(tag.slug)}
+                    className="inline-block rounded-full bg-muted px-3 py-1 text-xs font-medium text-muted-foreground hover:text-foreground hover:no-underline"
                   >
                     {tag.name}
                   </Link>
-                ))}
-              </div>
-            ) : null}
-          </div>
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </div>
-        {post.coverUrl ? (
-          <div className="order-1 aspect-video min-h-[20rem] w-full overflow-hidden rounded-3xl bg-muted shadow-2xl lg:order-2">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={post.coverUrl}
-              alt={post.title}
-              className="h-full w-full object-cover transition-all"
-            />
-          </div>
-        ) : (
-          <EditorialCover
-            title={post.title}
-            eyebrow={post.tags[0]?.tag.name ?? "Featured perspective"}
-            className="order-1 min-h-[24rem] lg:order-2"
-          />
-        )}
+        <CoverImage
+          cover={post.cover}
+          title={post.title}
+          eyebrow={post.tags[0]?.name}
+          sizes="(min-width: 1440px) 46rem, (min-width: 1024px) 52vw, 92vw"
+          isPriority
+          className="rounded-3xl"
+        />
       </header>
 
       <div className="mx-auto grid max-w-6xl gap-10 border-t border-border/70 pt-10 lg:grid-cols-[minmax(0,47rem)_17rem] lg:gap-16">
         <div className="min-w-0">
-          <div className="mb-6 space-y-4">
-            <AudioArticlePlayer title={post.title} contentMdx={post.contentMdx} />
+          <div className="mb-10 space-y-4">
+            <AudioArticlePlayer title={post.title} articleId={ARTICLE_ID} minutes={post.minutes} />
+            {isAIEnabled() ? <KeyHighlights slug={post.slug} /> : null}
+            {post.series ? <SeriesNav series={post.series} currentSlug={post.slug} /> : null}
+            {headings.length > 2 ? (
+              <details className="rounded-2xl border border-border bg-card px-4 py-3 lg:hidden">
+                <summary className="cursor-pointer text-sm font-medium">On this page</summary>
+                <nav aria-label="On this page" className="mt-3">
+                  <TableOfContents headings={headings} />
+                </nav>
+              </details>
+            ) : null}
           </div>
-          <div className="mb-10">
-            <KeyHighlights slug={post.slug} />
-          </div>
-          <div className="prose prose-lg max-w-none prose-neutral prose-headings:scroll-mt-24 prose-headings:tracking-[-0.025em] prose-p:leading-8 prose-a:text-primary prose-pre:rounded-2xl prose-pre:bg-foreground dark:prose-invert">
+          <div
+            id={ARTICLE_ID}
+            className="prose prose-lg prose-neutral max-w-none break-words prose-headings:scroll-mt-24 prose-headings:tracking-[-0.025em] prose-p:leading-8 prose-a:text-primary prose-pre:rounded-2xl dark:prose-invert"
+          >
             {content}
           </div>
-          <div className="mt-12 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-t border-border/70 pt-10">
-            <PostShareSection url={shareUrl} title={post.title} />
-            <BookmarkButton postId={post.id} postTitle={post.title} />
+          <div className="mt-12 border-t border-border/70 pt-10">
+            <PostShareSection url={shareUrl} title={post.title}>
+              <BookmarkButton postId={post.id} postTitle={post.title} />
+            </PostShareSection>
           </div>
+          {post.author.name && post.authorBio ? (
+            <section aria-label="About the author" className="mt-10 flex gap-4 rounded-2xl border border-border p-5">
+              <Avatar name={author} url={post.authorAvatarUrl} size={56} />
+              <div className="space-y-1.5 text-sm leading-6">
+                <p className="font-semibold">{authorUrl ? <Link href={authorUrl}>{author}</Link> : author}</p>
+                <p className="text-muted-foreground">{post.authorBio}</p>
+              </div>
+            </section>
+          ) : null}
           <PostReactions postId={post.id} />
           <FeedbackForm slug={post.slug} />
           <CommentSection postId={post.id} canNotify={isEmailEnabled()} />
         </div>
 
-        <aside
-          className="space-y-6 lg:sticky lg:top-28 lg:self-start"
-          aria-label="Article tools"
-        >
-          <TableOfContents headings={extractHeadings(post.contentMdx)} />
-          <section className="rounded-2xl bg-foreground p-5 text-background">
-            <p className="text-xs font-semibold uppercase tracking-[0.17em] text-background/55">
-              Reading principle
-            </p>
-            <p className="mt-3 text-sm leading-6 text-background/80">
-              Save what is useful. Question what is familiar. Share what moves
-              the work forward.
-            </p>
-          </section>
-        </aside>
+        {headings.length > 0 ? (
+          <nav
+            aria-labelledby="on-this-page"
+            className="hidden max-h-[calc(100dvh-9rem)] overflow-y-auto border-l border-border pl-5 lg:sticky lg:top-28 lg:block lg:self-start"
+          >
+            <h2 id="on-this-page" className="mb-4 text-sm font-semibold">
+              On this page
+            </h2>
+            <TableOfContents headings={headings} />
+          </nav>
+        ) : null}
       </div>
 
-      <div className="mx-auto max-w-6xl">
-        <RelatedPosts posts={relatedPosts} />
-        <div className="mt-10">
-          <PersonalizedFeedSection
-            contextPostId={post.id}
-            title="Continue your reading journey"
-          />
-        </div>
+      <div className="mx-auto mt-14 max-w-6xl space-y-12">
+        <RelatedPosts posts={related} />
+        <PersonalizedFeedSection contextPostId={post.id} title="Based on what you read" excludeIds={related.map(({ id }) => id)} />
       </div>
-      <JsonLd id="breadcrumbs-jsonld" data={breadcrumbs} />
-      <JsonLd id="blogposting-jsonld" data={blogPosting} />
+      <JsonLd
+        id="blogposting-jsonld"
+        data={buildBlogPostingJsonLd({
+          title: post.title,
+          description: post.summary ?? siteConfig.description,
+          url: shareUrl,
+          publishedAt: post.publishedAt,
+          updatedAt: post.updatedAt,
+          keywords: post.tags.map(({ name }) => name),
+          authorName: author,
+          authorUrl: authorUrl ? `${siteConfig.url}${authorUrl}` : undefined,
+          image: post.cover?.url,
+        })}
+      />
     </article>
   );
 }

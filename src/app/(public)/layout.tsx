@@ -6,7 +6,7 @@ import { JsonLd } from "@/components/json-ld";
 import { TelemetryProvider } from "@/components/telemetry-provider";
 import { LandingNavbar } from "@/components/landing/landing-navbar";
 import { CommandPalette } from "@/components/navigation/CommandPalette";
-import { getHiddenBetaHrefs, isBetaModuleEnabled } from "@/lib/feature-flags";
+import { isBetaModuleEnabled } from "@/lib/feature-flags";
 import { billingFrontendEnabled } from "@/lib/features";
 import { buildOrganizationJsonLd, siteConfig } from "@/lib/seo";
 
@@ -18,9 +18,18 @@ export default function PublicLayout({ children }: PublicLayoutProps) {
   const showMarketplace = isBetaModuleEnabled("marketplace");
   const showDeveloperDocs = isBetaModuleEnabled("devportal");
 
+  const paletteLinks = [
+    { href: "/", label: "Home" },
+    { href: "/blog", label: "Journal" },
+    { href: "/blog/tags", label: "Topics" },
+    { href: "/blog/saved", label: "Saved articles" },
+    { href: "/subscribe", label: "Newsletter" },
+    ...(showDeveloperDocs ? [{ href: "/developers", label: "Developer documentation" }] : []),
+  ];
+
   return (
     <TelemetryProvider page="public">
-      <CommandPalette hiddenHrefs={getHiddenBetaHrefs()} />
+      <CommandPalette links={paletteLinks} />
       <div className="flex min-h-screen w-full flex-col">
         <LandingNavbar />
         <main id="main-content" className="flex-1">

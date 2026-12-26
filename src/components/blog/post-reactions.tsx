@@ -1,141 +1,80 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { toast } from "sonner";
 
-import { Button } from "@/components/ui/button";
+import { fetchJson, sendJson } from "@/lib/client/fetch-json";
+import { useAsyncData } from "@/lib/hooks/use-async-data";
+import { cn } from "@/lib/utils";
 
-type ReactionType = "clap" | "heart" | "fire" | "rocket" | "thinking";
-
-type ReactionCounts = Record<ReactionType, number>;
-
-const REACTION_CONFIG: Array<{ type: ReactionType; emoji: string; label: string }> = [
+const REACTIONS = [
   { type: "clap", emoji: "👏", label: "Clap" },
   { type: "heart", emoji: "❤️", label: "Love" },
   { type: "fire", emoji: "🔥", label: "Fire" },
   { type: "rocket", emoji: "🚀", label: "Rocket" },
   { type: "thinking", emoji: "💡", label: "Insightful" },
-];
+] as const;
 
-type PostReactionsProps = {
-  readonly postId: string;
-};
+type ReactionType = (typeof REACTIONS)[number]["type"];
+type Counts = Record<ReactionType, number>;
 
-export function PostReactions({ postId }: PostReactionsProps) {
-  const [counts, setCounts] = useState<ReactionCounts>({
-    clap: 0,
-    heart: 0,
-    fire: 0,
-    rocket: 0,
-    thinking: 0,
-  });
-  const [userClicks, setUserClicks] = useState<Record<ReactionType, number>>({
-    clap: 0,
-    heart: 0,
-    fire: 0,
-    rocket: 0,
-    thinking: 0,
-  });
-  const [isLoading, setIsLoading] = useState(true);
+/** One person can clap more than once, but not without end. */
+const MAX_CLICKS = 10;
+const NONE: Counts = { clap: 0, heart: 0, fire: 0, rocket: 0, thinking: 0 };
 
-  useEffect(() => {
-    let isMounted = true;
-    async function loadReactions() {
-      try {
-        const response = await fetch(`/api/posts/${postId}/reactions`);
-        if (response.ok) {
-          const data = await response.json();
-          if (isMounted && data.reactions) {
-            setCounts(data.reactions);
-          }
-        }
-      } catch (error) {
-        console.error("Failed to load post reactions", error);
-      } finally {
-        if (isMounted) {
-          setIsLoading(false);
-        }
-      }
-    }
+const add = (counts: Counts, type: ReactionType, amount: number) => ({ ...counts, [type]: counts[type] + amount });
 
-    void loadReactions();
-    return () => {
-      isMounted = false;
-    };
-  }, [postId]);
+export function PostReactions({ postId }: { readonly postId: string }) {
+  const url = `/api/posts/${postId}/reactions`;
+  const load = useCallback(
+    async (signal: AbortSignal) => (await fetchJson<{ reactions: Counts }>(url, { signal })).reactions,
+    [url],
+  );
+  const { data } = useAsyncData(load);
+  /** What this reader added since the page was opened. */
+  const [mine, setMine] = useState(NONE);
 
-  async function handleReact(type: ReactionType) {
-    if (userClicks[type] >= 10) {
-      toast.info("Maximum reactions reached for this post!");
+  async function react(type: ReactionType) {
+    if (mine[type] >= MAX_CLICKS) {
+      toast.info("Thank you! That is as much as one person can add.");
       return;
     }
-
-    // Optimistic UI update
-    setCounts((prev) => ({ ...prev, [type]: prev[type] + 1 }));
-    setUserClicks((prev) => ({ ...prev, [type]: prev[type] + 1 }));
-
+    setMine((current) => add(current, type, 1));
     try {
-      const response = await fetch(`/api/posts/${postId}/reactions`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type, amount: 1 }),
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        if (data.reactions) {
-          setCounts(data.reactions);
-        }
-      }
-    } catch (error) {
-      console.error("Failed to send reaction", error);
+      await sendJson("POST", url, { type, amount: 1 });
+    } catch {
+      setMine((current) => add(current, type, -1));
+      toast.error("Your reaction was not saved. Try again.");
     }
-  }
-
-  if (isLoading) {
-    return (
-      <div className="flex items-center gap-2 py-4">
-        <div className="h-8 w-20 animate-pulse rounded-full bg-muted" />
-        <div className="h-8 w-20 animate-pulse rounded-full bg-muted" />
-        <div className="h-8 w-20 animate-pulse rounded-full bg-muted" />
-      </div>
-    );
   }
 
   return (
-    <section aria-label="Post Reactions" className="my-8 rounded-xl border border-border bg-card p-4 shadow-sm">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h3 className="text-sm font-semibold tracking-tight">Enjoyed this article?</h3>
-          <p className="text-xs text-muted-foreground">Give it a clap or reaction to show your feedback.</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {REACTION_CONFIG.map(({ type, emoji, label }) => {
-            const currentCount = counts[type] ?? 0;
-            const clicked = userClicks[type] > 0;
-            return (
-              <Button
-                key={type}
+    <section aria-labelledby="reactions" className="mt-10 space-y-4">
+      <h2 id="reactions" className="text-xl font-semibold tracking-[-0.025em]">
+        What do you think?
+      </h2>
+      <ul className="flex flex-wrap gap-2">
+        {REACTIONS.map(({ type, emoji, label }) => {
+          const count = (data?.[type] ?? 0) + mine[type];
+          return (
+            <li key={type}>
+              <button
                 type="button"
-                variant={clicked ? "default" : "outline"}
-                size="sm"
-                className={`h-9 rounded-full px-3 text-xs transition-transform active:scale-95 ${
-                  clicked ? "bg-primary text-primary-foreground font-semibold" : "hover:bg-accent"
-                }`}
-                onClick={() => void handleReact(type)}
+                onClick={() => void react(type)}
+                className={cn(
+                  "flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-medium transition hover:border-foreground",
+                  mine[type] > 0 ? "border-primary bg-primary/10" : "border-border bg-background",
+                )}
               >
-                <span className="mr-1.5 text-sm">{emoji}</span>
-                <span>{label}</span>
-                {currentCount > 0 ? (
-                  <span className="ml-1.5 rounded-full bg-background/20 px-1.5 py-0.5 text-[10px] font-bold">
-                    {currentCount}
-                  </span>
-                ) : null}
-              </Button>
-            );
-          })}
-        </div>
-      </div>
+                <span aria-hidden="true">{emoji}</span>
+                {label}{" "}
+                {/* Always there, so that nothing moves when the numbers arrive. */}
+                <span className="min-w-4 text-right tabular-nums text-muted-foreground">{count || ""}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }

@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { COMMANDS, findCommands } from "@/components/editor/lib/commands";
 import {
   applyChange,
-  countWords,
   imageMarkdown,
   insertBlock,
   insertLink,
@@ -13,6 +12,7 @@ import {
   type TextChange,
   type TextState,
 } from "@/components/editor/lib/text-edit";
+import { countWords } from "@/lib/markdown/words";
 
 /** "a [b] c": the brackets mark the selection, "|" a cursor. */
 function parse(marked: string): TextState {

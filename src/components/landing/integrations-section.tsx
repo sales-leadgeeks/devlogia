@@ -35,8 +35,8 @@ export function IntegrationsSection({
       </ScrollReveal>
 
       <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-6">
-        {visibleIntegrations.map((integration, index) => (
-          <ScrollReveal key={integration.name} direction="up" staggerIndex={index}>
+        {visibleIntegrations.map((integration) => (
+          <ScrollReveal key={integration.name} direction="up">
             <div className="group flex items-center gap-3 rounded-xl border border-border/80 bg-card px-6 py-4 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-md hover:bg-muted/40 cursor-default">
               <span className="text-2xl transition-transform duration-300 group-hover:scale-125">
                 {integration.logo}

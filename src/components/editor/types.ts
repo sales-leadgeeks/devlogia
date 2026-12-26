@@ -15,6 +15,10 @@ export type EditorPost = {
   ogImageUrl: string;
   status: PostStatus;
   tags: string[];
+  /** The title of the series, or empty. */
+  series: string;
+  /** The part number as typed. */
+  seriesPosition: string;
   publishedAt: string | null;
   updatedAt: string | null;
 };

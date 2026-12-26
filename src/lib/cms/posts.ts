@@ -2,9 +2,13 @@ import type { Prisma } from "@prisma/client";
 
 import { createContentEngine, nextUpdatedAt, type ContentAdapter, type RevisionReason, type Tx } from "@/lib/cms/engine";
 import { ensureUniqueSlug } from "@/lib/cms/slugs";
+import { countWords } from "@/lib/markdown/words";
 import { slugify, tagSlug } from "@/lib/utils";
 
-const include = { tags: { include: { tag: true }, orderBy: { tag: { name: "asc" } } } } satisfies Prisma.PostInclude;
+const include = {
+  tags: { include: { tag: true }, orderBy: { tag: { name: "asc" } } },
+  series: { select: { slug: true, title: true } },
+} satisfies Prisma.PostInclude;
 
 export type PostRow = Prisma.PostGetPayload<{ include: typeof include }>;
 
@@ -32,6 +36,8 @@ export type PostContent = {
   canonicalUrl?: string | null;
   ogImageUrl?: string | null;
   tags?: readonly string[];
+  /** Null takes the post out of its series. An unknown title starts a new one. */
+  series?: { readonly title: string; readonly position?: number | null } | null;
 };
 
 /** One entry per tag, however it was typed. The first spelling wins. */
@@ -79,6 +85,35 @@ function hasNewTags(row: PostRow, tags: readonly string[] | undefined) {
   return next.join() !== current.join();
 }
 
+const seriesSlug = (title: string) => tagSlug(title).slice(0, 180);
+
+function hasNewSeries(row: PostRow, series: PostContent["series"]) {
+  if (series === undefined) {
+    return false;
+  }
+  if (series === null) {
+    return row.seriesId !== null;
+  }
+  return row.series?.slug !== seriesSlug(series.title) || (series.position ?? null) !== row.seriesPosition;
+}
+
+async function seriesColumns(tx: Tx, series: PostContent["series"]) {
+  if (series === undefined) {
+    return {};
+  }
+  if (series === null) {
+    return { seriesId: null, seriesPosition: null };
+  }
+  const slug = seriesSlug(series.title);
+  const { id } = await tx.series.upsert({
+    where: { slug },
+    update: {},
+    create: { slug, title: series.title.trim() },
+    select: { id: true },
+  });
+  return { seriesId: id, seriesPosition: series.position ?? null };
+}
+
 /** How long consecutive autosaves by the same person update one revision instead of adding more. */
 const AUTOSAVE_WINDOW_MS = 5 * 60_000;
 
@@ -115,7 +150,7 @@ export const postAdapter: ContentAdapter<PostRow, PostContent> = {
 
   find: (tx, id) => tx.post.findUnique({ where: { id }, include }),
 
-  async create(tx, input, authorId) {
+  async create(tx, { series, ...input }, authorId) {
     const title = input.title?.trim() || "Untitled draft";
     const baseSlug = slugify(input.slug || title) || `untitled-${Date.now()}`;
     const post = await tx.post.create({
@@ -124,6 +159,8 @@ export const postAdapter: ContentAdapter<PostRow, PostContent> = {
         title,
         slug: await ensureUniqueSlug(tx.post, baseSlug),
         contentMdx: input.contentMdx ?? "",
+        wordCount: countWords(input.contentMdx ?? ""),
+        ...(await seriesColumns(tx, series)),
         status: "DRAFT",
         authorId,
         tags: undefined,
@@ -135,7 +172,8 @@ export const postAdapter: ContentAdapter<PostRow, PostContent> = {
     return tx.post.findUniqueOrThrow({ where: { id: post.id }, include });
   },
 
-  hasChanges: (row, input) => Object.keys(changedColumns(row, input)).length > 0 || hasNewTags(row, input.tags),
+  hasChanges: (row, input) =>
+    Object.keys(changedColumns(row, input)).length > 0 || hasNewTags(row, input.tags) || hasNewSeries(row, input.series),
 
   async compareAndSet(tx, row, input, columns) {
     const changes = input ? changedColumns(row, input) : {};
@@ -144,7 +182,13 @@ export const postAdapter: ContentAdapter<PostRow, PostContent> = {
     }
     const { count } = await tx.post.updateMany({
       where: { id: row.id, updatedAt: row.updatedAt },
-      data: { ...changes, ...columns, updatedAt: nextUpdatedAt(row.updatedAt) },
+      data: {
+        ...changes,
+        ...(changes.contentMdx === undefined ? {} : { wordCount: countWords(changes.contentMdx) }),
+        ...(await seriesColumns(tx, input?.series)),
+        ...columns,
+        updatedAt: nextUpdatedAt(row.updatedAt),
+      },
     });
     if (count === 0) {
       return false;

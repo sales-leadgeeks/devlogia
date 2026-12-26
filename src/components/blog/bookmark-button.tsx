@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { fetchJson } from "@/lib/client/fetch-json";
 import { useAsyncData } from "@/lib/hooks/use-async-data";
 import { useSavedPosts } from "@/lib/hooks/use-saved-posts";
+import { cn } from "@/lib/utils";
 
 type BookmarkButtonProps = {
   readonly postId: string;
@@ -51,11 +52,11 @@ export function BookmarkButton({ postId, postTitle, className }: BookmarkButtonP
       setChoice(next);
 
       if (next) {
-        toast.success("Saved to reading list!", {
-          description: postTitle ? `"${postTitle}" is saved to your bookmarks.` : "Article saved.",
+        toast.success("Saved to your reading list", {
+          description: postTitle,
         });
       } else {
-        toast.info("Removed from reading list.");
+        toast.info("Removed from your reading list");
       }
     } catch (error) {
       console.error("Failed to sync bookmark with server", error);
@@ -70,16 +71,15 @@ export function BookmarkButton({ postId, postTitle, className }: BookmarkButtonP
     <Button
       type="button"
       variant={isBookmarked ? "default" : "outline"}
-      size="sm"
       disabled={isSaving}
-      className={`h-8 rounded-full px-3 text-xs transition-colors ${className || ""}`}
+      className={className}
       onClick={() => void handleToggleBookmark()}
-      aria-label={isBookmarked ? "Remove from bookmarks" : "Save to bookmarks"}
     >
-      <span className="mr-1.5" aria-hidden>
-        {isBookmarked ? "🔖" : "📌"}
-      </span>
-      <span>{isBookmarked ? "Saved" : "Save article"}</span>
+      <svg aria-hidden="true" viewBox="0 0 16 16" className={cn("mr-2 size-4 stroke-current", isBookmarked ? "fill-current" : "fill-none")} strokeWidth="1.5">
+        <path d="M4 2.5h8v11l-4-3-4 3z" strokeLinejoin="round" />
+      </svg>
+      {isBookmarked ? "Saved" : "Save article"}
+      {isBookmarked ? <span className="sr-only">, remove {postTitle ? `“${postTitle}”` : "it"} from your reading list</span> : null}
     </Button>
   );
 }

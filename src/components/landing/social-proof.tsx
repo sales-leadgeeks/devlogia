@@ -10,7 +10,7 @@ const badges = [
 export function SocialProof() {
   return (
     <section className="py-8">
-      <ScrollReveal direction="up" delay={100}>
+      <ScrollReveal direction="up">
         <div className="text-center space-y-4">
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">
             Built for release-ready publishing teams

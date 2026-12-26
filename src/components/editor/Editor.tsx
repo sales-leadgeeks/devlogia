@@ -13,6 +13,7 @@ import { useMarkdownField } from "@/components/editor/hooks/useMarkdownField";
 import { followTitle, toEditorPost } from "@/components/editor/lib/document";
 import { PreviewLink } from "@/components/editor/PreviewLink";
 import { SeoFields } from "@/components/editor/SeoFields";
+import { SeriesField } from "@/components/editor/SeriesField";
 import { TagsField } from "@/components/editor/TagsField";
 import type { EditorPost } from "@/components/editor/types";
 import { WorkflowBar, type ReviewFeedback } from "@/components/editor/WorkflowBar";
@@ -255,6 +256,7 @@ export function PostEditor({ kind = "post", initialPost, user, aiEnabled, feedba
               <>
                 <CoverField value={post.coverUrl} onChange={(coverUrl) => updateFields({ coverUrl })} />
                 <TagsField value={post.tags} suggestions={keywords} onChange={(tags) => updateFields({ tags })} />
+                <SeriesField title={post.series} position={post.seriesPosition} onChange={updateFields} />
                 <SeoFields post={post} onChange={updateFields} />
                 <AiPanels
                   isEnabled={aiEnabled}

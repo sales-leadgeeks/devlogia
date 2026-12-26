@@ -8,7 +8,27 @@ export const currentPasswordSchema = z.string().min(1, "Enter your password").ma
 export const codeSchema = z.string().trim().min(6, "Enter the code").max(40);
 const linkSecret = z.string().min(20).max(100);
 
-export const profileSchema = z.object({ name: z.string().trim().max(120) });
+const optionalText = (schema: z.ZodType<string, string>) => z.union([z.literal(""), schema]).nullable();
+/** Uploads have a path on this site; everything else needs a full address. */
+const imageUrl = z.string().max(512).refine((value) => /^(https:\/\/|\/uploads\/)\S+$/.test(value), "Enter an https address");
+
+/** Empty text removes a value. Fields that are not sent stay as they are. */
+export const profileSchema = z
+  .object({
+    name: z.string().trim().max(120),
+    slug: optionalText(
+      z
+        .string()
+        .trim()
+        .min(3, "Use at least 3 characters")
+        .max(60)
+        .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Use lowercase letters, numbers and hyphens"),
+    ),
+    bio: optionalText(z.string().trim().max(500)),
+    avatarUrl: optionalText(imageUrl),
+    websiteUrl: optionalText(z.url({ protocol: /^https?$/, error: "Enter a full address that starts with https://" }).max(512)),
+  })
+  .partial();
 export const changePasswordSchema = z.object({ currentPassword: currentPasswordSchema, password: newPasswordSchema });
 export const changeEmailSchema = z.object({ email: emailSchema, password: currentPasswordSchema });
 export const resetRequestSchema = z.object({ email: emailSchema });

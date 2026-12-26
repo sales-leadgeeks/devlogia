@@ -27,13 +27,13 @@ test("a guest can save an article and remove it again", async () => {
   const user = userEvent.setup();
   render(<BookmarkButton postId="post_1" />);
 
-  await user.click(screen.getByRole("button", { name: "Save to bookmarks" }));
-  const remove = await screen.findByRole("button", { name: "Remove from bookmarks" });
+  await user.click(screen.getByRole("button", { name: "Save article" }));
+  const remove = await screen.findByRole("button", { name: /^Saved, remove/ });
   await waitFor(() => expect(JSON.parse(window.localStorage.getItem(KEY)!)).toEqual(["post_1"]));
 
   await waitFor(() => expect(remove).toBeEnabled());
   await user.click(remove);
-  await waitFor(() => expect(screen.getByRole("button", { name: "Save to bookmarks" })).toBeEnabled());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Save article" })).toBeEnabled());
   expect(JSON.parse(window.localStorage.getItem(KEY)!)).toEqual([]);
 });
 
@@ -43,7 +43,7 @@ test("restores the previous state when the server rejects the change", async () 
   const user = userEvent.setup();
   render(<BookmarkButton postId="post_1" />);
 
-  await user.click(screen.getByRole("button", { name: "Save to bookmarks" }));
-  await waitFor(() => expect(screen.getByRole("button", { name: "Save to bookmarks" })).toBeEnabled());
+  await user.click(screen.getByRole("button", { name: "Save article" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Save article" })).toBeEnabled());
   expect(window.localStorage.getItem(KEY)).toBeNull();
 });

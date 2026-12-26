@@ -39,6 +39,8 @@ const initialPost = {
   authorId: "author_1",
   status: "DRAFT",
   tags: [],
+  series: "",
+  seriesPosition: "",
   publishedAt: null,
   updatedAt: "2026-07-11T10:00:00.000Z",
 } satisfies EditorPost;
@@ -58,7 +60,8 @@ describe("PostEditor hardening", () => {
     window.localStorage.setItem(
       "devlogia-editor-post_1",
       JSON.stringify({
-        snapshot: { ...initialPost, title: "Local title", contentMdx: "Local content" },
+        // Written by an earlier version that did not know about series yet.
+        snapshot: { ...initialPost, series: undefined, title: "Local title", contentMdx: "Local content" },
         autosavedAt: "2026-07-11T09:59:59.000Z",
       }),
     );

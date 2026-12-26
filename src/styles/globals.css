@@ -113,12 +113,16 @@ a:not([class]):hover {
   text-underline-offset: 4px;
 }
 
-main {
-  outline: none;
+/* Links within a text have to be recognizable without color. Links around headings are not marked. */
+.prose :where(p, li, td, dd, blockquote, figcaption) a:not([class]) {
+  color: hsl(var(--primary));
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
 }
 
-.prose pre {
-  border-radius: 0.75rem;
+main {
+  outline: none;
 }
 
 .prose code::before,
@@ -271,6 +275,37 @@ main {
 
 .btn-interactive:active {
   transform: translateY(1px) scale(0.98);
+}
+
+/* Fades in while it enters the view. Without support, or with reduced motion, it is simply there. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .reveal {
+      animation: reveal linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 60%;
+    }
+  }
+}
+
+.reveal-up {
+  --reveal-from: 0 1.5rem;
+}
+.reveal-down {
+  --reveal-from: 0 -1.5rem;
+}
+.reveal-left {
+  --reveal-from: 1.5rem 0;
+}
+.reveal-right {
+  --reveal-from: -1.5rem 0;
+}
+
+@keyframes reveal {
+  from {
+    opacity: 0;
+    translate: var(--reveal-from, 0 0);
+  }
 }
 
 /* Accessibility: Disable heavy motion when prefers-reduced-motion is requested */

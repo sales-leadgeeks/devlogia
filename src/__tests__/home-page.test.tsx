@@ -1,48 +1,29 @@
 import { render, screen } from "@testing-library/react";
-import type { Post, PostStatus, User } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+import type { PostPage } from "@/lib/blog/queries";
 
 const originalDatabaseUrl = process.env.DATABASE_URL;
 
-vi.mock("@/lib/prisma", () => {
-  const mockPost = {
-    id: "post_1",
-    slug: "hello-world",
-    title: "Hello World",
-    summary: "Summary",
-    contentMdx: "# Hello",
-    coverUrl: null,
-    status: "PUBLISHED" as PostStatus,
-    publishedAt: new Date("2024-01-01"),
-    authorId: "user_1",
-    createdAt: new Date("2024-01-01"),
-    updatedAt: new Date("2024-01-02"),
-  } satisfies Partial<Post>;
-
-  const posts = [
-    {
-      ...mockPost,
-      author: { id: "user_1", email: "owner@test", passwordHash: "", isActive: true, createdAt: new Date() } as User,
-      tags: [],
-    },
-  ];
-
-  return {
-    isDatabaseEnabled: true,
-    safeFindMany: vi.fn().mockResolvedValue(posts),
-    prisma: {
-      post: {
-        findMany: vi.fn().mockResolvedValue(posts),
+vi.mock("@/lib/blog/queries", () => ({
+  listPosts: async (): Promise<PostPage> => ({
+    posts: [
+      {
+        id: "post_1",
+        slug: "hello-world",
+        title: "Hello World",
+        summary: "Summary",
+        publishedAt: "2024-01-01T00:00:00.000Z",
+        minutes: 3,
+        cover: null,
+        tags: [],
+        author: { name: null, slug: null },
       },
-      tag: {
-        findMany: vi.fn().mockResolvedValue([]),
-      },
-      $queryRaw: vi.fn().mockResolvedValue([
-        { id: "post_1", sortKey: new Date("2024-01-01") },
-      ]),
-    },
-  };
-});
+    ],
+    total: 1,
+    pageCount: 1,
+  }),
+}));
 
 beforeAll(() => {
   process.env.DATABASE_URL = "postgresql://test-db";
@@ -50,14 +31,6 @@ beforeAll(() => {
 
 afterAll(() => {
   process.env.DATABASE_URL = originalDatabaseUrl;
-});
-
-vi.mock("@/lib/utils", async () => {
-  const actual = await vi.importActual<typeof import("@/lib/utils")>("@/lib/utils");
-  return {
-    ...actual,
-    estimateReadingTime: vi.fn().mockReturnValue("3 min read"),
-  };
 });
 
 describe("HomePage", () => {
@@ -68,5 +41,6 @@ describe("HomePage", () => {
     expect(
       screen.getByRole("heading", { name: /publish smarter\. grow faster\./i }),
     ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Hello World" })).toHaveAttribute("href", "/blog/hello-world");
   });
 });

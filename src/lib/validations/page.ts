@@ -17,7 +17,10 @@ export const RESERVED_SLUGS = [
   "internal",
   "maintenance",
   "preview",
+  "sandbox",
+  "search",
   "subscribe",
+  "unsubscribe",
   "uploads",
 ];
 

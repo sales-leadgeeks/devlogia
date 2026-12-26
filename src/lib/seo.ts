@@ -113,6 +113,8 @@ type BlogPostingJsonLdOptions = {
   updatedAt: string;
   keywords?: string[];
   authorName?: string;
+  authorUrl?: string;
+  image?: string;
 };
 
 export function buildOrganizationJsonLd() {
@@ -155,7 +157,9 @@ export function buildBlogPostingJsonLd(options: BlogPostingJsonLdOptions) {
     author: {
       "@type": "Person",
       name: options.authorName ?? siteConfig.author,
+      ...(options.authorUrl ? { url: options.authorUrl } : {}),
     },
+    ...(options.image ? { image: new URL(options.image, siteConfig.url).toString() } : {}),
     publisher: {
       "@type": "Organization",
       name: siteConfig.name,

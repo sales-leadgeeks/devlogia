@@ -230,7 +230,7 @@ describe("side effects", () => {
     expect(await eventsFor(post)).toEqual([`post.${event}`]);
     const [revision] = await prisma.postRevision.findMany({ where: { postId: post.id } });
     expect(revision.reason).toBe(event === "published" ? "publish" : "manual");
-    expect(cacheCalls).toEqual(expect.arrayContaining([`/blog/${post.slug}`, "/", "/blog", "/api/sitemap", "/rss.xml"]));
+    expect(cacheCalls).toEqual(expect.arrayContaining(["tag:content", `/blog/${post.slug}`, "/api/sitemap", "/rss.xml"]));
   });
 
   test("a refused change leaves no trace", async () => {

@@ -1,100 +1,60 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
-type SummaryPayload = {
-  summary: string;
-  highlights: string[];
-  model: string;
-  cached: boolean;
-  generatedAt: string;
-};
+import { fetchJson } from "@/lib/client/fetch-json";
+import type { SummaryResult } from "@/lib/personalization/types";
 
-type KeyHighlightsProps = {
-  slug: string;
-};
+type KeyHighlightsProps = { readonly slug: string };
 
-type SummaryState = {
-  loading: boolean;
-  error: string | null;
-  data: SummaryPayload | null;
-};
-
+/**
+ * A summary written by the AI provider. It loads only when a reader asks for it, so articles do not
+ * jump while they load, and nobody pays for summaries that nobody reads.
+ */
 export function KeyHighlights({ slug }: KeyHighlightsProps) {
-  const [state, setState] = useState<SummaryState>({
-    loading: true,
-    error: null,
-    data: null,
-  });
+  const [summary, setSummary] = useState<SummaryResult | null>(null);
+  const [state, setState] = useState<"idle" | "loading" | "failed">("idle");
 
-  useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      setState({ loading: true, error: null, data: null });
-      const response = await fetch(`/api/summary/${slug}`, {
-        cache: "no-store",
-      });
-      if (!response.ok) {
-        if (!cancelled)
-          setState({
-            loading: false,
-            error: "Unable to load summary",
-            data: null,
-          });
-        return;
-      }
-      const payload = (await response.json()) as SummaryPayload;
-      if (!cancelled) setState({ loading: false, error: null, data: payload });
+  async function load() {
+    if (summary || state === "loading") {
+      return;
     }
-    load().catch((error) => {
-      if (!cancelled)
-        setState({ loading: false, error: String(error), data: null });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [slug]);
-
-  if (state.loading) {
-    return (
-      <aside className="overflow-hidden rounded-2xl border border-primary/15 bg-primary/[0.045] p-6">
-        <h2 className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
-          Executive summary
-        </h2>
-        <p className="mt-3 text-sm text-muted-foreground">
-          Preparing the essential ideas…
-        </p>
-      </aside>
-    );
-  }
-
-  if (state.error || !state.data) {
-    return null;
+    setState("loading");
+    try {
+      setSummary(await fetchJson<SummaryResult>(`/api/summary/${encodeURIComponent(slug)}`));
+      setState("idle");
+    } catch {
+      setState("failed");
+    }
   }
 
   return (
-    <aside className="overflow-hidden rounded-2xl border border-primary/15 bg-primary/[0.045] p-6">
-      <h2 className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
-        Executive summary
-      </h2>
-      <p className="mt-3 text-base leading-7 text-foreground">
-        {state.data.summary}
-      </p>
-      <ul className="mt-5 grid gap-3 text-sm text-foreground sm:grid-cols-2">
-        {state.data.highlights.map((highlight, index) => (
-          <li key={index} className="flex items-start gap-2">
-            <span
-              className="mt-1.5 block h-1.5 w-1.5 shrink-0 rounded-full bg-primary"
-              aria-hidden
-            />
-            <span>{highlight}</span>
-          </li>
-        ))}
-      </ul>
-      <p className="mt-5 border-t border-primary/10 pt-4 text-[11px] uppercase tracking-wide text-muted-foreground">
-        Personalized summary · {state.data.cached ? "cached" : "fresh"} · model{" "}
-        {state.data.model}
-      </p>
-    </aside>
+    <details
+      className="rounded-2xl border border-border bg-card px-4 py-3"
+      onToggle={(event) => {
+        if (event.currentTarget.open) {
+          void load();
+        }
+      }}
+    >
+      <summary className="cursor-pointer text-sm font-medium">Key points, summarized by AI</summary>
+      <div aria-live="polite" className="mt-3 space-y-4 text-sm leading-6">
+        {state === "loading" ? <p className="text-muted-foreground">Reading the article…</p> : null}
+        {state === "failed" ? <p className="text-muted-foreground">There is no summary right now. Close this and try again later.</p> : null}
+        {summary ? (
+          <>
+            <p>{summary.summary}</p>
+            {summary.highlights.length > 0 ? (
+              <ul className="list-disc space-y-1.5 pl-5">
+                {summary.highlights.map((highlight) => (
+                  <li key={highlight}>{highlight}</li>
+                ))}
+              </ul>
+            ) : null}
+            <p className="text-xs text-muted-foreground">AI can be wrong. The article has the details.</p>
+          </>
+        ) : null}
+      </div>
+    </details>
   );
 }

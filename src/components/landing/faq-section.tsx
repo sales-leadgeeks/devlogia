@@ -48,7 +48,7 @@ export function FAQSection() {
         </div>
       </ScrollReveal>
 
-      <ScrollReveal direction="up" delay={150}>
+      <ScrollReveal direction="up">
         <div className="mx-auto max-w-3xl rounded-2xl border border-border/80 bg-card p-4 sm:p-6 shadow-sm">
           <Accordion>
             {faqs.map((faq) => (

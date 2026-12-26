@@ -6,7 +6,6 @@ import { SignOutButton } from "@/components/forms/sign-out-button";
 import { CommandPalette, CommandPaletteTrigger } from "@/components/navigation/CommandPalette";
 import { adminNavigationFor } from "@/lib/admin/navigation";
 import { auth } from "@/lib/auth";
-import { getHiddenBetaHrefs } from "@/lib/feature-flags";
 import { siteConfig } from "@/lib/seo";
 
 type AdminLayoutProps = {
@@ -24,7 +23,7 @@ export default async function AdminLayout({ children }: AdminLayoutProps) {
 
   return (
     <div className="fixed inset-0 overflow-hidden bg-background">
-      <CommandPalette hiddenHrefs={getHiddenBetaHrefs()} />
+      <CommandPalette links={[...navItems, { href: "/blog", label: "View the journal" }]} />
       <div className="mx-auto flex h-full w-full max-w-[96rem] flex-col gap-6 px-4 py-6 sm:px-6 lg:flex-row lg:px-8">
         <aside className="lg:h-full lg:w-72 lg:flex-shrink-0 lg:overflow-y-auto">
           <div className="overflow-hidden rounded-3xl bg-foreground p-6 text-background shadow-2xl shadow-foreground/10">

@@ -6,11 +6,12 @@ import { useEditorPreview } from "@/components/editor/hooks/useEditorPreview";
 import { useImageUpload, type UploadedImage } from "@/components/editor/hooks/useImageUpload";
 import type { MarkdownField } from "@/components/editor/hooks/useMarkdownField";
 import { COMMANDS, findCommands, type EditorCommand } from "@/components/editor/lib/commands";
-import { countWords, imageMarkdown, insertBlock, slashQuery } from "@/components/editor/lib/text-edit";
+import { imageMarkdown, insertBlock, slashQuery } from "@/components/editor/lib/text-edit";
 import { MediaPicker } from "@/components/editor/MediaPicker";
 import { cursorPosition, SLASH_MENU_ID, SlashMenu, slashOptionId } from "@/components/editor/SlashMenu";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { countWords } from "@/lib/markdown/words";
 import { cn } from "@/lib/utils";
 
 type ContentFieldProps = {

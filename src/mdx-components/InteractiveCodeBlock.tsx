@@ -93,7 +93,14 @@ export function InteractiveCodeBlock({ children, ...props }: React.ComponentProp
       </div>
 
       {/* Code Content View */}
-      <pre className="overflow-x-auto p-4 font-mono text-xs leading-relaxed text-foreground" {...props}>
+      <pre
+        // Long lines scroll, and scrolling has to work without a mouse.
+        tabIndex={0}
+        role="region"
+        aria-label={`Code, ${language}`}
+        {...props}
+        className="m-0! overflow-x-auto rounded-none! bg-transparent! p-4! font-mono text-[0.8125rem]! leading-relaxed! text-foreground! [&_code]:bg-transparent [&_code]:p-0 [&_code]:text-[length:inherit] [&_code]:font-normal"
+      >
         {children}
       </pre>
 

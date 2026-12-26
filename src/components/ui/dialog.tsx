@@ -21,7 +21,8 @@ type DialogProps = {
 /**
  * The one modal dialog. Render it while it should be open. It uses the native `<dialog>`: the
  * browser makes the rest of the page inert, keeps the focus inside, closes on Escape and gives the
- * focus back to the element that had it.
+ * focus back to the element that had it. The focus starts in the first field, or on the close button
+ * when there is none.
  */
 export function Dialog({ title, description, onClose, children, footer, size = "md", isAlert, className }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -32,6 +33,7 @@ export function Dialog({ title, description, onClose, children, footer, size = "
   useLayoutEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
+    dialog?.querySelector<HTMLElement>("input:not([type=hidden], [tabindex='-1']), textarea, select")?.focus();
     return () => dialog?.close();
   }, []);
 

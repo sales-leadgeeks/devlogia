@@ -45,6 +45,19 @@ function resolveSchemaVersion() {
   }
 }
 
+/**
+ * Hosts the image optimizer may fetch from: where uploads are stored, and `IMAGE_HOSTS`. The names
+ * also go to the browser code, which shows images from anywhere else as they are.
+ */
+function resolveImageHosts() {
+  const storage = [process.env.SUPABASE_URL, process.env.S3_PUBLIC_URL, process.env.S3_ENDPOINT].flatMap((url) =>
+    url && URL.canParse(url) && !url.includes("<") ? [new URL(url).host] : [],
+  );
+  const extra = (process.env.IMAGE_HOSTS ?? "").split(",").map((host) => host.trim()).filter(Boolean);
+  return [...new Set([...storage, ...extra])];
+}
+
+const imageHosts = resolveImageHosts();
 const buildTime = new Date().toISOString();
 const gitSha = resolveGitSha();
 const schemaVersion = resolveSchemaVersion();
@@ -58,7 +71,26 @@ const nextConfig: NextConfig = {
   },
   images: {
     formats: ["image/avif", "image/webp"],
-    minimumCacheTTL: 60 * 60,
+    minimumCacheTTL: 31 * 24 * 60 * 60, // Uploads get a new name for every file.
+    qualities: [75],
+    localPatterns: [{ pathname: "/**", search: "" }],
+    remotePatterns: imageHosts.map((host) => {
+      const { hostname, port } = new URL(`https://${host}`);
+      return { protocol: "https" as const, hostname, port };
+    }),
+  },
+  async redirects() {
+    return [
+      // Before there was a search page, the list of posts did everything. The query string is kept.
+      { source: "/blog", has: [{ type: "query", key: "q", value: ".+" }], destination: "/search", permanent: true },
+      {
+        source: "/blog",
+        has: [{ type: "query", key: "tag", value: "(?<tag>[a-z0-9-]+)" }],
+        missing: [{ type: "query", key: "q", value: ".+" }],
+        destination: "/blog/tags/:tag",
+        permanent: true,
+      },
+    ];
   },
   async headers() {
     return [
@@ -88,6 +120,7 @@ const nextConfig: NextConfig = {
     ];
   },
   env: {
+    NEXT_PUBLIC_IMAGE_HOSTS: imageHosts.join(","),
     NEXT_PUBLIC_BUILD_TIME: buildTime,
     NEXT_PUBLIC_GIT_SHA: gitSha,
     NEXT_PUBLIC_SCHEMA_VERSION: schemaVersion,

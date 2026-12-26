@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { AuthorSection } from "@/components/account/AuthorSection";
 import { MfaSection } from "@/components/account/MfaSection";
 import { PasswordSection } from "@/components/account/PasswordSection";
 import { ProfileSection } from "@/components/account/ProfileSection";
@@ -10,6 +11,7 @@ import { describeUserAgent, listSessions } from "@/lib/account/sessions";
 import { requirePageAccess } from "@/lib/auth/page-guard";
 import { isEmailEnabled } from "@/lib/email";
 import { isDatabaseEnabled, prisma } from "@/lib/prisma";
+import { can } from "@/lib/rbac";
 import { buildMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = buildMetadata({
@@ -25,7 +27,16 @@ export default async function AccountPage() {
   const [account, sessions, recoveryCodesLeft] = await Promise.all([
     prisma.user.findUniqueOrThrow({
       where: { id: user.id },
-      select: { name: true, email: true, emailVerifiedAt: true, mfaEnabledAt: true },
+      select: {
+        name: true,
+        email: true,
+        emailVerifiedAt: true,
+        mfaEnabledAt: true,
+        slug: true,
+        bio: true,
+        avatarUrl: true,
+        websiteUrl: true,
+      },
     }),
     listSessions(user.id),
     countRecoveryCodes(user.id),
@@ -41,6 +52,17 @@ export default async function AccountPage() {
           isEmailVerified={account.emailVerifiedAt !== null}
           canSendEmail={isEmailEnabled()}
         />
+        {can(user, "post:create") ? (
+          <AuthorSection
+            name={account.name ?? ""}
+            profile={{
+              slug: account.slug ?? "",
+              bio: account.bio ?? "",
+              avatarUrl: account.avatarUrl ?? "",
+              websiteUrl: account.websiteUrl ?? "",
+            }}
+          />
+        ) : null}
         <PasswordSection email={account.email} />
         <MfaSection isEnabled={account.mfaEnabledAt !== null} recoveryCodesLeft={recoveryCodesLeft} />
         <SessionsSection

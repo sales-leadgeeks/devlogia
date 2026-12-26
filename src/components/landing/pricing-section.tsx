@@ -143,11 +143,11 @@ export function PricingSection() {
       </ScrollReveal>
 
       <div className="grid gap-6 lg:grid-cols-3">
-        {plans.map((plan, index) => {
+        {plans.map((plan) => {
           const price = priceFor(plan, billingPeriod);
 
           return (
-            <ScrollReveal key={plan.name} direction="up" staggerIndex={index}>
+            <ScrollReveal key={plan.name} direction="up">
               <Card
                 className={`group interactive-card relative h-full flex flex-col justify-between overflow-hidden border ${
                   plan.popular

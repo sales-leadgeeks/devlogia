@@ -2,40 +2,61 @@ import { expect, test } from "@playwright/test";
 
 test("public readers can paginate and filter", async ({ page }) => {
   await page.goto("/blog");
-  expect(new URL(page.url()).pathname).toBe("/blog");
+  await expect(page.getByRole("link", { name: "Newer" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Older" }).click();
+  await expect(page).toHaveURL(/\/blog\/page\/2$/);
+  await expect(page.getByText(/^Page 2 of \d+$/)).toBeVisible();
+  await page.getByRole("link", { name: "Newer" }).click();
+  await expect(page).toHaveURL(/\/blog$/);
 
-  const olderLink = page.getByRole("link", { name: "Older" });
-  await expect(olderLink).toBeVisible();
-  await expect(olderLink).not.toHaveAttribute("aria-disabled", "true");
-
-  await olderLink.click();
-  await expect(page).toHaveURL(/\/blog\?.*cursor=/);
-  expect(new URL(page.url()).pathname).toBe("/blog");
-
-  const newerLink = page.getByRole("link", { name: "Newer" });
-  await expect(newerLink).toBeVisible();
-  await expect(newerLink).not.toHaveAttribute("aria-disabled", "true");
-
-  await newerLink.click();
-  await expect(page).toHaveURL(/\/blog/);
-  await expect(page).not.toHaveURL(/cursor=/);
-
-  await page.getByRole("searchbox", { name: "Search articles", exact: true }).fill("Prisma");
+  await page.getByRole("searchbox", { name: "Search articles" }).fill("Prisma");
   await page.getByRole("button", { name: "Search", exact: true }).click();
-  const searchUrl = new URL(page.url());
-  expect(searchUrl.pathname).toBe("/blog");
-  expect(searchUrl.searchParams.get("q")).toBe("Prisma");
-  await expect(page.getByRole("heading", { name: /Prisma/ })).toBeVisible();
+  await expect(page).toHaveURL(/\/search\?q=Prisma$/);
+  await expect(page.getByRole("heading", { level: 2, name: /Prisma/ }).first()).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2 }).first().locator("mark")).toHaveText("Prisma");
 
-  const prismaTagLink = page.getByRole("link", { name: "Prisma", exact: true });
-  await expect(prismaTagLink.first()).toHaveAttribute(
-    "href",
-    /\/blog\/tags\/prisma/,
-  );
-  await prismaTagLink.first().click();
+  await page.getByLabel("Topic").selectOption({ label: "Prisma" });
+  await page.getByLabel("Order").selectOption("newest");
+  await page.getByRole("button", { name: "Apply" }).click();
+  await expect(page).toHaveURL(/tag=prisma/);
+  await expect(page.getByLabel("Topic")).toHaveValue("prisma");
+  await expect(page.getByRole("heading", { level: 2, name: /Prisma/ }).first()).toBeVisible();
+
+  await page.getByRole("list").getByRole("link", { name: "Prisma", exact: true }).first().click();
+  await expect(page).toHaveURL(/\/blog\/tags\/prisma$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Prisma" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Topics");
+});
+
+test("a typing error still finds articles, and nothing found says so", async ({ page }) => {
+  await page.goto("/search?q=Prsima");
+  await expect(page.getByRole("status")).toContainText("These are results for “prisma”.");
+  await expect(page.getByRole("heading", { level: 2, name: /Prisma/ }).first()).toBeVisible();
+
+  await page.goto("/search?q=xqzvwkj");
+  await expect(page.getByRole("status")).toHaveText("Nothing matches “xqzvwkj”.");
+});
+
+test("old addresses of filtered lists still work", async ({ page }) => {
+  await page.goto("/blog?q=Prisma");
+  await expect(page).toHaveURL(/\/search\?q=Prisma$/);
+  await page.goto("/blog?tag=prisma");
   await expect(page).toHaveURL(/\/blog\/tags\/prisma/);
-  const tagUrl = new URL(page.url());
-  expect(tagUrl.pathname).toBe("/blog/tags/prisma");
-  await expect(prismaTagLink.first()).toHaveAttribute("aria-current", "page");
-  await expect(page.getByText(/No posts found/i)).toHaveCount(0);
+});
+
+test("the search palette works with the keyboard alone", async ({ page }) => {
+  await page.goto("/blog");
+  await expect(page.getByRole("link", { name: "Older" })).toBeVisible();
+  await page.keyboard.press("Control+k");
+  const input = page.getByRole("combobox", { name: "Search articles and pages" });
+  await expect(input).toBeFocused();
+  // Visitors have no use for links into the console.
+  await expect(page.getByRole("dialog").getByRole("option", { name: /Posts|Settings|Admin/ })).toHaveCount(0);
+
+  await input.fill("prisma");
+  const article = page.getByRole("option", { name: /Prisma/ }).first();
+  await expect(article).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/blog\/.*prisma/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });

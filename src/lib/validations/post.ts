@@ -34,12 +34,16 @@ const isoDate = z.iso
   .transform((value) => new Date(value))
   .nullish();
 
+/** Paths under /blog that are not posts. A post with such a slug could never be opened. */
+const RESERVED_POST_SLUGS = ["archive", "authors", "page", "saved", "series", "tags"];
+
 export const slugSchema = z
   .string()
   .trim()
   .min(3, "Slug is required")
   .max(150)
-  .regex(/^[a-z0-9-]+$/, "Slug can only contain lowercase letters, numbers, and hyphens");
+  .regex(/^[a-z0-9-]+$/, "Slug can only contain lowercase letters, numbers, and hyphens")
+  .refine((slug) => !RESERVED_POST_SLUGS.includes(slug), "This address is used by the blog itself");
 
 const contentFields = {
   summary: optionalText(320),
@@ -49,6 +53,9 @@ const contentFields = {
   canonicalUrl: optionalLink,
   ogImageUrl: optionalLink,
   tags: z.array(z.string().trim().min(1).max(100)).max(30).optional(),
+  series: z
+    .object({ title: z.string().trim().min(2).max(180), position: z.number().int().min(1).max(999).nullish() })
+    .nullish(),
   publishedAt: isoDate,
   revisionReason: z.enum(revisionReasonValues).optional(),
 };

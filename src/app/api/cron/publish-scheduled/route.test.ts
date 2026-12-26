@@ -7,10 +7,11 @@ const publishDueContentMock = vi.fn(async () => ({
   effects: [live("one"), live("two"), live("three")],
 }));
 const revalidatePathMock = vi.fn();
+const revalidateTagMock = vi.fn();
 const processOutboxMock = vi.fn(async () => ({ events: 0, delivered: 0, retrying: 0, dead: 0 }));
 
 vi.mock("@/lib/prisma", () => ({ isDatabaseEnabled: true, prisma: {} }));
-vi.mock("next/cache", () => ({ revalidatePath: revalidatePathMock }));
+vi.mock("next/cache", () => ({ revalidatePath: revalidatePathMock, revalidateTag: revalidateTagMock }));
 vi.mock("next/server", async (original) => ({
   ...(await original<typeof import("next/server")>()),
   after: (task: () => Promise<void>) => void task(),
@@ -28,6 +29,7 @@ describe("/api/cron/publish-scheduled", () => {
     delete process.env.CRON_SECRET;
     publishDueContentMock.mockClear();
     revalidatePathMock.mockClear();
+    revalidateTagMock.mockClear();
     processOutboxMock.mockClear();
   });
 
@@ -86,7 +88,9 @@ describe("/api/cron/publish-scheduled", () => {
     await POST(new Request("http://localhost:3001/api/cron/publish-scheduled", { method: "POST" }));
 
     const cleared = revalidatePathMock.mock.calls.map(([path]) => path);
-    expect(cleared).toEqual(expect.arrayContaining(["/blog/one", "/blog/two", "/blog/three", "/blog", "/", "/rss.xml"]));
+    expect(cleared).toEqual(expect.arrayContaining(["/blog/one", "/blog/two", "/blog/three", "/rss.xml"]));
+    // Every page that lists posts carries this tag.
+    expect(revalidateTagMock).toHaveBeenCalledExactlyOnceWith("content", { expire: 0 });
     expect(new Set(cleared).size).toBe(cleared.length);
     expect(processOutboxMock).toHaveBeenCalledOnce();
   });
@@ -97,6 +101,7 @@ describe("/api/cron/publish-scheduled", () => {
     await GET(new Request("http://localhost:3001/api/cron/publish-scheduled"));
 
     expect(revalidatePathMock).not.toHaveBeenCalled();
+    expect(revalidateTagMock).not.toHaveBeenCalled();
     expect(processOutboxMock).not.toHaveBeenCalled();
   });
 });

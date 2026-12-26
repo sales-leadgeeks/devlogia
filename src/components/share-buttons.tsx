@@ -19,6 +19,7 @@ function openPopup(url: string) {
 
 export function ShareButtons({ url, title }: ShareButtonsProps) {
   const [copied, setCopied] = useState(false);
+  const [hasFailed, setHasFailed] = useState(false);
 
   const shareTargets = useMemo(() => {
     const encodedUrl = encodeURIComponent(url);
@@ -33,16 +34,18 @@ export function ShareButtons({ url, title }: ShareButtonsProps) {
   const handleCopy = useCallback(async () => {
     try {
       await navigator.clipboard.writeText(url);
+      setHasFailed(false);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch (error) {
       console.error("Failed to copy link", error);
       setCopied(false);
+      setHasFailed(true);
     }
   }, [url]);
 
   return (
-    <div className="flex flex-wrap gap-3" aria-label="Share this article">
+    <div className="flex flex-wrap gap-3">
       <Button type="button" variant="outline" onClick={handleCopy}>
         {copied ? "Copied" : "Copy link"}
       </Button>
@@ -52,7 +55,7 @@ export function ShareButtons({ url, title }: ShareButtonsProps) {
         onClick={() => openPopup(shareTargets.x)}
         aria-label="Share on X"
       >
-        X / Twitter
+        X
       </Button>
       <Button
         type="button"
@@ -62,6 +65,9 @@ export function ShareButtons({ url, title }: ShareButtonsProps) {
       >
         LinkedIn
       </Button>
+      <p role="status" className={hasFailed ? "w-full text-sm text-muted-foreground" : "sr-only"}>
+        {copied ? "Link copied" : hasFailed ? "Your browser does not allow copying. The address bar has the link." : ""}
+      </p>
     </div>
   );
 }

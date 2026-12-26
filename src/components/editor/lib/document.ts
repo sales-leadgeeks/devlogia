@@ -19,6 +19,8 @@ type ContentRecord = {
   ogImageUrl?: string | null;
   status: PostStatus;
   tags?: ReadonlyArray<string | { tag: { name: string } }>;
+  series?: { title: string } | null;
+  seriesPosition?: number | null;
   publishedAt: string | Date | null;
   updatedAt: string | Date;
 };
@@ -40,6 +42,8 @@ export function toEditorPost(record: ContentRecord): EditorPost {
     ogImageUrl: record.ogImageUrl ?? "",
     status: record.status,
     tags: (record.tags ?? []).map((item) => (typeof item === "string" ? item : item.tag.name)),
+    series: record.series?.title ?? "",
+    seriesPosition: record.seriesPosition ? String(record.seriesPosition) : "",
     publishedAt: toIso(record.publishedAt),
     updatedAt: toIso(record.updatedAt),
   };
@@ -58,6 +62,8 @@ export const EMPTY_POST: EditorPost = {
   ogImageUrl: "",
   status: "DRAFT",
   tags: [],
+  series: "",
+  seriesPosition: "",
   publishedAt: null,
   updatedAt: null,
 };
@@ -70,6 +76,8 @@ export const EDITABLE_FIELDS = {
   contentMdx: "Content",
   coverUrl: "Cover image",
   tags: "Tags",
+  series: "Series",
+  seriesPosition: "Part of the series",
   seoTitle: "SEO title",
   seoDescription: "SEO description",
   canonicalUrl: "Canonical URL",
@@ -93,6 +101,15 @@ export function changedFields(kind: ContentKind, a: EditorPost, b: EditorPost) {
 
 const DEFAULT_TITLE = { post: "Untitled draft", page: "Untitled page" };
 
+/** Undefined, and so not sent, while the title is only half typed. */
+function toSeries({ series, seriesPosition }: EditorPost) {
+  const title = series.trim();
+  if (!title) {
+    return null;
+  }
+  return title.length < 2 ? undefined : { title, position: seriesPosition ? Number(seriesPosition) : null };
+}
+
 /** What to send for saving. Half-typed titles and slugs are not sent, because the API refuses them. */
 export function toPayload(kind: ContentKind, post: EditorPost, saved: EditorPost) {
   const title = post.title.trim();
@@ -100,6 +117,7 @@ export function toPayload(kind: ContentKind, post: EditorPost, saved: EditorPost
   const savedSlug = saved.id ? saved.slug : undefined;
   return {
     ...Object.fromEntries(editableFields(kind).map((field) => [field, post[field]])),
+    ...(kind === "post" ? { series: toSeries(post), seriesPosition: undefined } : {}),
     title: title.length >= 3 ? title : DEFAULT_TITLE[kind],
     slug: slug.length >= 3 ? slug : savedSlug,
   };

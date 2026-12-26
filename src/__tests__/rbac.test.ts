@@ -34,6 +34,8 @@ const MATRIX: Record<Action, string> = {
   "page:review": "AAAA--",
   "page:publish": "AAAA--",
   "page:publish_unreviewed": "AA----",
+  "series:view": "AAAAA-",
+  "series:manage": "AAAA--",
   "media:view": "AAAAo-",
   "media:create": "AAAAA-",
   "media:update": "AAAAo-",

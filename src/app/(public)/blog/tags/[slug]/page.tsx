@@ -1,31 +1,26 @@
 import type { Metadata } from "next";
 
-import BlogPage from "@/app/(public)/blog/page";
-import { sanitizeTagSlug } from "@/lib/blog-public";
+import { findTag, readTagSlug, TagPosts } from "@/components/blog/tag-posts";
+import { tagHref } from "@/lib/blog/links";
+import { listTags } from "@/lib/blog/queries";
 import { buildMetadata, siteConfig } from "@/lib/seo";
 
-type TagPageProps = {
-  readonly params: Promise<{ readonly slug: string }>;
-  readonly searchParams?: Promise<Record<string, string | string[] | undefined>>;
-};
+export const revalidate = 300;
 
-export async function generateMetadata({ params }: TagPageProps): Promise<Metadata> {
-  const { slug } = await params;
-  const tagSlug = sanitizeTagSlug(slug);
+type PageProps = { readonly params: Promise<{ slug: string }> };
 
+export const generateStaticParams = async () => (await listTags()).map(({ slug }) => ({ slug }));
+
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const slug = readTagSlug((await params).slug);
+  const tag = await findTag(slug);
   return buildMetadata({
-    title: `#${tagSlug} posts`,
-    description: `Browse Devlogia posts tagged ${tagSlug}.`,
-    alternates: { canonical: `${siteConfig.url}/blog/tags/${tagSlug}` },
+    title: tag?.name ?? "Topic not found",
+    description: tag ? `Articles about ${tag.name}.` : undefined,
+    alternates: { canonical: `${siteConfig.url}${tagHref(slug)}` },
   });
 }
 
-export default async function TagArchivePage({ params, searchParams }: TagPageProps) {
-  const [{ slug }, resolvedSearchParams] = await Promise.all([params, searchParams]);
-  return BlogPage({
-    searchParams: Promise.resolve({
-      ...(resolvedSearchParams ?? {}),
-      tag: sanitizeTagSlug(slug),
-    }),
-  });
+export default async function TagPage({ params }: PageProps) {
+  return <TagPosts slug={readTagSlug((await params).slug)} page={1} />;
 }

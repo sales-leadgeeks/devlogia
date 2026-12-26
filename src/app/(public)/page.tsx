@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { FeaturedArticles } from "@/components/landing/featured-articles";
 import { HeroSection } from "@/components/landing/hero-section";
 import { SocialProof } from "@/components/landing/social-proof";
 import { FeaturesGrid } from "@/components/landing/features-grid";
@@ -7,11 +8,11 @@ import { IntegrationsSection } from "@/components/landing/integrations-section";
 import { PricingSection } from "@/components/landing/pricing-section";
 import { FAQSection } from "@/components/landing/faq-section";
 import { FinalCTA } from "@/components/landing/final-cta";
-import { publiclyVisible } from "@/lib/cms/visibility";
+import { listPosts } from "@/lib/blog/queries";
 import { isBetaModuleEnabled } from "@/lib/feature-flags";
 import { billingFrontendEnabled } from "@/lib/features";
 
-import { FeaturedArticles, type FeaturedArticleItem } from "@/components/landing/featured-articles";
+export const revalidate = 300;
 
 export const metadata: Metadata = {
   title: "Devlogia - Publish smarter. Grow faster.",
@@ -27,36 +28,12 @@ export const metadata: Metadata = {
 
 export default async function LandingPage() {
   const showDeveloperDocs = isBetaModuleEnabled("devportal");
-  let featuredArticles: FeaturedArticleItem[] = [];
-
-  try {
-    const prismaModule = await import("@/lib/prisma");
-    const { isDatabaseEnabled, prisma } = prismaModule;
-    if (isDatabaseEnabled) {
-      const posts = await prisma.post.findMany({
-        where: publiclyVisible(),
-        orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
-        take: 3,
-        select: {
-          id: true,
-          slug: true,
-          title: true,
-          summary: true,
-          coverUrl: true,
-          publishedAt: true,
-          tags: { select: { tag: { select: { name: true, slug: true } } } },
-        },
-      });
-      featuredArticles = posts;
-    }
-  } catch (error) {
-    console.error("Failed to load featured landing articles", error);
-  }
+  const { posts } = await listPosts({}, 1, 3);
 
   return (
     <div className="space-y-24 pb-24">
       <HeroSection showDeveloperDocs={showDeveloperDocs} />
-      {featuredArticles.length > 0 ? <FeaturedArticles articles={featuredArticles} /> : null}
+      <FeaturedArticles articles={posts} />
       <SocialProof />
       <div id="features" className="scroll-mt-24">
         <FeaturesGrid />

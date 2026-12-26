@@ -126,9 +126,12 @@ describe("reading", () => {
 
   test("the post list answers 304 when nothing changed", async () => {
     await published();
-    const first = await call(listPosts);
-    const again = await call(listPosts, { headers: { "If-None-Match": first.headers.get("etag")! } });
-    expect(again.status).toBe(304);
+    // Other test files add posts at the same time, so one try may see a change.
+    await vi.waitFor(async () => {
+      const first = await call(listPosts);
+      const again = await call(listPosts, { headers: { "If-None-Match": first.headers.get("etag")! } });
+      expect(again.status).toBe(304);
+    });
   });
 });
 

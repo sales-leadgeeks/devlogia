@@ -58,7 +58,7 @@ export function HeroSection({ showDeveloperDocs = false }: HeroSectionProps) {
 
   return (
     <section className="space-y-12 pt-4">
-      <ScrollReveal direction="up" delay={0} duration={700}>
+      <ScrollReveal direction="up">
         <div className="space-y-6 text-center">
           {/* Announcement pill badge */}
           <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-4 py-1.5 text-xs font-semibold text-primary transition-all duration-300 hover:border-primary/40 hover:bg-primary/10">
@@ -108,7 +108,7 @@ export function HeroSection({ showDeveloperDocs = false }: HeroSectionProps) {
       </ScrollReveal>
 
       {/* Product Preview Tabs with Sliding Tab Indicator */}
-      <ScrollReveal direction="up" delay={200} duration={750}>
+      <ScrollReveal direction="up">
         <div className="w-full space-y-6">
           <div
             className="relative mx-auto grid w-full max-w-md grid-cols-3 rounded-xl border border-border bg-muted/60 p-1 shadow-inner"

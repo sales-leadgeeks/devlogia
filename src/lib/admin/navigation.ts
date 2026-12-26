@@ -13,6 +13,7 @@ export const ADMIN_NAVIGATION: readonly AdminNavEntry[] = [
   { href: "/admin/dashboard", label: "Dashboard" },
   { href: "/admin/posts", label: "Posts", action: "post:view" },
   { href: "/admin/reviews", label: "Reviews", action: "post:submit_review" },
+  { href: "/admin/series", label: "Series", action: "series:manage" },
   { href: "/admin/pages", label: "Pages", action: "page:view" },
   { href: "/admin/comments", label: "Comments", action: "comment:view" },
   { href: "/admin/media", label: "Media", action: "media:view" },

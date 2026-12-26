@@ -43,6 +43,9 @@ const PERMISSIONS = {
   "page:publish": { any: EDITORIAL },
   "page:publish_unreviewed": { any: ADMINS },
 
+  "series:view": { any: AUTHORS },
+  "series:manage": { any: EDITORIAL },
+
   "media:view": { any: EDITORIAL, own: ["writer"] },
   "media:create": { any: AUTHORS },
   "media:update": { any: EDITORIAL, own: ["writer"] },

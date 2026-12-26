@@ -102,7 +102,14 @@ export const POST = route(
     try {
       const { provider, ...columns } = stored;
       const media = await prisma.media.create({
-        data: { ...columns, alt: altFromFileName(incoming.name).slice(0, 256) || null, ownerId: user.id },
+        data: {
+          ...columns,
+          alt: altFromFileName(incoming.name).slice(0, 256) || null,
+          width: file.width,
+          height: file.height,
+          blurDataUrl: file.blurDataUrl,
+          ownerId: user.id,
+        },
       });
       await recordAuditLog({
         userId: user.id,
