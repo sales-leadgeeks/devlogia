@@ -59,19 +59,19 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 | 4.3  | Design pass | done | Console shell, dashboard, page headers, lists, empty states, dialogs and toasts unified; screenshots at 390 and 1440 px in both themes; no sideways scrolling (`accessibility.spec.ts`) | The landing page follows in 5.10, analytics and insights in 5.6 |
 | 4.4  | Editor split and writing tools | done | `text-edit.test.ts`, `publish-checklist.test.ts`, `editor-workflow.test.tsx`, `editor-tools.spec.ts` (shortcuts with undo, slash menu, paste, library) | Done together with 2.1 because the workflow needed a new editor structure |
 | 4.5  | Role-aware navigation, profile and security | done | `navigation.test.ts` (each entry asks for the permission of its page), `account.spec.ts` (profile and security page) | The command palette uses the same list |
-| 5.1  | Reader features                                 | todo   |          |       |
-| 5.2  | Newsletter                                      | todo   |          |       |
-| 5.3  | Site pages and consent                          | todo   |          |       |
-| 5.4  | Languages                                       | todo   |          |       |
+| 5.1  | Reader features | done | `3897862` (author pages, series, search, tag index, related posts), `e8ebb83` (replies with emails), `newsletter.test.ts` > weekly digest |  |
+| 5.2  | Newsletter | done | `newsletter.test.ts` (15 tests), `newsletter.spec.ts` (subscribe, confirm, receive, unsubscribe) | Resend calls follow its official SDK. Buttondown's documentation was not reachable from the sandbox: test that copy with a real account |
+| 5.3  | Site pages and consent | done | `afa5ef0`, `site-pages.spec.ts` (4), `consent.test.tsx`, `contact.test.ts` | Legal texts are templates and say so; the owner has to complete them |
+| 5.4  | Languages | done | `afa5ef0`, `translations.test.ts` (7), `feeds.test.ts`, `languages.spec.ts` | The console and the developer pages are in English only. Emails about comment replies are in English |
 | 5.5  | Import and export                               | todo   |          |       |
 | 5.6  | Analytics                                       | todo   |          |       |
 | 5.7  | AI                                              | todo   |          |       |
 | 5.8  | PWA                                             | todo   |          |       |
 | 5.9  | GDPR                                            | todo   |          |       |
-| 5.10 | Landing page claims                             | todo   |          |       |
+| 5.10 | Landing page claims | doing | `afa5ef0` (texts and claims) | Waits for 5.5 (import), 5.6 (analytics) and 6.3 (Docker image), and for new screenshots |
 | 5.11 | Beta modules                                    | todo   |          |       |
 | 6.1  | Logs, Sentry context and metrics                | todo   |          |       |
-| 6.2  | Jobs                                            | todo   |          |       |
+| 6.2  | Jobs | doing | `2f82848`: one address for all jobs, locks, last run, system page | Still open: retention jobs, health, scheduler documentation |
 | 6.3  | Docker image                                    | todo   |          |       |
 | 6.4  | CI                                              | todo   |          |       |
 | 6.5  | Backup, rollout rehearsal, load test            | todo   |          |       |
@@ -88,6 +88,7 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 | 1 | 2026-12-26: lint, typecheck, 1341 tests (74.08% lines), build, OpenAPI, migrations, environment templates, 40/40 E2E (`CI=1`) and audit (0 critical, 0 high) pass locally. |
 | 2 | 2026-12-26: the same checks pass with 1373 tests (74.36% lines) and 41/41 E2E. |
 | 3 | 2026-12-26: the same checks pass with 1460 tests (76.04% lines) and 47/47 E2E. Lighthouse numbers are in row 3.5. |
+| 4 | 2026-12-26: the same checks pass with 1487 tests (76.03% lines) and 55/55 E2E. |
 
 ## Decisions
 
@@ -122,6 +123,11 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 - Site settings live in one table, `SiteSetting`, with a typed schema and defaults per group.
 - Lists use keyset cursors with “Newest/Older” links and no page numbers; the browser goes back. Public blog pages keep numbered addresses, because they are cached and crawled
 - The hosted documentation search (Algolia) is removed: it never worked, and five documents fit in the navigation
+- Newsletters come from the site itself. Buttondown and Resend audiences only get a copy of the list, because two senders would mean two emails
+- One address for all schedules (`/api/cron/run` every five minutes); each job knows its own interval
+- Addresses without a language are English and stay as they were; Indonesian pages start with `/id`. A post without a translation is shown in its original language with a note, and search engines are pointed to the original
+- Pages written in the console exist in one language. Only posts have translations
+- No pricing section on the front page: the billing plans belong to a beta module that is off by default
 
 ## Owner actions
 
@@ -134,6 +140,9 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 7. Tell the team that everybody has to sign in again after the deploy.
 8. Optional: create OAuth apps at GitHub and Google and set their client IDs and secrets.
 9. Before the first deploy, compare the production variables with `.env.example`: the server refuses to start with template secrets, auth secrets under 32 characters, or a plain http address.
+10. Newsletter: if you use `NEWSLETTER_PROVIDER=buttondown`, subscribe one test address and check that it appears there. Its API documentation was not reachable while this was built
+11. Complete the texts at `/about`, `/privacy` and `/terms` (console, Pages) and have the legal ones checked. Until then readers see marked templates
+12. Set the address for the contact form in the console settings. Without it there is no form
 
 ## Later
 
