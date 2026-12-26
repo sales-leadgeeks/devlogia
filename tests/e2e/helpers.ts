@@ -15,9 +15,10 @@ type Credentials = {
 type PostPayload = {
   title: string;
   slug: string;
-  summary: string;
+  summary?: string;
   contentMdx: string;
   status?: "DRAFT" | "PUBLISHED";
+  tags?: string[];
 };
 
 export function uniquePostName(prefix: string) {

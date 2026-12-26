@@ -1,6 +1,5 @@
 import { type ClassValue, clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
-import readingTime from "reading-time";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -46,10 +45,6 @@ export function tagSlug(name: string) {
   return slugify(name) || name.normalize("NFKC").toLowerCase().trim().replace(/\s+/g, "-").slice(0, 120);
 }
 
-export function estimateReadingTime(content: string) {
-  const { text } = readingTime(content);
-  return text;
-}
 
 export function clamp(value: number, min: number, max: number) {
   if (Number.isNaN(value) || Number.isNaN(min) || Number.isNaN(max)) {
@@ -60,4 +55,3 @@ export function clamp(value: number, min: number, max: number) {
   }
   return Math.min(Math.max(value, min), max);
 }
-

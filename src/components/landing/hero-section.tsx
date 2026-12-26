@@ -127,7 +127,7 @@ export function HeroSection({ showDeveloperDocs = false }: HeroSectionProps) {
                   className={`relative z-10 rounded-lg px-3 py-2 text-sm font-semibold transition-all duration-200 outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                     isActive
                       ? "text-foreground shadow-sm bg-background"
-                      : "text-muted-foreground hover:text-foreground"
+                      : "text-foreground/80 hover:text-foreground"
                   }`}
                 >
                   {preview.label}

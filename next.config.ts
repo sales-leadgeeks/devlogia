@@ -104,13 +104,10 @@ const nextConfig: NextConfig = {
         headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }],
       },
       {
-        source: "/((?!uploads/).*)\\.(js|css|woff2|ttf|svg|png|jpg|jpeg|gif|webp)",
-        headers: [
-          {
-            key: "Cache-Control",
-            value: "public, max-age=31536000, immutable",
-          },
-        ],
+        // Files in `public/` keep their name when they change, so they are never cached for good.
+        // Next.js itself does that for everything under `/_next/static`, whose names are hashes.
+        source: "/((?!uploads/|_next/).*)\\.(svg|png|jpg|jpeg|gif|webp|ico)",
+        headers: [{ key: "Cache-Control", value: "public, max-age=3600, stale-while-revalidate=86400" }],
       },
       {
         // Must stay last: the last matching rule wins.

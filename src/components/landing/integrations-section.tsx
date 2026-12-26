@@ -7,7 +7,6 @@ const integrations = [
   { name: "NextAuth", logo: "🔐" },
   { name: "PostHog", logo: "📊" },
   { name: "Sentry", logo: "🐛" },
-  { name: "Algolia", logo: "🔍" },
 ];
 
 type IntegrationsSectionProps = {

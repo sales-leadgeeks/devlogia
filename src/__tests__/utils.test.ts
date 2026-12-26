@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { estimateReadingTime, formatDate, slugify } from "@/lib/utils";
+import { minutesLabel } from "@/components/blog/post-list";
+import { formatDate, slugify } from "@/lib/utils";
 
 describe("utils", () => {
   it("slugify normalizes strings", () => {
@@ -13,8 +14,7 @@ describe("utils", () => {
     expect(formatted).toMatch(/2024/);
   });
 
-  it("estimateReadingTime returns a human string", () => {
-    const reading = estimateReadingTime("word ".repeat(300));
-    expect(reading).toContain("min read");
+  it("the reading time is a human string", () => {
+    expect(minutesLabel(2)).toBe("2 min read");
   });
 });

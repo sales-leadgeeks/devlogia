@@ -54,7 +54,12 @@ describe("uploading a file", () => {
     const [file] = body.files;
     expect(file).toMatchObject({ mimeType: "image/png", width: 8, height: 4 });
     expect(file.url).toMatch(/^\/uploads\/\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}\.png$/);
-    expect(await prisma.media.findUniqueOrThrow({ where: { id: file.id } })).toMatchObject({ ownerId: writer.id });
+    expect(await prisma.media.findUniqueOrThrow({ where: { id: file.id } })).toMatchObject({
+      ownerId: writer.id,
+      width: 8,
+      height: 4,
+      blurDataUrl: expect.stringMatching(/^data:image\/webp;base64,/),
+    });
 
     const served = await call(serveUpload, { params: { path: file.url.split("/").slice(2) } });
     expect(served.status).toBe(200);

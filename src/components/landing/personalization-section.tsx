@@ -104,9 +104,9 @@ export function PersonalizationSection() {
                   <span className="font-semibold text-primary">{currentDemo.tag}</span>
                   <span className="text-muted-foreground">{currentDemo.reads}</span>
                 </div>
-                <h4 className="text-base font-bold text-foreground">
+                <h3 className="text-base font-bold text-foreground">
                   {currentDemo.title}
-                </h4>
+                </h3>
                 <p className="text-xs text-muted-foreground">
                   Tailored content delivered based on reader affinity and past engagement metrics.
                 </p>

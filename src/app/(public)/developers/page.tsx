@@ -92,7 +92,6 @@ export default function DevelopersLandingPage() {
           <ul className="space-y-2 text-sm text-muted-foreground">
             <li>• Sandbox API playground with automatic bearer tokens.</li>
             <li>• Signed webhook tester with nonce-based replay guard.</li>
-            <li>• DocSearch integration for fast discovery across guides.</li>
           </ul>
           <div className="flex gap-3">
             <Button asChild size="sm">

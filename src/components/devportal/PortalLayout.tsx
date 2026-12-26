@@ -1,6 +1,5 @@
 import Link from "next/link";
 
-import { DeveloperDocSearch } from "@/components/devportal/DocSearch";
 import type { DeveloperDocNavSection } from "@/lib/devportal/docs";
 import { getDeveloperDocNav } from "@/lib/devportal/docs";
 import { cn } from "@/lib/utils";
@@ -28,11 +27,6 @@ function resolveActive(pathname?: string) {
 export function DeveloperPortalLayout({ children, activePath }: DeveloperPortalLayoutProps) {
   const navigation = getDeveloperDocNav();
   const fullNav = [...navigation, secondaryNav];
-  const searchConfig = {
-    appId: process.env.DOCS_SEARCH_APP_ID,
-    apiKey: process.env.DOCS_SEARCH_API_KEY,
-    indexName: process.env.DOCS_SEARCH_INDEX_NAME ?? "devlogia_docs",
-  };
 
   const current = resolveActive(activePath);
 
@@ -46,7 +40,6 @@ export function DeveloperPortalLayout({ children, activePath }: DeveloperPortalL
               Build, test, and launch integrations with docs, playground, submissions, and tooling in one place.
             </p>
           </div>
-          <DeveloperDocSearch {...searchConfig} />
           <nav className="space-y-6" aria-label="Developer portal navigation">
             {fullNav.map((section) => (
               <div key={section.title} className="space-y-3">
