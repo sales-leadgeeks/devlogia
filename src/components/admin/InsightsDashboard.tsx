@@ -204,8 +204,8 @@ export function InsightsDashboard({ range = 30 }: InsightsDashboardProps) {
                   cursor={{ stroke: "hsl(var(--muted-foreground))", strokeWidth: 1 }}
                   contentStyle={{ backgroundColor: "hsl(var(--card))", borderColor: "hsl(var(--border))" }}
                   labelStyle={{ color: "hsl(var(--foreground))" }}
-                  formatter={(value: number, name: string) =>
-                    name === "sentiment" ? [`${value}%`, "Sentiment"] : [numberFormatter.format(value), "Sessions"]
+                  formatter={(value, name) =>
+                    name === "sentiment" ? [`${value}%`, "Sentiment"] : [numberFormatter.format(Number(value)), "Sessions"]
                   }
                 />
                 <Legend />

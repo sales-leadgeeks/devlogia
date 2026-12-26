@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { fetchJson } from "@/lib/client/fetch-json";
+import { useAsyncData } from "@/lib/hooks/use-async-data";
 import { cn } from "@/lib/utils";
 
 import type { SubmissionSummary } from "./SubmissionsConsole";
@@ -20,11 +22,20 @@ type ReviewDraft = {
   checklist: string;
 };
 
+async function loadAllSubmissions(signal: AbortSignal) {
+  const { submissions } = await fetchJson<ReviewResponse>("/api/devportal/submissions?scope=all", {
+    cache: "no-store",
+    signal,
+  });
+  return submissions;
+}
+
 export function ReviewConsole() {
-  const [submissions, setSubmissions] = useState<SubmissionSummary[]>([]);
   const [drafts, setDrafts] = useState<Record<string, ReviewDraft | undefined>>({});
-  const [error, setError] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const [reviewError, setReviewError] = useState<string | null>(null);
+  const { data, error: loadError, isLoading, reload } = useAsyncData(loadAllSubmissions);
+  const submissions = data ?? [];
+  const error = reviewError ?? loadError;
 
   function resolveDraft(id: string): ReviewDraft {
     return (
@@ -37,29 +48,10 @@ export function ReviewConsole() {
     );
   }
 
-  async function loadAll() {
-    setIsLoading(true);
-    try {
-      const response = await fetch("/api/devportal/submissions?scope=all", { cache: "no-store" });
-      if (!response.ok) {
-        const body = await response.json().catch(() => ({}));
-        throw new Error(body.error ?? `Failed to load submissions (${response.status})`);
-      }
-      const payload = (await response.json()) as ReviewResponse;
-      setSubmissions(payload.submissions);
-      setError(null);
-    } catch (err) {
-      console.error("Failed to load review data", err);
-      setError(err instanceof Error ? err.message : "Unable to load submissions");
-    } finally {
-      setIsLoading(false);
-    }
-  }
-
   async function submitReview(id: string) {
     const draft = resolveDraft(id);
     try {
-      const response = await fetch(`/api/internal/reviews/${id}`, {
+      await fetchJson(`/api/internal/reviews/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -72,20 +64,13 @@ export function ReviewConsole() {
             .filter(Boolean),
         }),
       });
-      if (!response.ok) {
-        const body = await response.json().catch(() => ({}));
-        throw new Error(body.error ?? `Review update failed (${response.status})`);
-      }
-      await loadAll();
+      setReviewError(null);
+      reload();
     } catch (err) {
       console.error("Failed to update review", err);
-      setError(err instanceof Error ? err.message : "Unable to save review");
+      setReviewError(err instanceof Error ? err.message : "Unable to save review");
     }
   }
-
-  useEffect(() => {
-    loadAll().catch((err) => console.error(err));
-  }, []);
 
   return (
     <div className="space-y-6">

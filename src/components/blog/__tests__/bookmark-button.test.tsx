@@ -1,0 +1,49 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+import { BookmarkButton } from "@/components/blog/bookmark-button";
+
+const KEY = "devlogia_saved_bookmarks";
+let toggle: () => Response;
+
+beforeEach(() => {
+  window.localStorage.clear();
+  toggle = () => Response.json({ bookmarked: true, guest: true });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string, init?: RequestInit) =>
+      init?.method === "POST" ? toggle() : Response.json({ bookmarks: [] }),
+    ),
+  );
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+test("a guest can save an article and remove it again", async () => {
+  const user = userEvent.setup();
+  render(<BookmarkButton postId="post_1" />);
+
+  await user.click(screen.getByRole("button", { name: "Save to bookmarks" }));
+  const remove = await screen.findByRole("button", { name: "Remove from bookmarks" });
+  await waitFor(() => expect(JSON.parse(window.localStorage.getItem(KEY)!)).toEqual(["post_1"]));
+
+  await waitFor(() => expect(remove).toBeEnabled());
+  await user.click(remove);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Save to bookmarks" })).toBeEnabled());
+  expect(JSON.parse(window.localStorage.getItem(KEY)!)).toEqual([]);
+});
+
+test("restores the previous state when the server rejects the change", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  toggle = () => Response.json({ error: "nope" }, { status: 500 });
+  const user = userEvent.setup();
+  render(<BookmarkButton postId="post_1" />);
+
+  await user.click(screen.getByRole("button", { name: "Save to bookmarks" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Save to bookmarks" })).toBeEnabled());
+  expect(window.localStorage.getItem(KEY)).toBeNull();
+});

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { slugify } from "@/lib/utils";
 import type { AutosaveState, EditorConflict, EditorPost, PersistedDraft } from "@/components/editor/types";
@@ -65,6 +65,36 @@ function normalizeEditorPost(received: Partial<EditorPost> & { tags?: unknown },
   };
 }
 
+const subscribeToNothing = () => () => {};
+
+/** Reads the key once, on first use in the browser, and keeps returning that value. */
+function createDraftReader(key: string) {
+  let cached: { readonly value: string | null } | null = null;
+  return () => {
+    cached ??= { value: window.localStorage.getItem(key) };
+    return cached.value;
+  };
+}
+
+function parsePersistedDraft(raw: string | null): PersistedDraft | null {
+  if (!raw) {
+    return null;
+  }
+
+  try {
+    const parsed = JSON.parse(raw) as PersistedDraft | EditorPost;
+    const snapshot = "snapshot" in parsed ? parsed.snapshot : parsed;
+    const autosavedAt = "autosavedAt" in parsed ? parsed.autosavedAt : snapshot.updatedAt;
+    return {
+      snapshot: { ...snapshot, updatedAt: snapshot.updatedAt ?? null },
+      autosavedAt: autosavedAt ?? new Date().toISOString(),
+    };
+  } catch (error) {
+    console.error("Ignoring an unreadable local draft", error);
+    return null;
+  }
+}
+
 type UseEditorDraftOptions = {
   initialPost?: EditorPost;
   mode: "create" | "edit";
@@ -89,8 +119,6 @@ export function useEditorDraft({ initialPost, mode }: UseEditorDraftOptions) {
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(
     initialPost?.updatedAt ? new Date(initialPost.updatedAt) : null,
   );
-  const [isInitializing, setIsInitializing] = useState(true);
-  const [pendingRestore, setPendingRestore] = useState<PersistedDraft | null>(null);
   const [conflict, setConflict] = useState<EditorConflict | null>(null);
 
   const latestState = useRef(post);
@@ -110,52 +138,22 @@ export function useEditorDraft({ initialPost, mode }: UseEditorDraftOptions) {
     [initialPost],
   );
 
+  // Declared before the effect that writes the current post to the same key: the draft from the
+  // previous visit has to be read first.
+  const [readStoredDraft] = useState(() => createDraftReader(initialStorageKey));
+  const storedDraft = useSyncExternalStore(subscribeToNothing, readStoredDraft, () => null);
+  const [isRestoreHandled, setIsRestoreHandled] = useState(false);
+  const pendingRestore = useMemo(() => {
+    const draft = isRestoreHandled ? null : parsePersistedDraft(storedDraft);
+    if (draft && initialPost && serializeEditableFields(draft.snapshot) === serializeEditableFields(initialPost)) {
+      return null;
+    }
+    return draft;
+  }, [initialPost, isRestoreHandled, storedDraft]);
+
   useEffect(() => {
     latestState.current = post;
   }, [post]);
-
-  useEffect(() => {
-    if (!isInitializing) {
-      return;
-    }
-
-    if (typeof window === "undefined") {
-      return;
-    }
-
-    const persistedRaw = window.localStorage.getItem(initialStorageKey);
-    if (!persistedRaw) {
-      lastSavedSnapshot.current = serialize(post);
-      setIsInitializing(false);
-      return;
-    }
-
-    try {
-      const parsed = JSON.parse(persistedRaw) as PersistedDraft | EditorPost;
-      const snapshot = "snapshot" in parsed ? parsed.snapshot : parsed;
-      const autosavedAt = "autosavedAt" in parsed ? parsed.autosavedAt : snapshot.updatedAt;
-      const normalized: PersistedDraft = {
-        snapshot: {
-          ...snapshot,
-          updatedAt: snapshot.updatedAt ?? null,
-        },
-        autosavedAt: autosavedAt ?? new Date().toISOString(),
-      };
-
-      if (!initialPost) {
-        setPendingRestore(normalized);
-      } else {
-        if (serializeEditableFields(normalized.snapshot) !== serializeEditableFields(initialPost)) {
-          setPendingRestore(normalized);
-        }
-      }
-    } catch (error) {
-      console.error("Failed to parse persisted draft", error);
-      window.localStorage.removeItem(initialStorageKey);
-    } finally {
-      setIsInitializing(false);
-    }
-  }, [initialPost, initialStorageKey, isInitializing, post]);
 
   useEffect(() => {
     if (typeof window === "undefined" || !localStorageKey) {
@@ -252,7 +250,7 @@ export function useEditorDraft({ initialPost, mode }: UseEditorDraftOptions) {
       };
       setPost(merged);
       latestState.current = merged;
-      setPendingRestore(null);
+      setIsRestoreHandled(true);
       setAutosaveState("idle");
       return null;
     }
@@ -274,7 +272,7 @@ export function useEditorDraft({ initialPost, mode }: UseEditorDraftOptions) {
 
     setPost(updated);
     latestState.current = updated;
-    setPendingRestore(null);
+    setIsRestoreHandled(true);
     setConflict(null);
 
     const savedAt = updated.updatedAt ? new Date(updated.updatedAt) : new Date();
@@ -282,13 +280,9 @@ export function useEditorDraft({ initialPost, mode }: UseEditorDraftOptions) {
     setAutosaveState("saved");
 
     return updated;
-  }, [setAutosaveState, setLastSavedAt, setPendingRestore, setPost]);
+  }, []);
 
   useEffect(() => {
-    if (isInitializing) {
-      return;
-    }
-
     if (autosaveTimeout.current) {
       clearTimeout(autosaveTimeout.current);
     }
@@ -314,7 +308,7 @@ export function useEditorDraft({ initialPost, mode }: UseEditorDraftOptions) {
         clearTimeout(autosaveTimeout.current);
       }
     };
-  }, [persistChanges, post, isInitializing]);
+  }, [persistChanges, post]);
 
   useEffect(() => {
     return () => {
@@ -335,11 +329,16 @@ export function useEditorDraft({ initialPost, mode }: UseEditorDraftOptions) {
     }
   }
 
+  /** Replaces the whole post now, so a save started in the same tick already sees it. */
+  function replacePost(next: EditorPost) {
+    setPost(next);
+    latestState.current = next;
+  }
+
   function handleUseServerVersion() {
     if (!conflict) return;
 
-    setPost(conflict.serverPost);
-    latestState.current = conflict.serverPost;
+    replacePost(conflict.serverPost);
     setLastSavedAt(conflict.serverPost.updatedAt ? new Date(conflict.serverPost.updatedAt) : new Date());
     lastSavedSnapshot.current = serialize(conflict.serverPost);
     setConflict(null);
@@ -354,11 +353,10 @@ export function useEditorDraft({ initialPost, mode }: UseEditorDraftOptions) {
   function handleRestoreDraft() {
     if (!pendingRestore) return;
 
-    setPost(pendingRestore.snapshot);
-    latestState.current = pendingRestore.snapshot;
+    replacePost(pendingRestore.snapshot);
     setLastSavedAt(new Date(pendingRestore.autosavedAt));
     lastSavedSnapshot.current = serialize(pendingRestore.snapshot);
-    setPendingRestore(null);
+    setIsRestoreHandled(true);
     setAutosaveState("idle");
   }
 
@@ -366,7 +364,7 @@ export function useEditorDraft({ initialPost, mode }: UseEditorDraftOptions) {
     if (typeof window !== "undefined") {
       window.localStorage.removeItem(initialStorageKey);
     }
-    setPendingRestore(null);
+    setIsRestoreHandled(true);
   }
 
   function clearPersistedDraft() {
@@ -383,7 +381,7 @@ export function useEditorDraft({ initialPost, mode }: UseEditorDraftOptions) {
 
   return {
     post,
-    setPost,
+    replacePost,
     latestState,
     updateField,
     autosaveState,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,9 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
 import type { RelatedPost, ResearchSource, WriterAction } from "@/lib/ai/types";
+import { fetchJson } from "@/lib/client/fetch-json";
+import { useAsyncData } from "@/lib/hooks/use-async-data";
+import { useLocalStorageString } from "@/lib/hooks/use-local-storage-string";
 
 type AssistantPanelProps = {
   disabled: boolean;
@@ -68,54 +71,31 @@ const writerActions: Array<{
 ];
 
 const LOCAL_TEMPLATE_KEY = "devlogia-ai-writer-template";
+const DEFAULT_INSTRUCTIONS = "Keep tone practical and friendly. Use short paragraphs.";
+
+async function fetchRelatedPosts(postId: string, signal: AbortSignal): Promise<RelatedPost[]> {
+  const params = new URLSearchParams({ postId, limit: "5" });
+  const body = await fetchJson<{ items?: RelatedPost[] }>(`/api/recommend?${params}`, { signal });
+  return (body.items ?? []).map(({ id, title, summary }) => ({ id, title, summary }));
+}
 
 export function AssistantPanel({ disabled, postId, title, summary, tags, content, selection, canResearchNews, onApply }: AssistantPanelProps) {
-  const [relatedPosts, setRelatedPosts] = useState<RelatedPost[]>([]);
-  const [isLoadingRelated, setIsLoadingRelated] = useState(false);
+  const loadRelated = useMemo(() => (postId ? (signal: AbortSignal) => fetchRelatedPosts(postId, signal) : null), [postId]);
+  const { data: related, isLoading: isLoadingRelated } = useAsyncData(loadRelated);
+  const relatedPosts = related ?? [];
   const [currentAction, setCurrentAction] = useState<WriterAction | null>(null);
   const [streaming, setStreaming] = useState(false);
   const [output, setOutput] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [usage, setUsage] = useState<{ tokensIn: number; tokensOut: number; cost: string } | null>(null);
   const [budgetStatus, setBudgetStatus] = useState<string | null>(null);
-  const [customInstructions, setCustomInstructions] = useState("Keep tone practical and friendly. Use short paragraphs.");
+  const [customInstructions, setCustomInstructions] = useLocalStorageString(LOCAL_TEMPLATE_KEY, DEFAULT_INSTRUCTIONS);
   const [researchQuery, setResearchQuery] = useState("");
   const [researchSources, setResearchSources] = useState<ResearchSource[]>([]);
   const [researchToken, setResearchToken] = useState<string | null>(null);
   const [selectedSourceUrls, setSelectedSourceUrls] = useState<string[]>([]);
   const [researching, setResearching] = useState(false);
   const abortController = useRef<AbortController | null>(null);
-
-  useEffect(() => {
-    const stored = window.localStorage.getItem(LOCAL_TEMPLATE_KEY);
-    if (stored) {
-      setCustomInstructions(stored);
-    }
-  }, []);
-
-  useEffect(() => {
-    window.localStorage.setItem(LOCAL_TEMPLATE_KEY, customInstructions);
-  }, [customInstructions]);
-
-  useEffect(() => {
-    if (!postId) {
-      return;
-    }
-    setIsLoadingRelated(true);
-    fetch(`/api/recommend?postId=${postId}&limit=5`, { credentials: "include" })
-      .then(async (response) => {
-        if (!response.ok) {
-          return [];
-        }
-        const body = (await response.json()) as { items?: Array<{ id: string; title: string; summary?: string }> };
-        return (body.items ?? []).map((item) => ({ id: item.id, title: item.title, summary: item.summary }));
-      })
-      .catch(() => [])
-      .then((items) => {
-        setRelatedPosts(items);
-        setIsLoadingRelated(false);
-      });
-  }, [postId]);
 
   const selectionSummary = useMemo(() => {
     if (!selection.hasSelection) {

@@ -1,9 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
-import type { RevenueSummary } from "@/lib/billing/revenue";
 import { LocalTime } from "@/components/ui/local-time";
+import type { RevenueSummary } from "@/lib/billing/revenue";
+import { fetchJson } from "@/lib/client/fetch-json";
+import { useAsyncData } from "@/lib/hooks/use-async-data";
 
 const currency = new Intl.NumberFormat(undefined, { style: "currency", currency: "USD" });
 const number = new Intl.NumberFormat();
@@ -20,44 +22,26 @@ function formatCurrency(amountCents: number, currencyCode?: string) {
   return formatter.format(amountCents / 100);
 }
 
-type FetchState = {
-  status: "idle" | "loading" | "ready" | "error";
-  data: RevenueSummary | null;
-  error?: string;
-};
-
 export function RevenueDashboard() {
-  const [state, setState] = useState<FetchState>({ status: "idle", data: null });
   const [tenantId, setTenantId] = useState("");
+  const tenantFilter = tenantId.trim();
 
-  const load = useCallback(async () => {
-    setState((prev) => ({ ...prev, status: "loading" }));
-    try {
-      const params = new URLSearchParams();
-      if (tenantId.trim().length > 0) {
-        params.set("tenantId", tenantId.trim());
-      }
-      const response = await fetch(`/api/billing/revenue${params.size ? `?${params.toString()}` : ""}`, {
+  const load = useCallback(
+    async (signal: AbortSignal) => {
+      const query = tenantFilter ? `?${new URLSearchParams({ tenantId: tenantFilter })}` : "";
+      const payload = await fetchJson<{ summary: RevenueSummary }>(`/api/billing/revenue${query}`, {
         cache: "no-store",
+        signal,
       });
-      if (!response.ok) {
-        const body = await response.json().catch(() => ({}));
-        throw new Error(typeof body.error === "string" ? body.error : "Unable to load revenue summary");
-      }
-      const payload = (await response.json()) as { summary: RevenueSummary };
-      setState({ status: "ready", data: payload.summary });
-    } catch (error) {
-      setState({ status: "error", data: null, error: error instanceof Error ? error.message : "Unknown error" });
-    }
-  }, [tenantId]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
+      return payload.summary;
+    },
+    [tenantFilter],
+  );
+  const { data, error, isLoading, reload } = useAsyncData(load);
 
   const metrics = useMemo(() => {
-    if (!state.data) return [] as Array<{ id: string; label: string; value: string; description: string }>;
-    const totals = state.data.totals;
+    if (!data) return [] as Array<{ id: string; label: string; value: string; description: string }>;
+    const totals = data.totals;
     return [
       { id: "orders", label: "Orders", value: number.format(totals.orders), description: "Total completed orders" },
       {
@@ -91,7 +75,7 @@ export function RevenueDashboard() {
         description: "Reported tax totals",
       },
     ];
-  }, [state.data]);
+  }, [data]);
 
   const handleExport = useCallback(
     (format: "csv" | "pdf") => {
@@ -122,7 +106,7 @@ export function RevenueDashboard() {
           />
           <button
             type="button"
-            onClick={load}
+            onClick={reload}
             className="inline-flex items-center justify-center rounded-md border border-border bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm transition hover:bg-primary/90"
           >
             Refresh
@@ -146,10 +130,10 @@ export function RevenueDashboard() {
         </div>
       </div>
 
-      {state.status === "error" ? (
+      {error ? (
         <div className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-700">
           <p className="font-medium">Failed to load revenue summary</p>
-          <p>{state.error}</p>
+          <p>{error}</p>
         </div>
       ) : null}
 
@@ -161,14 +145,14 @@ export function RevenueDashboard() {
             <p className="text-xs text-muted-foreground">{metric.description}</p>
           </div>
         ))}
-        {state.status === "loading" && metrics.length === 0 ? (
+        {isLoading && metrics.length === 0 ? (
           <div className="rounded-lg border border-dashed border-border bg-muted/40 p-4 text-sm text-muted-foreground">
             Loading revenue…
           </div>
         ) : null}
       </div>
 
-      {state.data ? (
+      {data ? (
         <div className="overflow-hidden rounded-lg border border-border bg-card shadow-sm">
           <table className="min-w-full divide-y divide-border text-sm">
             <thead className="bg-muted/50">
@@ -184,7 +168,7 @@ export function RevenueDashboard() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {state.data.orders.map((order) => (
+              {data.orders.map((order) => (
                 <tr key={order.id} className="hover:bg-muted/50">
                   <td className="px-4 py-2 font-mono text-xs">{order.invoiceNumber ?? order.id}</td>
                   <td className="px-4 py-2">{order.tenantId}</td>
@@ -203,7 +187,7 @@ export function RevenueDashboard() {
                   </td>
                 </tr>
               ))}
-              {state.data.orders.length === 0 ? (
+              {data.orders.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="px-4 py-6 text-center text-sm text-muted-foreground">
                     No marketplace orders recorded yet.

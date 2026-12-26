@@ -130,12 +130,3 @@ export function TelemetryProvider({ page, metadata, children }: TelemetryProvide
 
   return <>{children}</>;
 }
-
-export function usePostLayoutVariant(): LayoutVariant {
-  if (typeof window === "undefined") {
-    return "control";
-  }
-
-  const state = (window as typeof window & { __devlogiaTelemetry?: { postLayoutVariant?: LayoutVariant } }).__devlogiaTelemetry;
-  return state?.postLayoutVariant === "immersion" ? "immersion" : "control";
-}

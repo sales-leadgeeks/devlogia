@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { fetchJson } from "@/lib/client/fetch-json";
+import { useAsyncData } from "@/lib/hooks/use-async-data";
 
 export type SearchResultItem = {
   id: string;
@@ -18,11 +20,27 @@ export type SearchResultItem = {
   matchType: string[];
 };
 
+const SEARCH_DELAY_MS = 250;
+
 export function VectorSearchBar() {
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<SearchResultItem[]>([]);
-  const [isSearching, setIsSearching] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
+  const trimmed = query.trim();
+
+  const search = useMemo(() => {
+    if (!trimmed) {
+      return null;
+    }
+    return async (signal: AbortSignal) => {
+      await new Promise((resolve) => setTimeout(resolve, SEARCH_DELAY_MS));
+      signal.throwIfAborted();
+      const params = new URLSearchParams({ q: trimmed });
+      const body = await fetchJson<{ results?: SearchResultItem[] }>(`/api/posts/search?${params}`, { signal });
+      return body.results ?? [];
+    };
+  }, [trimmed]);
+  const { data, error, isLoading: isSearching } = useAsyncData(search);
+  const results = data ?? [];
   const wrapperRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -35,41 +53,6 @@ export function VectorSearchBar() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  useEffect(() => {
-    const trimmed = query.trim();
-    if (!trimmed) {
-      setResults([]);
-      setIsSearching(false);
-      setIsOpen(false);
-      return;
-    }
-
-    setIsSearching(true);
-    setIsOpen(true);
-
-    const handler = setTimeout(() => {
-      async function executeSearch() {
-        try {
-          const response = await fetch(`/api/posts/search?q=${encodeURIComponent(trimmed)}`);
-          if (response.ok) {
-            const data = await response.json();
-            if (Array.isArray(data.results)) {
-              setResults(data.results);
-            }
-          }
-        } catch (error) {
-          console.error("Vector search failed", error);
-        } finally {
-          setIsSearching(false);
-        }
-      }
-
-      void executeSearch();
-    }, 250);
-
-    return () => clearTimeout(handler);
-  }, [query]);
-
   return (
     <div ref={wrapperRef} className="relative w-full max-w-xl">
       <div className="relative flex items-center">
@@ -78,9 +61,12 @@ export function VectorSearchBar() {
           aria-label="Semantic search articles"
           placeholder="Search articles with vector & topic matching..."
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setIsOpen(true);
+          }}
           onFocus={() => {
-            if (query.trim()) setIsOpen(true);
+            setIsOpen(true);
           }}
           className="h-11 rounded-full border-border bg-background px-4 pr-10 text-sm shadow-sm transition hover:border-primary focus:border-primary"
         />
@@ -94,7 +80,7 @@ export function VectorSearchBar() {
       </div>
 
       {/* Results Dropdown */}
-      {isOpen && query.trim() ? (
+      {isOpen && trimmed ? (
         <div className="absolute left-0 right-0 top-12 z-50 max-h-96 overflow-y-auto rounded-2xl border border-border bg-popover p-3 shadow-xl backdrop-blur-md">
           <div className="mb-2 flex items-center justify-between border-b border-border/60 pb-2 px-2 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
             <span>Semantic Results ({results.length})</span>
@@ -131,6 +117,10 @@ export function VectorSearchBar() {
                 </li>
               ))}
             </ul>
+          ) : error ? (
+            <div role="alert" className="py-6 text-center text-xs text-destructive">
+              Search is unavailable right now. Try again in a moment.
+            </div>
           ) : !isSearching ? (
             <div className="py-6 text-center text-xs text-muted-foreground">
               No matching articles found for &quot;{query}&quot;. Try searching for another topic.

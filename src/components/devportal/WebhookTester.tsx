@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -56,9 +56,10 @@ export function WebhookTester() {
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  useEffect(() => {
-    setPayload(JSON.stringify(templates[template].payload, null, 2));
-  }, [template]);
+  function selectTemplate(next: TemplateKey) {
+    setTemplate(next);
+    setPayload(JSON.stringify(templates[next].payload, null, 2));
+  }
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -122,7 +123,7 @@ export function WebhookTester() {
           <span className="font-medium">Event template</span>
           <select
             value={template}
-            onChange={(event) => setTemplate(event.target.value as TemplateKey)}
+            onChange={(event) => selectTemplate(event.target.value as TemplateKey)}
             className="rounded-md border border-border bg-background px-3 py-2 text-sm"
           >
             {Object.keys(templates).map((key) => (

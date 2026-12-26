@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { LocalTime } from "@/components/ui/local-time";
+import { fetchJson } from "@/lib/client/fetch-json";
+import { useAsyncData } from "@/lib/hooks/use-async-data";
 import { cn } from "@/lib/utils";
 
 export type SubmissionSummary = {
@@ -32,10 +34,21 @@ type CreateSubmissionPayload = {
   scopes: string;
 };
 
+const NO_SUBMISSIONS: SubmissionSummary[] = [];
+
+async function loadSubmissions(signal: AbortSignal) {
+  const { submissions } = await fetchJson<SubmissionResponse>("/api/devportal/submissions", {
+    cache: "no-store",
+    signal,
+  });
+  return submissions;
+}
+
 export function SubmissionsConsole() {
-  const [submissions, setSubmissions] = useState<SubmissionSummary[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const { data, error: loadError, isLoading, reload } = useAsyncData(loadSubmissions);
+  const submissions = data ?? NO_SUBMISSIONS;
+  const error = submitError ?? loadError;
   const [form, setForm] = useState<CreateSubmissionPayload>({ repoUrl: "", version: "", manifest: "", scopes: "content:read" });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -48,30 +61,11 @@ export function SubmissionsConsole() {
     };
   }, [submissions]);
 
-  async function loadSubmissions() {
-    setIsLoading(true);
-    try {
-      const response = await fetch("/api/devportal/submissions", { cache: "no-store" });
-      if (!response.ok) {
-        const body = await response.json().catch(() => ({}));
-        throw new Error(body.error ?? `Failed to load submissions (${response.status})`);
-      }
-      const payload = (await response.json()) as SubmissionResponse;
-      setSubmissions(payload.submissions);
-      setError(null);
-    } catch (err) {
-      console.error("Failed to fetch submissions", err);
-      setError(err instanceof Error ? err.message : "Unable to load submissions");
-    } finally {
-      setIsLoading(false);
-    }
-  }
-
   async function submitForm(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setIsSubmitting(true);
     try {
-      const response = await fetch("/api/devportal/submissions", {
+      await fetchJson("/api/devportal/submissions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -81,23 +75,16 @@ export function SubmissionsConsole() {
           scopes: form.scopes.split(",").map((scope) => scope.trim()),
         }),
       });
-      if (!response.ok) {
-        const body = await response.json().catch(() => ({}));
-        throw new Error(body.error ?? `Unable to create submission (${response.status})`);
-      }
-      await loadSubmissions();
+      setSubmitError(null);
+      reload();
       setForm({ repoUrl: "", version: "", manifest: "", scopes: "content:read" });
     } catch (err) {
       console.error("Failed to submit", err);
-      setError(err instanceof Error ? err.message : "Unable to create submission");
+      setSubmitError(err instanceof Error ? err.message : "Unable to create submission");
     } finally {
       setIsSubmitting(false);
     }
   }
-
-  useEffect(() => {
-    loadSubmissions().catch((err) => console.error(err));
-  }, []);
 
   return (
     <div className="space-y-8">

@@ -116,25 +116,13 @@ export function AIPrivacyForm({ initial }: AIPrivacyFormProps) {
         >
           Export insights JSON
         </button>
-        <button
-          type="button"
+        <a
+          href="/api/admin/export"
+          download
           className="rounded-md border border-primary bg-primary px-3 py-2 text-sm font-medium text-primary-foreground transition hover:opacity-90"
-          onClick={async () => {
-            setLoading(true);
-            setMessage(null);
-            try {
-              window.location.href = "/api/admin/export";
-              setMessage("Backup export initialized!");
-            } catch (error) {
-              setMessage(error instanceof Error ? error.message : "Full backup failed");
-            } finally {
-              setLoading(false);
-            }
-          }}
-          disabled={loading}
         >
-          Download Full Data Backup 📦
-        </button>
+          Download full data backup
+        </a>
       </div>
       {message ? <p className="text-xs text-muted-foreground">{message}</p> : null}
     </section>

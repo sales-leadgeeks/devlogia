@@ -115,7 +115,7 @@ export function AnalyticsDashboard() {
                   cursor={{ stroke: "hsl(var(--muted-foreground))", strokeWidth: 1 }}
                   contentStyle={{ backgroundColor: "hsl(var(--card))", borderColor: "hsl(var(--border))" }}
                   labelStyle={{ color: "hsl(var(--foreground))" }}
-                  formatter={(value: number) => [formatNumber(value), "Views"]}
+                  formatter={(value) => [formatNumber(Number(value)), "Views"]}
                 />
                 <Area type="monotone" dataKey="views" stroke={chartColor} fill="url(#colorViews)" strokeWidth={2} />
               </AreaChart>

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 
 import { useEditorDraft } from "@/components/editor/hooks/useEditorDraft";
 import { useEditorPreview } from "@/components/editor/hooks/useEditorPreview";
-import { useEditorUpload } from "@/components/editor/hooks/useEditorUpload";
+import { type UploadedImage, useEditorUpload } from "@/components/editor/hooks/useEditorUpload";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -59,7 +59,7 @@ function getPrimaryPublishedAt(status: PostStatus, publishedAt: string | null) {
 export function PostEditor({ initialPost, initialRevisions = [], mode, role, aiEnabled }: PostEditorProps) {
   const {
     post,
-    setPost,
+    replacePost,
     latestState,
     updateField,
     setAutosaveState,
@@ -77,11 +77,7 @@ export function PostEditor({ initialPost, initialRevisions = [], mode, role, aiE
   const { activeView, previewHtml, previewError, handleSwitchView } = useEditorPreview(
     () => latestState.current.contentMdx,
   );
-  const { fileInputRef, uploadState, uploadMessage, openFileDialog, handleFileChange, handleUrlImport } = useEditorUpload({
-    latestState,
-    setPost,
-    setAutosaveState,
-  });
+  const { fileInputRef, uploadState, uploadMessage, openFileDialog, handleFileChange, handleUrlImport } = useEditorUpload({ onUploaded: insertUploadedImage });
   const [actionState, setActionState] = useState<"idle" | "saving" | "success" | "error">("idle");
   const contentRef = useRef<HTMLTextAreaElement | null>(null);
   const [selectionRange, setSelectionRange] = useState<{ start: number; end: number }>({ start: 0, end: 0 });
@@ -95,6 +91,16 @@ export function PostEditor({ initialPost, initialRevisions = [], mode, role, aiE
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const actionTimeout = useRef<NodeJS.Timeout | null>(null);
   const router = useRouter();
+
+  function insertUploadedImage({ url, alt }: UploadedImage) {
+    const current = latestState.current;
+    replacePost({
+      ...current,
+      coverUrl: url,
+      contentMdx: `${current.contentMdx.trimEnd()}\n\n![${alt}](${url})\n`,
+    });
+    setAutosaveState("idle");
+  }
 
   const statusOptions = useMemo(
     () => (role === "writer" ? postStatusValues.filter((status) => status !== "PUBLISHED") : postStatusValues),
@@ -221,8 +227,7 @@ export function PostEditor({ initialPost, initialRevisions = [], mode, role, aiE
       publishedAt: getPrimaryPublishedAt(desiredStatus, previous.publishedAt),
     };
 
-    latestState.current = nextState;
-    setPost(nextState);
+    replacePost(nextState);
     setAutosaveState("idle");
     setActionState("saving");
 
@@ -235,8 +240,7 @@ export function PostEditor({ initialPost, initialRevisions = [], mode, role, aiE
       actionTimeout.current = setTimeout(() => setActionState("idle"), 2000);
     } catch (error) {
       console.error("Primary action failed", error);
-      latestState.current = previous;
-      setPost(previous);
+      replacePost(previous);
       setActionState("error");
       setAutosaveState("error");
       actionTimeout.current = setTimeout(() => setActionState("idle"), 4000);
@@ -345,8 +349,7 @@ export function PostEditor({ initialPost, initialRevisions = [], mode, role, aiE
       publishedAt: data.post.publishedAt ?? null,
       updatedAt: data.post.updatedAt ?? new Date().toISOString(),
     };
-    setPost(restored);
-    latestState.current = restored;
+    replacePost(restored);
     if (data.revisions) {
       setRevisions(data.revisions);
     } else {
