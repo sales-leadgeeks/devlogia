@@ -1,6 +1,5 @@
-import crypto from "node:crypto";
-
 import { fetchWithRetry } from "@/lib/ai/request";
+import { logger } from "@/lib/logger";
 
 const OPENAI_EMBEDDING_ENDPOINT = "https://api.openai.com/v1/embeddings";
 const HF_EMBEDDING_ENDPOINT = "https://api-inference.huggingface.co/embeddings";
@@ -10,7 +9,7 @@ export type EmbeddingVector = number[];
 export type EmbeddingResponse = {
   vector: EmbeddingVector;
   model: string;
-  provider: "openai" | "hf" | "local";
+  provider: "openai" | "hf";
 };
 
 export type EmbeddingOptions = {
@@ -24,20 +23,6 @@ function normalizeVector(vector: EmbeddingVector): EmbeddingVector {
     return vector.map(() => 0);
   }
   return vector.map((value) => value / norm);
-}
-
-function pseudoRandomVector(text: string, dimension = 128): EmbeddingVector {
-  const hash = crypto.createHash("sha256").update(text).digest();
-  const vector: number[] = new Array(dimension).fill(0);
-
-  for (let i = 0; i < dimension; i += 1) {
-    const offset = i % hash.length;
-    const byte = hash[offset];
-    const normalized = ((byte / 255) * 2 - 1) * 0.5;
-    vector[i] = normalized;
-  }
-
-  return normalizeVector(vector);
 }
 
 function sanitizeText(text: string) {
@@ -137,27 +122,40 @@ async function requestHFEmbedding(text: string, options?: EmbeddingOptions): Pro
   };
 }
 
-export async function generateEmbedding(text: string, options?: EmbeddingOptions): Promise<EmbeddingResponse> {
-  const cleaned = sanitizeText(text);
-  if (!cleaned) {
-    return { vector: pseudoRandomVector("devlogia-empty"), model: options?.model ?? "local-empty", provider: "local" };
-  }
+/** Whether a provider that can create embeddings is configured. */
+export function isEmbeddingEnabled() {
+  return ["openai", "hf", "huggingface"].includes((process.env.AI_PROVIDER || "none").toLowerCase());
+}
 
-  const provider = (process.env.AI_PROVIDER || "none").toLowerCase();
+/**
+ * The meaning of a text as a vector, or null when no provider is configured or it did not answer.
+ * There is no substitute: comparing anything else, such as hashes, gives results that look
+ * plausible and mean nothing. Callers use shared tags and full-text similarity instead.
+ */
+export async function generateEmbedding(text: string, options?: EmbeddingOptions): Promise<EmbeddingResponse | null> {
+  const cleaned = sanitizeText(text);
+  if (!cleaned || !isEmbeddingEnabled()) {
+    return null;
+  }
 
   try {
-    if (provider === "openai") {
-      return await requestOpenAIEmbedding(cleaned, options);
-    }
-
-    if (provider === "hf" || provider === "huggingface") {
-      return await requestHFEmbedding(cleaned, options);
-    }
+    return (process.env.AI_PROVIDER ?? "").toLowerCase() === "openai"
+      ? await requestOpenAIEmbedding(cleaned, options)
+      : await requestHFEmbedding(cleaned, options);
   } catch (error) {
-    console.warn("Embedding generation failed, falling back to local vector", error);
+    logger.warn({ err: error }, "The embedding provider did not answer");
+    return null;
   }
+}
 
-  return { vector: pseudoRandomVector(cleaned), model: "local-fingerprint", provider: "local" };
+type StoredEmbedding = { readonly vector: unknown; readonly provider: string } | null | undefined;
+
+/**
+ * The vector of a stored embedding, or [] when there is none. Earlier versions stored numbers derived
+ * from a hash with the provider "local". They carry no meaning and count as missing.
+ */
+export function readEmbedding(embedding: StoredEmbedding): EmbeddingVector {
+  return embedding && embedding.provider !== "local" ? deserializeVector(embedding.vector) : [];
 }
 
 export function cosineSimilarity(a: EmbeddingVector, b: EmbeddingVector) {

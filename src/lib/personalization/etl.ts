@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 
 import { mapAuditLogToTelemetry } from "@/lib/analytics/insights";
-import { deserializeVector, serializeVector } from "@/lib/ai/embeddings";
+import { readEmbedding, serializeVector } from "@/lib/ai/embeddings";
 import { recordAuditLog } from "@/lib/ai/guardrails";
 import { publiclyVisible } from "@/lib/cms/visibility";
 import { logger } from "@/lib/logger";
@@ -154,7 +154,7 @@ export async function runInsightEtl(options: RunInsightEtlOptions = {}): Promise
 
   for (const post of posts) {
     try {
-      const vector = deserializeVector(post.embedding?.vector ?? []);
+      const vector = readEmbedding(post.embedding);
       const engagementEvents = eventsByPost.get(post.id) ?? [];
       const engagementScore = calculateEngagementScore(engagementEvents);
       const freshnessScore = calculateFreshnessScore(post.publishedAt ?? post.createdAt);

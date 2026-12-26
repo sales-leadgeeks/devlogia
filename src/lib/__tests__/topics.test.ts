@@ -77,6 +77,7 @@ function cosineSimilarity(a: number[], b: number[]) {
 }
 
 vi.mock("@/lib/ai/embeddings", () => ({
+  readEmbedding: (row: { vector: unknown } | null) => deserializeVectorMock(row?.vector ?? []),
   generateEmbedding: vi.fn(),
   deserializeVector: deserializeVectorMock,
   averageVectors,

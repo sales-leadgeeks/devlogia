@@ -51,10 +51,15 @@ vi.mock("@/lib/prisma", () => ({
   prisma: prismaMock,
 }));
 
-const generateEmbeddingMock = vi.fn(async (text: string) => ({
+const searchPostsMock = vi.fn();
+const findSimilarPostsMock = vi.fn();
+vi.mock("@/lib/search/posts", () => ({ searchPosts: searchPostsMock, findSimilarPosts: findSimilarPostsMock }));
+
+type Embedding = { vector: number[]; model: string; provider: "openai" } | null;
+const generateEmbeddingMock = vi.fn(async (text: string): Promise<Embedding> => ({
   vector: [text.length || 1, 1],
   model: "test",
-  provider: "local" as const,
+  provider: "openai",
 }));
 
 const deserializeVectorMock = vi.fn((value: unknown) => {
@@ -105,6 +110,8 @@ function cosineSimilarity(a: number[], b: number[]) {
 
 vi.mock("@/lib/ai/embeddings", () => ({
   generateEmbedding: generateEmbeddingMock,
+  isEmbeddingEnabled: () => true,
+  readEmbedding: (row: { vector: number[] } | null | undefined) => row?.vector ?? [],
   deserializeVector: deserializeVectorMock,
   averageVectors,
   cosineSimilarity,
@@ -144,11 +151,13 @@ describe("getRecommendations", () => {
     prismaMock.embedding.upsert.mockReset();
     prismaMock.recommendationSnapshot.create.mockReset();
     generateEmbeddingMock.mockClear();
+    searchPostsMock.mockReset();
+    findSimilarPostsMock.mockReset();
     deserializeVectorMock.mockClear();
   });
 
   it("returns cached recommendations when available", async () => {
-    const cacheKey = "recommend:v2:limit:3";
+    const cacheKey = "recommend:v3:limit:3";
     redisStore.set(
       cacheKey,
       JSON.stringify({
@@ -223,7 +232,7 @@ describe("getRecommendations", () => {
       },
     ]);
 
-    generateEmbeddingMock.mockResolvedValueOnce({ vector: [1, 0], model: "test", provider: "local" });
+    generateEmbeddingMock.mockResolvedValueOnce({ vector: [1, 0], model: "test", provider: "openai" });
 
     const { getRecommendations } = await import("@/lib/recommendations");
 
@@ -234,5 +243,35 @@ describe("getRecommendations", () => {
     expect(response.items[0]?.slug).toBe("testing-post");
     expect(response.items[0]?.score).toBeGreaterThan(response.items[1]!.score);
     expect(redisMock.set).toHaveBeenCalledTimes(1);
+  });
+  describe("without embeddings", () => {
+    const row = (id: string) => ({ ...createPost(id), tags: [{ tag: { name: "Testing" } }] });
+
+    it("recommends posts with shared tags and words for a post", async () => {
+      prismaMock.embedding.findUnique.mockResolvedValueOnce(null);
+      findSimilarPostsMock.mockResolvedValueOnce([
+        { id: "2", score: 1.5 },
+        { id: "1", score: 0.5 },
+        { id: "gone", score: 0.1 },
+      ]);
+      prismaMock.post.findMany.mockResolvedValueOnce([row("1"), row("2")]);
+
+      const { getRecommendations } = await import("@/lib/recommendations");
+      const response = await getRecommendations({ postId: "source" });
+      expect(response.fallback).toBe(false);
+      expect(response.items.map(({ id }) => id)).toEqual(["2", "1"]);
+      expect(prismaMock.recommendation.findMany).not.toHaveBeenCalled();
+    });
+
+    it("searches the text for a query when the provider does not answer", async () => {
+      generateEmbeddingMock.mockResolvedValueOnce(null);
+      searchPostsMock.mockResolvedValueOnce({ results: [{ id: "1", score: 3 }] });
+      prismaMock.post.findMany.mockResolvedValueOnce([row("1")]);
+
+      const { getRecommendations } = await import("@/lib/recommendations");
+      const response = await getRecommendations({ query: "Testing" });
+      expect(response.items.map(({ id }) => id)).toEqual(["1"]);
+      expect(searchPostsMock).toHaveBeenCalledWith({ query: "Testing", limit: expect.any(Number) });
+    });
   });
 });

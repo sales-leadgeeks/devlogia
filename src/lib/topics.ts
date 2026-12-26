@@ -1,6 +1,6 @@
 import type { Post } from "@prisma/client";
 
-import { averageVectors, cosineSimilarity, deserializeVector } from "@/lib/ai/embeddings";
+import { averageVectors, cosineSimilarity, readEmbedding } from "@/lib/ai/embeddings";
 import { publiclyVisible } from "@/lib/cms/visibility";
 import { logger } from "@/lib/logger";
 
@@ -108,7 +108,7 @@ export async function regenerateTopicClusters() {
   const embedded: EmbeddedPost[] = records
     .map((post) => ({
       post,
-      vector: deserializeVector(post.embedding?.vector ?? []),
+      vector: readEmbedding(post.embedding),
     }))
     .filter((entry) => entry.vector.length);
 

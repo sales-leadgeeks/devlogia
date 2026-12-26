@@ -1,9 +1,17 @@
 import type { Post } from "@prisma/client";
 
-import { averageVectors, cosineSimilarity, deserializeVector, generateEmbedding, serializeVector } from "@/lib/ai/embeddings";
+import {
+  averageVectors,
+  cosineSimilarity,
+  generateEmbedding,
+  isEmbeddingEnabled,
+  readEmbedding,
+  serializeVector,
+} from "@/lib/ai/embeddings";
 import { publiclyVisible } from "@/lib/cms/visibility";
 import { logger } from "@/lib/logger";
 import { initRedis } from "@/lib/redis";
+import { findSimilarPosts, searchPosts } from "@/lib/search/posts";
 
 const DEFAULT_LIMIT = 5;
 const CACHE_TTL = Number(process.env.RECOMMENDER_CACHE_TTL ?? 3600);
@@ -41,7 +49,7 @@ type RecommendationResponse = {
 };
 
 function buildCacheKey(params: { postId?: string | null; query?: string | null; preferences?: string[] | null; limit: number }) {
-  const parts = ["recommend:v2"];
+  const parts = ["recommend:v3"];
   if (params.postId) parts.push(`post:${params.postId}`);
   if (params.query) parts.push(`query:${params.query.toLowerCase()}`);
   if (params.preferences?.length) parts.push(`pref:${params.preferences.sort().join(",")}`);
@@ -73,6 +81,11 @@ export async function regenerateEmbeddingsForPosts(postIds?: string[]) {
     return { generated: 0, skipped: 0 };
   }
 
+  if (!isEmbeddingEnabled()) {
+    logger.info("No embedding provider is configured. Related posts use tags and full-text similarity.");
+    return { generated: 0, skipped: 0 };
+  }
+
   const posts = await prisma.post.findMany({
     where: {
       ...publiclyVisible(),
@@ -97,7 +110,7 @@ export async function regenerateEmbeddingsForPosts(postIds?: string[]) {
         continue;
       }
 
-      const needsEmbedding = !post.embedding || post.embedding.updatedAt < post.updatedAt;
+      const needsEmbedding = readEmbedding(post.embedding).length === 0 || post.embedding!.updatedAt < post.updatedAt;
       if (!needsEmbedding) {
         skipped += 1;
         continue;
@@ -105,6 +118,10 @@ export async function regenerateEmbeddingsForPosts(postIds?: string[]) {
 
       const text = [post.title, post.summary ?? "", post.contentMdx.slice(0, 4000)].join("\n\n");
       const embedding = await generateEmbedding(text);
+      if (!embedding) {
+        skipped += 1;
+        continue;
+      }
       await prisma.embedding.upsert({
         where: { postId: post.id },
         create: {
@@ -144,7 +161,7 @@ export async function regenerateEmbeddingsForPosts(postIds?: string[]) {
 }
 
 function buildPostFeatureVector(post: PostWithEmbedding) {
-  const baseVector = deserializeVector(post.embedding?.vector ?? []);
+  const baseVector = readEmbedding(post.embedding);
   if (!baseVector.length) {
     return baseVector;
   }
@@ -387,6 +404,46 @@ async function computeOnTheFly(
   return items.sort((a, b) => b.score - a.score).slice(0, limit);
 }
 
+async function loadResults(ranked: ReadonlyArray<{ readonly id: string; readonly score: number }>) {
+  const { prisma } = await import("@/lib/prisma");
+  const posts = await prisma.post.findMany({
+    where: { id: { in: ranked.map(({ id }) => id) }, ...publiclyVisible() },
+    include: { tags: { include: { tag: { select: { name: true } } } } },
+  });
+  const byId = new Map(posts.map((post) => [post.id, post]));
+  return ranked.flatMap(({ id, score }) => {
+    const post = byId.get(id);
+    return post ? [mapPost(post, score)] : [];
+  });
+}
+
+/** By meaning when the post has an embedding, otherwise by shared tags and words. */
+async function recommendForPost(postId: string, limit: number, preferences: string[]) {
+  const { prisma, isDatabaseEnabled } = await import("@/lib/prisma");
+  if (!isDatabaseEnabled) {
+    return [];
+  }
+  const vector = readEmbedding(await prisma.embedding.findUnique({ where: { postId } }));
+  if (vector.length > 0) {
+    const stored = await fetchRecommendationsFromDb(postId, limit);
+    const items = stored.length > 0 ? stored : await computeOnTheFly(vector, limit + 1, preferences);
+    if (items.length > 0) {
+      return items.filter((item) => item.id !== postId).slice(0, limit);
+    }
+  }
+  return loadResults(await findSimilarPosts(postId, limit));
+}
+
+async function recommendForQuery(query: string, limit: number, preferences: string[]) {
+  const embedding = await generateEmbedding(query);
+  const items = embedding ? await computeOnTheFly(embedding.vector, limit, preferences) : [];
+  if (items.length > 0) {
+    return items;
+  }
+  const { isDatabaseEnabled } = await import("@/lib/prisma");
+  return isDatabaseEnabled ? loadResults((await searchPosts({ query, limit })).results) : [];
+}
+
 export async function getRecommendations(params: {
   postId?: string | null;
   query?: string | null;
@@ -417,31 +474,10 @@ export async function getRecommendations(params: {
   let fallback = false;
 
   if (params.postId) {
-    items = await fetchRecommendationsFromDb(params.postId, limit);
+    items = await recommendForPost(params.postId, limit, params.userPreferences ?? []);
   }
-
-  let sourceVector: number[] | null = null;
-
-  if ((!items.length && params.postId) || params.query) {
-    if (params.postId) {
-      const prismaModule = await import("@/lib/prisma");
-      const { prisma, isDatabaseEnabled } = prismaModule;
-      if (isDatabaseEnabled) {
-        const post = await prisma.embedding.findUnique({ where: { postId: params.postId } });
-        if (post) {
-          sourceVector = deserializeVector(post.vector);
-        }
-      }
-    }
-    if (params.query) {
-      const embedding = await generateEmbedding(params.query);
-      sourceVector = embedding.vector;
-    }
-
-    const computed = await computeOnTheFly(sourceVector, limit, params.userPreferences ?? []);
-    if (computed.length) {
-      items = computed;
-    }
+  if (items.length === 0 && params.query) {
+    items = await recommendForQuery(params.query, limit, params.userPreferences ?? []);
   }
 
   if (!items.length) {
