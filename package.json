@@ -19,6 +19,7 @@
     "test:integration": "vitest run --project integration",
     "test:watch": "vitest --project unit",
     "test:e2e": "playwright test",
+    "env:check": "node scripts/utils/check-env.mjs",
     "openapi:validate": "node scripts/utils/openapi-validate.mjs",
     "dev:seed": "pnpm db:up && pnpm prisma migrate deploy && pnpm prisma:seed",
     "check:db": "node ./scripts/database/check-db.mjs",
