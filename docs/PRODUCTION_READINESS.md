@@ -30,8 +30,8 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 | 0.1  | Scheduled publishing E2E spec | done | d00e9b1; `scheduled-publishing.spec.ts` 2/2 passed with `CI=1` against `pnpm start` | Also fixed: a slug visited before publication stayed a cached 404 |
 | 0.2  | Editor schedule field timezone | done | b982a68, 5238036; `datetime-local.test.ts`, `local-time.test.tsx`, the spec above in UTC+7; no hydration errors at 390px and 1440px, light and dark |  |
 | 0.3  | E2E runner exit code, `db:fresh` | done | `db-fresh.test.ts` 10/10; `pnpm db:fresh` run on MySQL and SQLite; `pnpm test:e2e:full -- scheduled` 2/2 | `test:e2e:full` no longer resets the database named in `DATABASE_URL` |
-| 0.4  | Dependency advisories | doing |  |  |
-| 1.1  | Media import by URL                             | todo   |          |       |
+| 0.4  | Dependency advisories | done | 7709b1b; `pnpm audit --prod` reports 0 critical, 0 high (15 moderate, 3 low); lint, typecheck, 433 unit tests, build and 28/28 E2E pass on the updated versions | Remaining moderate advisories sit in `@sentry/nextjs` 9 build and OpenTelemetry packages, `@tailwindcss/typography` and `uuid`; revisit with 6.1 |
+| 1.1  | Media import by URL | doing |  |  |
 | 1.2  | Upload content validation                       | todo   |          |       |
 | 1.3  | API cache headers                               | todo   |          |       |
 | 1.4  | Privilege gaps G1 to G14                        | todo   |          |       |
@@ -80,10 +80,19 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 | 7.3  | E2E journeys                                    | todo   |          |       |
 | 7.4  | Documentation                                   | todo   |          |       |
 
+## Phase gates
+
+| Phase | Result |
+| ----- | ------ |
+| 0 | 2026-12-26: lint, typecheck, 433 unit tests, build, OpenAPI, migrations, 28/28 E2E (`CI=1`) and audit pass locally. No CI run: Actions is not enabled on the fork. |
+
 ## Decisions
 
 - Work happens on the environment-assigned branch instead of `feat/production-ready`, as the mission allows.
 - `test:e2e:full` runs on a fresh local database instead of resetting the configured one: it cannot wipe a shared server, and AI agents can run it.
+- Sentry stays on 9.x for now: no critical or high advisory needs the major upgrade. Its peer range stops at Next 15, so 6.1 re-checks this.
+- `pnpm.overrides` raises `effect` and `deepmerge-ts` under `@prisma/config` only, because Prisma 6 pins both exactly and they run in the CLI, not in the app.
+- Playwright is pinned to 1.63.0, not the newest 1.66, because that is the version whose Chromium the sandbox ships, so local results use a matching browser.
 
 ## Owner actions
 
