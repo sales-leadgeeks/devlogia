@@ -377,6 +377,9 @@ model Post {
   locale         String            @default("en") @db.VarChar(10)
   translations   PostTranslation[]
 
+  /// Where it was imported from, so that a repeated import does not create it twice.
+  importKey String? @unique @db.VarChar(191)
+
   @@index([status, publishedAt, id])
   @@index([updatedAt, id])
   @@index([status, updatedAt])
@@ -460,6 +463,8 @@ model Page {
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
   revisions   PageRevision[]
+
+  importKey String? @unique @db.VarChar(191)
 
   @@index([status, publishedAt])
   @@index([authorId])
@@ -1189,4 +1194,91 @@ model ApiKey {
 
   @@index([status])
   @@index([createdById])
+}
+
+enum ImportSource {
+  WORDPRESS
+  GHOST
+  MARKDOWN
+}
+
+enum ImportStatus {
+  /// The file arrives in parts, because most hosts limit the size of a request.
+  UPLOADING
+  /// The file was read. Nothing has been created yet.
+  READY
+  RUNNING
+  DONE
+  CANCELED
+}
+
+/// One uploaded export of another system.
+model ImportJob {
+  id          String       @id @default(cuid()) @db.VarChar(191)
+  source      ImportSource
+  fileName    String       @db.VarChar(255)
+  /// The address of the old site, to find images that have none of their own.
+  siteUrl     String?      @db.VarChar(512)
+  status      ImportStatus @default(UPLOADING)
+  /// What was left out while reading the file, one per line.
+  notes       String?      @db.Text
+  /// What the person chose before starting.
+  options     Json?
+  userId      String?      @db.VarChar(191)
+  /// Set while a request works on it.
+  lockedUntil DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  finishedAt  DateTime?
+  items       ImportItem[]
+  files       ImportFile[]
+
+  @@index([status, updatedAt])
+}
+
+enum ImportItemKind {
+  POST
+  PAGE
+}
+
+enum ImportItemStatus {
+  PENDING
+  DONE
+  /// Was there already.
+  SKIPPED
+  FAILED
+}
+
+model ImportItem {
+  id        String           @id @default(cuid()) @db.VarChar(191)
+  jobId     String           @db.VarChar(191)
+  job       ImportJob        @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  position  Int
+  kind      ImportItemKind
+  importKey String           @db.VarChar(191)
+  title     String           @db.VarChar(191)
+  /// The entry in our own form, as JSON. Removed when it is done.
+  data      String?          @db.LongText
+  status    ImportItemStatus @default(PENDING)
+  /// What a person should look at, one per line.
+  notes     String?          @db.Text
+  /// The post or page it became.
+  targetId  String?          @db.VarChar(191)
+
+  @@unique([jobId, position])
+  @@index([jobId, status, position])
+}
+
+/// A part of the uploaded file, a picture from the archive, or one that was downloaded already.
+model ImportFile {
+  id        String    @id @default(cuid()) @db.VarChar(191)
+  jobId     String    @db.VarChar(191)
+  job       ImportJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  /// SHA-256 of what it is: part number, path or address.
+  key       String    @db.Char(64)
+  bytes     Bytes?    @db.LongBlob
+  /// Where it lives now, once it is in the media library.
+  publicUrl String?   @db.VarChar(2048)
+
+  @@unique([jobId, key])
 }

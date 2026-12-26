@@ -103,7 +103,7 @@ const en: LandingContent = {
   faq: [
     {
       title: "Can I move my blog from WordPress or Ghost?",
-      text: "Yes. Upload the export file and look at the trial run. The import then creates the articles, pages, topics and authors, and copies the images to your storage. You can repeat it without getting anything twice.",
+      text: "Yes. Upload the export file and look at the trial run. The import then creates the articles, pages and topics, takes approved comments along, and copies the images to your storage. You can repeat it without getting anything twice.",
     },
     {
       title: "What do I need to run it?",
@@ -198,7 +198,7 @@ const id: LandingContent = {
   faq: [
     {
       title: "Bisakah saya memindahkan blog dari WordPress atau Ghost?",
-      text: "Bisa. Unggah berkas ekspor dan periksa hasil uji cobanya. Setelah itu impor membuat artikel, halaman, topik, dan penulis, serta menyalin gambar ke penyimpanan Anda. Anda dapat mengulanginya tanpa mendapat salinan ganda.",
+      text: "Bisa. Unggah berkas ekspor dan periksa hasil uji cobanya. Setelah itu impor membuat artikel, halaman, dan topik, membawa komentar yang disetujui, serta menyalin gambar ke penyimpanan Anda. Anda dapat mengulanginya tanpa mendapat salinan ganda.",
     },
     {
       title: "Apa yang saya perlukan untuk menjalankannya?",

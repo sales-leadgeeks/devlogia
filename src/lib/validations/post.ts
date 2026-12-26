@@ -36,7 +36,7 @@ const isoDate = z.iso
   .nullish();
 
 /** Paths under /blog that are not posts. A post with such a slug could never be opened. */
-const RESERVED_POST_SLUGS = ["archive", "authors", "page", "saved", "series", "tags"];
+export const RESERVED_POST_SLUGS = ["archive", "authors", "page", "saved", "series", "tags"];
 
 export const slugSchema = z
   .string()

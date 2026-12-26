@@ -25,6 +25,8 @@ const prismaMock = {
   comment: { findMany: vi.fn(async () => []) },
   media: { findMany: vi.fn(async () => []) },
   tag: { findMany: vi.fn(async () => []) },
+  series: { findMany: vi.fn(async () => []) },
+  auditLog: { create: vi.fn() },
 };
 
 vi.mock("@/lib/auth", () => ({ auth: authMock }));
@@ -40,6 +42,7 @@ describe("admin export", () => {
 
     expect(response.status).toBe(200);
     expect(json.exportVersion).toBe("1.0.0");
+    expect(json.totals).toEqual({ posts: 0, pages: 2, comments: 0, media: 0, tags: 0, series: 0 });
     expect(json.data.pages.map((page: { id: string; published: boolean }) => [page.id, page.published])).toEqual([
       ["page_1", true],
       ["page_2", false],

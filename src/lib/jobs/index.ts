@@ -1,6 +1,7 @@
 import { applyContentEffects } from "@/lib/cms/effects";
 import { publishDueContent } from "@/lib/cms/scheduled-publishing";
 import { processBulkEmails, processEmails } from "@/lib/email";
+import { continueImports } from "@/lib/import/run";
 import { isDue, runJob, type Job, type JobOutcome } from "@/lib/jobs/runner";
 import { advanceAnnouncements, sendDigests, syncSubscribers } from "@/lib/newsletter/sending";
 import { processOutbox } from "@/lib/outbox";
@@ -42,6 +43,15 @@ export const JOBS = {
       const { delivered, retrying, dead } = await processBulkEmails();
       const synced = await syncSubscribers();
       return { announced, digests, sent: delivered, failed: retrying + dead, synced };
+    },
+  },
+  imports: {
+    description: "Goes on with imports whose page was closed, and removes unused uploads",
+    everyMinutes: 5,
+    async run() {
+      const { effects, continued, removed } = await continueImports(20_000);
+      applyContentEffects(effects);
+      return { continued, removed };
     },
   },
 } as const satisfies Record<string, Job>;

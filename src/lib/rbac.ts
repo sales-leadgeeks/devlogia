@@ -77,6 +77,7 @@ const PERMISSIONS = {
   "settings:manage": { any: OWNER },
   "privacy:manage": { any: OWNER },
   "content:export": { any: ADMINS },
+  "content:import": { any: ADMINS },
 
   "api_key:view": { any: MANAGERS },
   "api_key:manage": { any: ADMINS },

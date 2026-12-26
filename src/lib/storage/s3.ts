@@ -115,6 +115,11 @@ export const s3 = {
     }
   },
 
+  async get(config: S3Config, key: string) {
+    const response = await send(config, "GET", objectUrl(config, key));
+    return response.status === 404 ? null : Buffer.from(await (await expectOk(response, "download")).arrayBuffer());
+  },
+
   async head(config: S3Config, key: string) {
     const response = await send(config, "HEAD", objectUrl(config, key));
     if (response.status === 404) {

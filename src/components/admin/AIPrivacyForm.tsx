@@ -116,13 +116,6 @@ export function AIPrivacyForm({ initial }: AIPrivacyFormProps) {
         >
           Export insights JSON
         </button>
-        <a
-          href="/api/admin/export"
-          download
-          className="rounded-md border border-primary bg-primary px-3 py-2 text-sm font-medium text-primary-foreground transition hover:opacity-90"
-        >
-          Download full data backup
-        </a>
       </div>
       {message ? <p className="text-xs text-muted-foreground">{message}</p> : null}
     </section>

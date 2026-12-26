@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -195,6 +195,24 @@ export async function uploadBuffer({ buffer, mimeType, extension }: UploadInput)
     publicUrl,
     provider,
   };
+}
+
+/** The bytes of a stored file, or null when it is gone. */
+export async function readObject(objectPath: string): Promise<Buffer | null> {
+  const provider = activeStorageProvider();
+  if (provider === "supabase") {
+    const { data } = await supabaseBucket().download(objectPath);
+    return data && Buffer.from(await data.arrayBuffer());
+  }
+  if (provider === "s3") {
+    return s3.get(getStorageConfig().s3, objectPath);
+  }
+  return readFile(requireLocalUpload(objectPath)).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") {
+      return null;
+    }
+    throw error;
+  });
 }
 
 /** Best effort: a leftover object costs storage, while a failed delete would block the user. */

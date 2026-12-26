@@ -1,14 +1,11 @@
 import { z } from "zod";
 
-import { badGateway, badRequest, HttpError, payloadTooLarge } from "@/lib/api/errors";
+import { badRequest, payloadTooLarge } from "@/lib/api/errors";
 import { invalidInput, readBodyBytes, route } from "@/lib/api/handler";
-import { recordAuditLog } from "@/lib/audit";
 import { logger } from "@/lib/logger";
-import { altFromFileName } from "@/lib/media/alt";
-import { processUpload } from "@/lib/media/process";
-import { prisma } from "@/lib/prisma";
+import { storeMedia } from "@/lib/media/store";
 import { DownloadError, downloadGuarded } from "@/lib/security/outbound-url";
-import { getStorageConfig, removeObject, uploadBuffer } from "@/lib/storage";
+import { getStorageConfig } from "@/lib/storage";
 
 const importSchema = z.object({
   url: z.url({ protocol: /^https?$/, message: "Enter a valid http or https image URL" }).max(2048),
@@ -88,58 +85,25 @@ export const POST = route(
   async ({ request, user }) => {
     const isJson = request.headers.get("content-type")?.includes("application/json") ?? false;
     const incoming = isJson ? await importFromUrl(request) : await readUpload(request);
-    const file = await processUpload(incoming.buffer, { imagesOnly: incoming.imagesOnly });
+    const { media, provider } = await storeMedia(incoming.buffer, { ownerId: user.id, ...incoming });
 
-    let stored: Awaited<ReturnType<typeof uploadBuffer>>;
-    try {
-      stored = await uploadBuffer(file);
-    } catch (error) {
-      throw error instanceof HttpError
-        ? error
-        : badGateway("The file could not be stored. Try again.", { cause: error });
-    }
-
-    try {
-      const { provider, ...columns } = stored;
-      const media = await prisma.media.create({
-        data: {
-          ...columns,
-          alt: altFromFileName(incoming.name).slice(0, 256) || null,
-          width: file.width,
-          height: file.height,
-          blurDataUrl: file.blurDataUrl,
-          ownerId: user.id,
+    return {
+      success: true,
+      files: [
+        {
+          id: media.id,
+          url: media.publicUrl,
+          path: media.path,
+          mimeType: media.mimeType,
+          sizeBytes: media.sizeBytes,
+          checksum: media.checksum,
+          alt: media.alt,
+          width: media.width,
+          height: media.height,
+          createdAt: media.createdAt,
         },
-      });
-      await recordAuditLog({
-        userId: user.id,
-        action: "media:create",
-        targetId: media.id,
-        meta: { mimeType: media.mimeType, sizeBytes: media.sizeBytes, sourceUrl: incoming.sourceUrl ?? null },
-      });
-
-      return {
-        success: true,
-        files: [
-          {
-            id: media.id,
-            url: media.publicUrl,
-            path: media.path,
-            mimeType: media.mimeType,
-            sizeBytes: media.sizeBytes,
-            checksum: media.checksum,
-            alt: media.alt,
-            width: file.width,
-            height: file.height,
-            createdAt: media.createdAt,
-          },
-        ],
-        provider,
-      };
-    } catch (error) {
-      // Without its row nobody could find or delete the object again.
-      await removeObject(stored.path);
-      throw error;
-    }
+      ],
+      provider,
+    };
   },
 );
