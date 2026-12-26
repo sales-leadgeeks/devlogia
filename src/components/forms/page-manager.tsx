@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { LocalTime } from "@/components/ui/local-time";
 import { slugify } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -210,7 +211,7 @@ export function PageManager({ initialPages }: PageManagerProps) {
   };
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr,2fr]">
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
       <section className="space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold">Pages</h2>
@@ -319,7 +320,7 @@ export function PageManager({ initialPages }: PageManagerProps) {
                       <span>
                         <span className="block font-medium">{revision.title}</span>
                         <span className="text-muted-foreground">
-                          {revision.reason} · {new Date(revision.createdAt).toLocaleString()}
+                          {revision.reason} · <LocalTime value={revision.createdAt} />
                         </span>
                       </span>
                       <div className="flex items-center gap-1">
@@ -349,7 +350,7 @@ export function PageManager({ initialPages }: PageManagerProps) {
               <div>
                 <h3 className="text-lg font-semibold">{previewRevision.title}</h3>
                 <p className="text-xs text-muted-foreground">
-                  Reason: <span className="font-medium text-foreground">{previewRevision.reason}</span> · Saved: {new Date(previewRevision.createdAt).toLocaleString()}
+                  Reason: <span className="font-medium text-foreground">{previewRevision.reason}</span> · Saved: <LocalTime value={previewRevision.createdAt} />
                 </p>
               </div>
               <Button type="button" variant="ghost" size="sm" onClick={() => setPreviewRevision(null)}>
@@ -393,7 +394,7 @@ export function PageManager({ initialPages }: PageManagerProps) {
                   Are you sure you want to restore revision <span className="font-semibold text-foreground">&ldquo;{restoreConfirmRevision.title}&rdquo;</span>?
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Reason: <span className="font-medium text-foreground">{restoreConfirmRevision.reason}</span> · Saved: {new Date(restoreConfirmRevision.createdAt).toLocaleString()}
+                  Reason: <span className="font-medium text-foreground">{restoreConfirmRevision.reason}</span> · Saved: <LocalTime value={restoreConfirmRevision.createdAt} />
                 </p>
               </div>
               <Button type="button" variant="ghost" size="sm" onClick={() => setRestoreConfirmRevision(null)}>
