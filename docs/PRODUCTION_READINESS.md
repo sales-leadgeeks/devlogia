@@ -38,10 +38,10 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 | 1.5  | API key gaps K1 to K3 | done | `api-keys.test.ts` (integration), `api-key-manager.test.ts`: scopes enforced, owner role applied, expiry, rotation race | Keys work on public reads, analytics, AI and federation routes; `posts:write` follows with 2.1 |
 | 1.6  | Draft preview access | done | `/api/draft`, its secret and cookie are gone; the editor only uses signed, 15-minute, per-post preview links |  |
 | 1.7  | Auth self-test and cron secrets | done | `/api/auth/self-test` removed; cron secret in headers only, compared in constant time (`publish-scheduled/route.test.ts`) |  |
-| 1.8  | Account security                                | todo   |          |       |
+| 1.8  | Account security | done | `account.test.ts` (31 cases on MySQL: enumeration, lockout, races, code replay, session revocation, OAuth takeover), `account/__tests__/account.test.ts` (RFC 6238 vectors), `account.spec.ts` (invite to recovery in a browser); pages viewed at 390px and 1440px |  |
 | 1.9  | CSP and origin checks                           | todo   |          |       |
 | 1.10 | Input validation and error format | done | Every handler uses `route()` with Zod schemas and one error format; `errors.test.ts`, `tests/integration/*` |  |
-| 1.11 | AI audit-log encryption                         | todo   |          |       |
+| 1.11 | AI audit-log encryption | done | `encryption.test.ts`, `ai-audit.test.ts` (raw rows checked on MySQL, transactions included) | Existing plain rows stay readable and age out with 5.9 |
 | 1.12 | Environment validation                          | todo   |          |       |
 | 2.1  | Post lifecycle state machine | done | `lifecycle.test.ts` (56 cases), `posts.test.ts`, `posts-bulk.test.ts`, `scheduler.test.ts`, `revisions.test.ts` on MySQL; `editorial-workflow.spec.ts` |  |
 | 2.2  | Public visibility filter | done | `visibility.ts` used by every public query; `public-api.test.ts`, `api-keys.test.ts`; migration `20261226110000` checked on a row without a date |  |
@@ -107,12 +107,23 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 - Pings to Google and Bing were removed: both retired the endpoints.
 - Scheduled jobs run only through the HTTP cron endpoints; the pnpm scripts call them.
 - Raw HTML in posts is limited to an allowlist of elements and attributes. Embeds such as iframes are not on it.
+- `POST /api/admin/users` was replaced by invites: an administrator should not know the passwords of other people.
+- Existing accounts count as confirmed, because an administrator typed their addresses.
+- Accounts with two-factor authentication cannot sign in with GitHub or Google: the provider would be a way around the second factor.
+- A locked account answers like a wrong password. The owner gets an email, and a password reset ends the lock.
+- Passwords need 12 characters and must not be on a blocklist. There are no character class rules, following NIST SP 800-63B.
+- `uqr` was added for the QR code: it has no dependencies, and an own QR encoder would be more code to maintain.
 
 ## Owner actions
 
 1. Enable GitHub Actions for this fork (Actions tab, "I understand my workflows, go ahead and enable them"). The API reports zero registered workflows, so pushes do not start CI.
 2. Set `WEBHOOKS_SIGNING_SECRET` before the first deploy of this branch and make receivers verify `X-Devlogia-Signature`. Without the secret nothing is sent.
 3. Point the disabled cron workflows, or your own scheduler, at the HTTP endpoints with `CRON_SECRET`.
+4. Set `DATA_ENCRYPTION_KEY` (`openssl rand -base64 32`) before anybody turns on two-factor authentication, and keep it in the secret manager.
+5. Configure email: verify a domain at Resend, then set `RESEND_API_KEY` and `EMAIL_FROM`. Until then invite and reset links have to be passed on by hand.
+6. Set `TRUSTED_PROXY_HOPS` if the app runs behind more than one proxy, or behind none.
+7. Tell the team that everybody has to sign in again after the deploy.
+8. Optional: create OAuth apps at GitHub and Google and set their client IDs and secrets.
 
 ## Later
 
