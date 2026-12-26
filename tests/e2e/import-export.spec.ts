@@ -30,7 +30,7 @@ test("an archive is checked, imported and read, and the export has it again", as
 
   await page.goto(`/blog/${slug}`);
   await expect(page.getByText("From {{ another }} system.")).toBeVisible();
-  await expect(page.getByText("March 4, 2021")).toBeVisible();
+  await expect(page.getByRole("article").first().getByText("March 4, 2021").first()).toBeVisible();
   const image = page.getByRole("img", { name: "A picture" });
   await image.scrollIntoViewIfNeeded();
   await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0);
