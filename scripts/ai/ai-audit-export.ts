@@ -1,6 +1,6 @@
-import { PrismaClient } from "@prisma/client";
+// The app client decrypts the excerpts.
+import { prisma } from "../../src/lib/prisma";
 
-const prisma = new PrismaClient();
 
 type Options = {
   from?: string;

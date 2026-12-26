@@ -83,15 +83,15 @@ enum PayoutStatus {
 }
 
 enum AIExtensionCapability {
-  WRITER @map("writer")
-  OPTIMIZER @map("optimizer")
-  SEO @map("seo")
+  WRITER     @map("writer")
+  OPTIMIZER  @map("optimizer")
+  SEO        @map("seo")
   SUMMARIZER @map("summarizer")
 }
 
 enum AIProvider {
-  OPENAI @map("openai")
-  ANTHROPIC @map("anthropic")
+  OPENAI      @map("openai")
+  ANTHROPIC   @map("anthropic")
   HUGGINGFACE @map("huggingface")
 }
 
@@ -108,29 +108,133 @@ enum PresenceStatus {
 }
 
 model User {
-  id              String           @id @default(cuid()) @db.VarChar(191)
-  email           String           @unique @db.VarChar(191)
-  passwordHash    String
-  isActive        Boolean          @default(true)
-  createdAt       DateTime         @default(now())
-  posts           Post[]
-  pages           Page[]
-  auditLogs       AuditLog[]
-  roles           UserRole[]
-  aiUsage         AIUsage[]
-  aiAuditLogs     AIAuditLog[]
-  profile         UserProfile?
-  ownedTenants    Tenant[]         @relation("TenantOwner")
-  pluginsCreated  Plugin[]         @relation("PluginCreator")
-  pluginInstalls  PluginInstall[]  @relation("PluginInstallInstaller")
-  extensionUsages ExtensionUsage[] @relation("ExtensionUsageActor")
-  aiExtensions    AIExtension[]
-  aiUsageLogs     AIUsageLog[]
+  id                   String            @id @default(cuid()) @db.VarChar(191)
+  email                String            @unique @db.VarChar(191)
+  name                 String?           @db.VarChar(120)
+  passwordHash         String
+  isActive             Boolean           @default(true)
+  createdAt            DateTime          @default(now())
+  emailVerifiedAt      DateTime?
+  /// Part of every session token. Raising it signs the account out everywhere.
+  tokenVersion         Int               @default(0)
+  /// Wrong passwords or codes in a row, and until when further attempts are refused.
+  failedLogins         Int               @default(0)
+  lockedUntil          DateTime?
+  /// TOTP secret, encrypted. It only counts once `mfaEnabledAt` is set.
+  mfaSecret            String?           @db.VarChar(512)
+  mfaEnabledAt         DateTime?
+  /// Time step of the last accepted code, so that no code works twice.
+  mfaLastStep          Int?
+  sessions             UserSession[]
+  accountTokens        AccountToken[]    @relation("AccountTokenUser")
+  invitesSent          AccountToken[]    @relation("AccountTokenInviter")
+  recoveryCodes        RecoveryCode[]
+  oauthAccounts        OAuthAccount[]
+  posts                Post[]
+  pages                Page[]
+  auditLogs            AuditLog[]
+  roles                UserRole[]
+  aiUsage              AIUsage[]
+  aiAuditLogs          AIAuditLog[]
+  profile              UserProfile?
+  ownedTenants         Tenant[]          @relation("TenantOwner")
+  pluginsCreated       Plugin[]          @relation("PluginCreator")
+  pluginInstalls       PluginInstall[]   @relation("PluginInstallInstaller")
+  extensionUsages      ExtensionUsage[]  @relation("ExtensionUsageActor")
+  aiExtensions         AIExtension[]
+  aiUsageLogs          AIUsageLog[]
   workspaceMemberships WorkspaceMember[]
-  presenceStates  PresenceState[]
-  createdWorkspaces Workspace[] @relation("WorkspaceCreator")
-  bookmarks       Bookmark[]
-  apiKeys         ApiKey[]
+  presenceStates       PresenceState[]
+  createdWorkspaces    Workspace[]       @relation("WorkspaceCreator")
+  bookmarks            Bookmark[]
+  apiKeys              ApiKey[]
+}
+
+/// A signed-in browser. Deleting the row ends the session.
+model UserSession {
+  id         String   @id @default(cuid()) @db.VarChar(191)
+  userId     String   @db.VarChar(191)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userAgent  String?  @db.VarChar(255)
+  ipAddress  String?  @db.VarChar(64)
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+  expiresAt  DateTime
+
+  @@index([userId, lastSeenAt])
+  @@index([expiresAt])
+}
+
+enum AccountTokenType {
+  INVITE
+  PASSWORD_RESET
+  EMAIL_VERIFICATION
+}
+
+/// A single-use link sent by email. Only the hash of its secret is stored.
+model AccountToken {
+  id          String           @id @default(cuid()) @db.VarChar(191)
+  type        AccountTokenType
+  tokenHash   String           @unique @db.Char(64)
+  /// Where the link was sent. For invites the future account, for verification the address to confirm.
+  email       String           @db.VarChar(191)
+  userId      String?          @db.VarChar(191)
+  user        User?            @relation("AccountTokenUser", fields: [userId], references: [id], onDelete: Cascade)
+  /// Invites only.
+  role        RoleName?
+  invitedById String?          @db.VarChar(191)
+  invitedBy   User?            @relation("AccountTokenInviter", fields: [invitedById], references: [id], onDelete: SetNull)
+  expiresAt   DateTime
+  usedAt      DateTime?
+  createdAt   DateTime         @default(now())
+
+  @@index([type, email])
+  @@index([userId, type])
+  @@index([invitedById])
+  @@index([expiresAt])
+}
+
+model RecoveryCode {
+  id       String    @id @default(cuid()) @db.VarChar(191)
+  userId   String    @db.VarChar(191)
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash String    @db.Char(64)
+  usedAt   DateTime?
+
+  @@unique([userId, codeHash])
+}
+
+/// An account at GitHub or Google that may sign in as a user.
+model OAuthAccount {
+  id                String   @id @default(cuid()) @db.VarChar(191)
+  provider          String   @db.VarChar(32)
+  providerAccountId String   @db.VarChar(191)
+  userId            String   @db.VarChar(191)
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt         DateTime @default(now())
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+/// Outgoing email. Works like `WebhookDelivery`.
+model EmailMessage {
+  id            String         @id @default(cuid()) @db.VarChar(191)
+  kind          String         @db.VarChar(64)
+  recipient     String         @db.VarChar(191)
+  /// Subject and body, encrypted because they can contain sign-in links. Removed once it is sent.
+  content       String?        @db.LongText
+  status        DeliveryStatus @default(PENDING)
+  attempts      Int            @default(0)
+  nextAttemptAt DateTime       @default(now())
+  lockedUntil   DateTime?
+  lastError     String?        @db.VarChar(512)
+  sentAt        DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@index([status, nextAttemptAt])
+  @@index([createdAt])
 }
 
 model Role {
@@ -205,41 +309,41 @@ model PostTag {
 }
 
 model Page {
-  id         String      @id @default(cuid()) @db.VarChar(191)
-  slug       String      @unique @db.VarChar(191)
-  title      String      @db.VarChar(191)
-  contentMdx String      @db.LongText
-  status     PostStatus  @default(DRAFT)
+  id          String         @id @default(cuid()) @db.VarChar(191)
+  slug        String         @unique @db.VarChar(191)
+  title       String         @db.VarChar(191)
+  contentMdx  String         @db.LongText
+  status      PostStatus     @default(DRAFT)
   publishedAt DateTime?
   /// Null for pages created before authorship was recorded, and after the account is deleted.
-  authorId   String?     @db.VarChar(191)
-  author     User?       @relation(fields: [authorId], references: [id], onDelete: SetNull)
-  createdAt  DateTime    @default(now())
-  updatedAt  DateTime    @updatedAt
-  revisions  PageRevision[]
+  authorId    String?        @db.VarChar(191)
+  author      User?          @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  revisions   PageRevision[]
 
   @@index([status, publishedAt])
   @@index([authorId])
 }
 
 model PostRevision {
-  id          String     @id @default(cuid()) @db.VarChar(191)
-  postId      String     @db.VarChar(191)
-  userId      String?    @db.VarChar(191)
-  reason      String     @db.VarChar(32)
-  title       String     @db.VarChar(191)
-  slug        String     @db.VarChar(191)
-  summary     String?    @db.VarChar(512)
-  contentMdx  String     @db.LongText
+  id             String     @id @default(cuid()) @db.VarChar(191)
+  postId         String     @db.VarChar(191)
+  userId         String?    @db.VarChar(191)
+  reason         String     @db.VarChar(32)
+  title          String     @db.VarChar(191)
+  slug           String     @db.VarChar(191)
+  summary        String?    @db.VarChar(512)
+  contentMdx     String     @db.LongText
   coverUrl       String?    @db.VarChar(512)
   seoTitle       String?    @db.VarChar(191)
   seoDescription String?    @db.VarChar(512)
   canonicalUrl   String?    @db.VarChar(512)
   ogImageUrl     String?    @db.VarChar(512)
   status         PostStatus
-  publishedAt DateTime?
-  createdAt   DateTime   @default(now())
-  post        Post       @relation(fields: [postId], references: [id])
+  publishedAt    DateTime?
+  createdAt      DateTime   @default(now())
+  post           Post       @relation(fields: [postId], references: [id])
 
   @@index([postId, createdAt])
 }
@@ -283,21 +387,21 @@ model AuditLog {
 }
 
 model OutboxEvent {
-  id        String   @id @default(cuid()) @db.VarChar(191)
-  eventType String   @db.VarChar(191)
-  payload   Json
-  status    String   @default("PENDING") @db.VarChar(32)
-  attempts  Int      @default(0)
-  lastError String?
-  createdAt DateTime @default(now())
+  id          String            @id @default(cuid()) @db.VarChar(191)
+  eventType   String            @db.VarChar(191)
+  payload     Json
+  status      String            @default("PENDING") @db.VarChar(32)
+  attempts    Int               @default(0)
+  lastError   String?
+  createdAt   DateTime          @default(now())
   processedAt DateTime?
-  deliveries WebhookDelivery[]
+  deliveries  WebhookDelivery[]
 
   @@index([status, createdAt])
   @@index([eventType, status])
 }
 
-enum WebhookDeliveryStatus {
+enum DeliveryStatus {
   PENDING
   DELIVERED
   DEAD
@@ -305,21 +409,21 @@ enum WebhookDeliveryStatus {
 
 /// One outbox event for one endpoint. Each endpoint succeeds, retries and fails on its own.
 model WebhookDelivery {
-  id            String                @id @default(cuid()) @db.VarChar(191)
-  eventId       String                @db.VarChar(191)
-  event         OutboxEvent           @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  url           String                @db.VarChar(512)
-  status        WebhookDeliveryStatus @default(PENDING)
-  attempts      Int                   @default(0)
-  nextAttemptAt DateTime              @default(now())
+  id            String         @id @default(cuid()) @db.VarChar(191)
+  eventId       String         @db.VarChar(191)
+  event         OutboxEvent    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  url           String         @db.VarChar(512)
+  status        DeliveryStatus @default(PENDING)
+  attempts      Int            @default(0)
+  nextAttemptAt DateTime       @default(now())
   /// Set while a worker is sending. Expires, so a crashed worker does not block the delivery.
   lockedUntil   DateTime?
   responseCode  Int?
-  lastError     String?               @db.VarChar(512)
+  lastError     String?        @db.VarChar(512)
   durationMs    Int?
   deliveredAt   DateTime?
-  createdAt     DateTime              @default(now())
-  updatedAt     DateTime              @updatedAt
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
 
   @@index([status, nextAttemptAt])
   @@index([eventId])
@@ -362,7 +466,8 @@ model AIAuditLog {
   postId        String?  @db.VarChar(191)
   task          String   @db.VarChar(64)
   promptHash    String   @db.Char(64)
-  promptExcerpt String   @db.VarChar(200)
+  /// Encrypted by the client extension in `src/lib/prisma.ts`.
+  promptExcerpt String   @db.Text
   model         String   @db.VarChar(191)
   provider      String   @db.VarChar(64)
   tokens        Int      @default(0)
@@ -489,28 +594,28 @@ model PostTopic {
 }
 
 model Tenant {
-  id                String            @id @default(cuid()) @db.VarChar(191)
-  name              String            @db.VarChar(191)
-  slug              String            @unique @db.VarChar(191)
-  plan              String            @default("free") @db.VarChar(32)
-  ownerId           String?           @db.VarChar(191)
-  createdAt         DateTime          @default(now())
-  updatedAt         DateTime          @updatedAt
-  owner             User?             @relation("TenantOwner", fields: [ownerId], references: [id])
-  settings          TenantSettings?
-  federationEntries FederationIndex[]
-  analytics         TenantAnalytics?
-  publishedPlugins  Plugin[]          @relation("PluginPublisher")
-  pluginInstalls    PluginInstall[]
-  extensionUsage    ExtensionUsage[]
-  extensions        Extension[]
-  billingAccount    BillingAccount?
-  orders            Order[]
-  planQuotas        PlanQuota[]
-  productBeneficiaryProducts Product[] @relation("ProductBeneficiary")
-  aiExtensions      AIExtension[]
-  aiUsageLogs       AIUsageLog[]
-  workspaces        Workspace[]
+  id                         String            @id @default(cuid()) @db.VarChar(191)
+  name                       String            @db.VarChar(191)
+  slug                       String            @unique @db.VarChar(191)
+  plan                       String            @default("free") @db.VarChar(32)
+  ownerId                    String?           @db.VarChar(191)
+  createdAt                  DateTime          @default(now())
+  updatedAt                  DateTime          @updatedAt
+  owner                      User?             @relation("TenantOwner", fields: [ownerId], references: [id])
+  settings                   TenantSettings?
+  federationEntries          FederationIndex[]
+  analytics                  TenantAnalytics?
+  publishedPlugins           Plugin[]          @relation("PluginPublisher")
+  pluginInstalls             PluginInstall[]
+  extensionUsage             ExtensionUsage[]
+  extensions                 Extension[]
+  billingAccount             BillingAccount?
+  orders                     Order[]
+  planQuotas                 PlanQuota[]
+  productBeneficiaryProducts Product[]         @relation("ProductBeneficiary")
+  aiExtensions               AIExtension[]
+  aiUsageLogs                AIUsageLog[]
+  workspaces                 Workspace[]
 
   @@index([ownerId])
 }
@@ -638,36 +743,36 @@ model ExtensionUsage {
 }
 
 model BillingAccount {
-  id                String               @id @default(cuid()) @db.VarChar(191)
-  tenantId          String               @unique @db.VarChar(191)
-  stripeCustomerId  String?              @unique @db.VarChar(191)
-  connectAccountId  String?              @unique @db.VarChar(191)
-  status            BillingAccountStatus @default(INACTIVE)
-  metadata          Json?                @default("{}")
-  createdAt         DateTime             @default(now())
-  updatedAt         DateTime             @updatedAt
-  tenant            Tenant               @relation(fields: [tenantId], references: [id])
-  orders            Order[]
-  payouts           Payout[]
+  id               String               @id @default(cuid()) @db.VarChar(191)
+  tenantId         String               @unique @db.VarChar(191)
+  stripeCustomerId String?              @unique @db.VarChar(191)
+  connectAccountId String?              @unique @db.VarChar(191)
+  status           BillingAccountStatus @default(INACTIVE)
+  metadata         Json?                @default("{}")
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+  tenant           Tenant               @relation(fields: [tenantId], references: [id])
+  orders           Order[]
+  payouts          Payout[]
 }
 
 model Product {
-  id                   String       @id @default(cuid()) @db.VarChar(191)
-  type                 ProductType  @default(PLUGIN)
-  pluginId             String?      @db.VarChar(191)
-  extensionId          String?      @db.VarChar(191)
-  beneficiaryTenantId  String?      @db.VarChar(191)
-  priceCents           Int
-  currency             String       @db.VarChar(3)
-  stripePriceId        String?      @db.VarChar(191)
-  active               Boolean      @default(true)
-  metadata             Json?        @default("{}")
-  createdAt            DateTime     @default(now())
-  updatedAt            DateTime     @updatedAt
-  plugin               Plugin?      @relation(fields: [pluginId], references: [id])
-  extension            Extension?   @relation(fields: [extensionId], references: [id])
-  beneficiaryTenant    Tenant?      @relation("ProductBeneficiary", fields: [beneficiaryTenantId], references: [id])
-  orders               Order[]
+  id                  String      @id @default(cuid()) @db.VarChar(191)
+  type                ProductType @default(PLUGIN)
+  pluginId            String?     @db.VarChar(191)
+  extensionId         String?     @db.VarChar(191)
+  beneficiaryTenantId String?     @db.VarChar(191)
+  priceCents          Int
+  currency            String      @db.VarChar(3)
+  stripePriceId       String?     @db.VarChar(191)
+  active              Boolean     @default(true)
+  metadata            Json?       @default("{}")
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+  plugin              Plugin?     @relation(fields: [pluginId], references: [id])
+  extension           Extension?  @relation(fields: [extensionId], references: [id])
+  beneficiaryTenant   Tenant?     @relation("ProductBeneficiary", fields: [beneficiaryTenantId], references: [id])
+  orders              Order[]
 
   @@index([pluginId])
   @@index([extensionId])
@@ -676,22 +781,22 @@ model Product {
 }
 
 model Order {
-  id               String       @id @default(cuid()) @db.VarChar(191)
-  tenantId         String       @db.VarChar(191)
-  productId        String       @db.VarChar(191)
-  billingAccountId String?      @db.VarChar(191)
-  quantity         Int          @default(1)
+  id               String          @id @default(cuid()) @db.VarChar(191)
+  tenantId         String          @db.VarChar(191)
+  productId        String          @db.VarChar(191)
+  billingAccountId String?         @db.VarChar(191)
+  quantity         Int             @default(1)
   unitPriceCents   Int
   totalCents       Int
-  taxCents         Int          @default(0)
-  status           OrderStatus  @default(PENDING)
-  paymentIntentId  String?      @unique @db.VarChar(191)
-  invoiceNumber    String?      @db.VarChar(64)
-  metadata         Json?        @default("{}")
-  createdAt        DateTime     @default(now())
-  updatedAt        DateTime     @updatedAt
-  tenant           Tenant       @relation(fields: [tenantId], references: [id])
-  product          Product      @relation(fields: [productId], references: [id])
+  taxCents         Int             @default(0)
+  status           OrderStatus     @default(PENDING)
+  paymentIntentId  String?         @unique @db.VarChar(191)
+  invoiceNumber    String?         @db.VarChar(64)
+  metadata         Json?           @default("{}")
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  tenant           Tenant          @relation(fields: [tenantId], references: [id])
+  product          Product         @relation(fields: [productId], references: [id])
   billingAccount   BillingAccount? @relation(fields: [billingAccountId], references: [id])
   revenueSplit     RevenueSplit?
 
@@ -700,33 +805,33 @@ model Order {
 }
 
 model RevenueSplit {
-  id                  String      @id @default(cuid()) @db.VarChar(191)
-  orderId             String      @unique @db.VarChar(191)
-  payoutId            String?     @db.VarChar(191)
-  platformPct         Decimal     @db.Decimal(5, 4)
-  authorPct           Decimal     @db.Decimal(5, 4)
-  tenantPct           Decimal     @db.Decimal(5, 4)
+  id                  String   @id @default(cuid()) @db.VarChar(191)
+  orderId             String   @unique @db.VarChar(191)
+  payoutId            String?  @db.VarChar(191)
+  platformPct         Decimal  @db.Decimal(5, 4)
+  authorPct           Decimal  @db.Decimal(5, 4)
+  tenantPct           Decimal  @db.Decimal(5, 4)
   platformAmountCents Int
   authorAmountCents   Int
   tenantAmountCents   Int
-  settled             Boolean     @default(false)
-  createdAt           DateTime    @default(now())
-  updatedAt           DateTime    @updatedAt
-  order               Order       @relation(fields: [orderId], references: [id])
-  payout              Payout?     @relation("PayoutSplits", fields: [payoutId], references: [id])
+  settled             Boolean  @default(false)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  order               Order    @relation(fields: [orderId], references: [id])
+  payout              Payout?  @relation("PayoutSplits", fields: [payoutId], references: [id])
 }
 
 model Payout {
-  id               String       @id @default(cuid()) @db.VarChar(191)
-  billingAccountId String       @db.VarChar(191)
-  connectAccountId String       @db.VarChar(191)
+  id               String         @id @default(cuid()) @db.VarChar(191)
+  billingAccountId String         @db.VarChar(191)
+  connectAccountId String         @db.VarChar(191)
   amountCents      Int
-  currency         String       @db.VarChar(3)
-  stripeTransferId String?      @unique @db.VarChar(191)
-  status           PayoutStatus @default(PENDING)
-  metadata         Json?        @default("{}")
-  createdAt        DateTime     @default(now())
-  updatedAt        DateTime     @updatedAt
+  currency         String         @db.VarChar(3)
+  stripeTransferId String?        @unique @db.VarChar(191)
+  status           PayoutStatus   @default(PENDING)
+  metadata         Json?          @default("{}")
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
   billingAccount   BillingAccount @relation(fields: [billingAccountId], references: [id])
   revenueSplits    RevenueSplit[] @relation("PayoutSplits")
 
@@ -734,71 +839,71 @@ model Payout {
 }
 
 model PlanQuota {
-  id               String   @id @default(cuid()) @db.VarChar(191)
-  tenantId         String   @db.VarChar(191)
-  plan             String   @db.VarChar(32)
-  aiTokensMonthly  Int
-  storageMB        Int
-  seats            Int
-  effectiveFrom    DateTime @default(now())
-  effectiveTo      DateTime?
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
-  tenant           Tenant   @relation(fields: [tenantId], references: [id])
+  id              String    @id @default(cuid()) @db.VarChar(191)
+  tenantId        String    @db.VarChar(191)
+  plan            String    @db.VarChar(32)
+  aiTokensMonthly Int
+  storageMB       Int
+  seats           Int
+  effectiveFrom   DateTime  @default(now())
+  effectiveTo     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  tenant          Tenant    @relation(fields: [tenantId], references: [id])
 
   @@index([tenantId, effectiveFrom])
 }
 
 model AIExtension {
-  id          String               @id @default(cuid()) @db.VarChar(191)
-  tenantId    String               @db.VarChar(191)
-  ownerId     String?              @db.VarChar(191)
-  name        String               @db.VarChar(191)
-  provider    AIProvider           @default(OPENAI)
-  model       String               @db.VarChar(191)
+  id          String                @id @default(cuid()) @db.VarChar(191)
+  tenantId    String                @db.VarChar(191)
+  ownerId     String?               @db.VarChar(191)
+  name        String                @db.VarChar(191)
+  provider    AIProvider            @default(OPENAI)
+  model       String                @db.VarChar(191)
   capability  AIExtensionCapability
-  tokenCost   Int                  @default(0)
-  description String?              @db.VarChar(512)
-  metadata    Json?                @default("{}")
-  active      Boolean              @default(true)
-  createdAt   DateTime             @default(now())
-  updatedAt   DateTime             @updatedAt
-  tenant      Tenant               @relation(fields: [tenantId], references: [id])
-  owner       User?                @relation(fields: [ownerId], references: [id])
+  tokenCost   Int                   @default(0)
+  description String?               @db.VarChar(512)
+  metadata    Json?                 @default("{}")
+  active      Boolean               @default(true)
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+  tenant      Tenant                @relation(fields: [tenantId], references: [id])
+  owner       User?                 @relation(fields: [ownerId], references: [id])
   usageLogs   AIUsageLog[]
 
+  @@unique([tenantId, name])
   @@index([tenantId, active])
   @@index([ownerId])
-  @@unique([tenantId, name])
 }
 
 model AIUsageLog {
-  id             String       @id @default(cuid()) @db.VarChar(191)
-  tenantId       String       @db.VarChar(191)
-  userId         String       @db.VarChar(191)
-  extensionId    String       @db.VarChar(191)
-  tokensUsed     Int          @default(0)
-  costCents      Int          @default(0)
-  promptSummary  String?      @db.VarChar(256)
-  moderationStatus String?    @db.VarChar(32)
-  createdAt      DateTime     @default(now())
-  tenant         Tenant       @relation(fields: [tenantId], references: [id])
-  user           User         @relation(fields: [userId], references: [id])
-  extension      AIExtension  @relation(fields: [extensionId], references: [id])
+  id               String      @id @default(cuid()) @db.VarChar(191)
+  tenantId         String      @db.VarChar(191)
+  userId           String      @db.VarChar(191)
+  extensionId      String      @db.VarChar(191)
+  tokensUsed       Int         @default(0)
+  costCents        Int         @default(0)
+  promptSummary    String?     @db.VarChar(256)
+  moderationStatus String?     @db.VarChar(32)
+  createdAt        DateTime    @default(now())
+  tenant           Tenant      @relation(fields: [tenantId], references: [id])
+  user             User        @relation(fields: [userId], references: [id])
+  extension        AIExtension @relation(fields: [extensionId], references: [id])
 
   @@index([tenantId, createdAt])
   @@index([userId, createdAt])
 }
 
 model Workspace {
-  id        String     @id @default(cuid()) @db.VarChar(191)
-  tenantId  String     @db.VarChar(191)
-  name      String     @db.VarChar(191)
-  slug      String     @unique @db.VarChar(191)
-  createdBy String     @db.VarChar(191)
-  createdAt DateTime   @default(now())
-  tenant    Tenant     @relation(fields: [tenantId], references: [id])
-  creator   User       @relation("WorkspaceCreator", fields: [createdBy], references: [id])
+  id        String                 @id @default(cuid()) @db.VarChar(191)
+  tenantId  String                 @db.VarChar(191)
+  name      String                 @db.VarChar(191)
+  slug      String                 @unique @db.VarChar(191)
+  createdBy String                 @db.VarChar(191)
+  createdAt DateTime               @default(now())
+  tenant    Tenant                 @relation(fields: [tenantId], references: [id])
+  creator   User                   @relation("WorkspaceCreator", fields: [createdBy], references: [id])
   members   WorkspaceMember[]
   sessions  CollaborationSession[]
 
@@ -806,38 +911,38 @@ model Workspace {
 }
 
 model WorkspaceMember {
-  id          String             @id @default(cuid()) @db.VarChar(191)
-  workspaceId String             @db.VarChar(191)
-  userId      String             @db.VarChar(191)
+  id          String              @id @default(cuid()) @db.VarChar(191)
+  workspaceId String              @db.VarChar(191)
+  userId      String              @db.VarChar(191)
   role        WorkspaceMemberRole @default(EDITOR)
-  joinedAt    DateTime           @default(now())
-  workspace   Workspace          @relation(fields: [workspaceId], references: [id])
-  user        User               @relation(fields: [userId], references: [id])
+  joinedAt    DateTime            @default(now())
+  workspace   Workspace           @relation(fields: [workspaceId], references: [id])
+  user        User                @relation(fields: [userId], references: [id])
 
   @@unique([workspaceId, userId])
   @@index([userId])
 }
 
 model CollaborationSession {
-  id          String    @id @default(cuid()) @db.VarChar(191)
-  workspaceId String    @db.VarChar(191)
-  startedAt   DateTime  @default(now())
+  id          String          @id @default(cuid()) @db.VarChar(191)
+  workspaceId String          @db.VarChar(191)
+  startedAt   DateTime        @default(now())
   endedAt     DateTime?
-  active      Boolean   @default(true)
-  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  active      Boolean         @default(true)
+  workspace   Workspace       @relation(fields: [workspaceId], references: [id])
   presence    PresenceState[]
 
   @@index([workspaceId, active])
 }
 
 model PresenceState {
-  id        String         @id @default(cuid()) @db.VarChar(191)
-  sessionId String         @db.VarChar(191)
-  userId    String         @db.VarChar(191)
-  status    PresenceStatus @default(ONLINE)
-  lastSeenAt DateTime      @default(now())
-  session   CollaborationSession @relation(fields: [sessionId], references: [id])
-  user      User           @relation(fields: [userId], references: [id])
+  id         String               @id @default(cuid()) @db.VarChar(191)
+  sessionId  String               @db.VarChar(191)
+  userId     String               @db.VarChar(191)
+  status     PresenceStatus       @default(ONLINE)
+  lastSeenAt DateTime             @default(now())
+  session    CollaborationSession @relation(fields: [sessionId], references: [id])
+  user       User                 @relation(fields: [userId], references: [id])
 
   @@unique([sessionId, userId])
   @@index([userId])

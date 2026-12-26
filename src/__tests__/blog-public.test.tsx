@@ -37,9 +37,17 @@ function makePost(input: {
     author: {
       id: "user_1",
       email: "owner@devlogia.test",
+      name: null,
       passwordHash: "",
       isActive: true,
       createdAt: baseDate,
+      emailVerifiedAt: baseDate,
+      tokenVersion: 0,
+      failedLogins: 0,
+      lockedUntil: null,
+      mfaSecret: null,
+      mfaEnabledAt: null,
+      mfaLastStep: null,
     },
     tags: input.tags.map((tag, index) => ({
       postId: input.id,

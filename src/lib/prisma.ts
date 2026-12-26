@@ -1,7 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 
-import { encryptAuditField } from "@/lib/security/audit-encryption";
 import { logger } from "@/lib/logger";
+import { decrypt, encrypt, isEncrypted } from "@/lib/security/encryption";
 
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 const databaseUrl = process.env.DATABASE_URL ?? "";
@@ -20,12 +20,65 @@ const logSkipMessage = () => {
   }
 };
 
+type WithExcerpt = { promptExcerpt?: unknown };
+
+function encryptExcerpt<T extends WithExcerpt>(data: T): T {
+  const excerpt = data.promptExcerpt;
+  return typeof excerpt === "string" && !isEncrypted(excerpt)
+    ? { ...data, promptExcerpt: encrypt("ai-audit", excerpt) }
+    : data;
+}
+
+function readExcerpt(value: string) {
+  if (!isEncrypted(value)) {
+    // Written before encryption worked.
+    return value;
+  }
+  try {
+    return decrypt("ai-audit", value);
+  } catch (error) {
+    logger.warn({ err: error }, "An AI audit excerpt cannot be decrypted with the configured keys");
+    return "[encrypted with a key that is no longer configured]";
+  }
+}
+
+/**
+ * Prompts can contain anything an author pastes, so the excerpts in `AIAuditLog` are encrypted on
+ * every write and decrypted on read. Callers see plain text.
+ */
+function withEncryptedExcerpts(client: PrismaClient) {
+  return client.$extends({
+    query: {
+      aIAuditLog: {
+        create: ({ args, query }) => query({ ...args, data: encryptExcerpt(args.data) }),
+        createMany: ({ args, query }) =>
+          query({ ...args, data: Array.isArray(args.data) ? args.data.map(encryptExcerpt) : encryptExcerpt(args.data) }),
+        update: ({ args, query }) => query({ ...args, data: encryptExcerpt(args.data) }),
+        updateMany: ({ args, query }) => query({ ...args, data: encryptExcerpt(args.data) }),
+        upsert: ({ args, query }) =>
+          query({ ...args, create: encryptExcerpt(args.create), update: encryptExcerpt(args.update) }),
+      },
+    },
+    result: {
+      aIAuditLog: {
+        promptExcerpt: {
+          needs: { promptExcerpt: true },
+          compute: ({ promptExcerpt }) => readExcerpt(promptExcerpt),
+        },
+      },
+    },
+    // The extension changes no types, but Prisma gives it one that its own helper types reject.
+  }) as unknown as PrismaClient;
+}
+
 const prismaClient =
   globalForPrisma.prisma ??
-  new PrismaClient({
-    log: process.env.NODE_ENV === "development" ? ["query", "error", "warn"] : ["error"],
-    datasources: isFakeDatabaseUrl ? { db: { url: fallbackPrismaUrl } } : undefined,
-  });
+  withEncryptedExcerpts(
+    new PrismaClient({
+      log: process.env.NODE_ENV === "development" ? ["query", "error", "warn"] : ["error"],
+      datasources: isFakeDatabaseUrl ? { db: { url: fallbackPrismaUrl } } : undefined,
+    }),
+  );
 
 if (process.env.NODE_ENV !== "production") {
   globalForPrisma.prisma = prismaClient;
@@ -42,34 +95,6 @@ void (async () => {
     logSkipMessage();
   }
 })();
-
-type GenericMiddleware = (params: unknown, next: (params: unknown) => Promise<unknown>) => Promise<unknown>;
-
-const auditEncryptionMiddleware: GenericMiddleware = async (params, next) => {
-  const castParams = params as { model?: string; action?: string; args?: { data?: unknown } };
-  if (castParams.model === "AIAuditLog") {
-    if (castParams.action === "create" || castParams.action === "update") {
-      const data = (castParams.args?.data as { promptExcerpt?: string } | undefined) ?? undefined;
-      if (data?.promptExcerpt) {
-        data.promptExcerpt = encryptAuditField(data.promptExcerpt);
-      }
-    }
-    if (castParams.action === "createMany" && Array.isArray(castParams.args?.data)) {
-      for (const record of (castParams.args?.data as Array<{ promptExcerpt?: string }>)) {
-        if (record.promptExcerpt) {
-          record.promptExcerpt = encryptAuditField(record.promptExcerpt);
-        }
-      }
-    }
-  }
-  return next(params);
-};
-
-if (typeof (prismaClient as { $use?: unknown }).$use === "function") {
-  (prismaClient as unknown as { $use: (middleware: GenericMiddleware) => void }).$use(auditEncryptionMiddleware);
-} else {
-  logger.warn("Prisma client does not expose $use; skipping audit encryption middleware");
-}
 
 export const isDatabaseEnabled = Boolean(databaseUrl) && !isFakeDatabaseUrl;
 
