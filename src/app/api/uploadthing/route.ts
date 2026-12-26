@@ -4,6 +4,7 @@ import { badGateway, badRequest, HttpError, payloadTooLarge } from "@/lib/api/er
 import { invalidInput, readBodyBytes, route } from "@/lib/api/handler";
 import { recordAuditLog } from "@/lib/audit";
 import { logger } from "@/lib/logger";
+import { altFromFileName } from "@/lib/media/alt";
 import { processUpload } from "@/lib/media/process";
 import { prisma } from "@/lib/prisma";
 import { DownloadError, downloadGuarded } from "@/lib/security/outbound-url";
@@ -82,16 +83,6 @@ async function readUpload(request: Request): Promise<Incoming> {
   };
 }
 
-function altFromName(name: string) {
-  return (
-    name
-      .replace(/\.[^/.]+$/, "")
-      .replace(/[-_]+/g, " ")
-      .trim()
-      .slice(0, 256) || "Uploaded media"
-  );
-}
-
 export const POST = route(
   { access: "media:create", rateLimit: { name: "upload", limit: 60, windowMs: 10 * 60_000, by: "user" } },
   async ({ request, user }) => {
@@ -111,7 +102,7 @@ export const POST = route(
     try {
       const { provider, ...columns } = stored;
       const media = await prisma.media.create({
-        data: { ...columns, alt: altFromName(incoming.name), ownerId: user.id },
+        data: { ...columns, alt: altFromFileName(incoming.name).slice(0, 256) || null, ownerId: user.id },
       });
       await recordAuditLog({
         userId: user.id,

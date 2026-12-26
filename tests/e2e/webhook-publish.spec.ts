@@ -2,6 +2,7 @@ import { PrismaClient } from "@prisma/client";
 import { expect, test } from "@playwright/test";
 
 import { loginAsSuperadmin } from "./auth-helper";
+import { expectSaved, publishWithoutReview } from "./helpers";
 
 const prisma = new PrismaClient();
 
@@ -18,11 +19,10 @@ test("publishing records audit log entry", async ({ page }) => {
   const title = `Webhook Publish ${Date.now()}`;
   await page.getByLabel("Title", { exact: true }).fill(title);
   await page.getByLabel("Summary").fill("Verifying publish audit log");
-  await page.getByLabel("Content").fill("# Webhook\n\nTrigger outbound webhooks via audit log test.");
+  await page.getByLabel("Content", { exact: true }).fill("# Webhook\n\nTrigger outbound webhooks via audit log test.");
 
-  await page.getByRole("button", { name: /^publish$/i }).click();
-  await expect(page.getByRole("button", { name: /update post/i })).toBeVisible();
-  await expect(page.getByText(/Terakhir disimpan/i)).toBeVisible();
+  await publishWithoutReview(page);
+  await expectSaved(page);
   // Wait for any pending network requests to settle before reading the slug
   await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
 

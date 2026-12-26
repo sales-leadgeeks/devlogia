@@ -6,6 +6,8 @@ import { describeTimeZone, fromDateTimeLocalValue, toDateTimeLocalValue } from "
 import { useIsHydrated } from "@/lib/hooks/use-is-hydrated";
 
 type ScheduleFieldProps = {
+  readonly label: string;
+  readonly hint?: string;
   readonly value: string | null;
   readonly onChange: (value: string | null) => void;
 };
@@ -14,12 +16,12 @@ type ScheduleFieldProps = {
  * The server renders in its own timezone, which is usually not the author's. Until hydration
  * finishes the field stays empty and disabled instead of flashing a wrong time.
  */
-export function ScheduleField({ value, onChange }: ScheduleFieldProps) {
+export function ScheduleField({ label, hint, value, onChange }: ScheduleFieldProps) {
   const isHydrated = useIsHydrated();
 
   return (
     <div className="space-y-2">
-      <Label htmlFor="publishedAt">Published at</Label>
+      <Label htmlFor="publishedAt">{label}</Label>
       <Input
         id="publishedAt"
         name="publishedAt"
@@ -35,7 +37,7 @@ export function ScheduleField({ value, onChange }: ScheduleFieldProps) {
             Times are in your timezone, <span data-testid="schedule-timezone">{describeTimeZone(value)}</span>.{" "}
           </>
         ) : null}
-        Leave blank to auto-fill when publishing.
+        {hint}
       </p>
     </div>
   );

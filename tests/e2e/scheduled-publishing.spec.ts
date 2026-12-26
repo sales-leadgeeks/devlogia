@@ -30,11 +30,13 @@ test.describe("Scheduled publishing", () => {
     await page.getByLabel("Title", { exact: true }).fill(title);
     await page.getByLabel("Slug").fill(slug);
     await page.getByLabel("Summary").fill("Scheduled for future publication");
-    await page.getByLabel("Content").fill("## Written ahead of time\n\nPublished by the scheduled worker.");
-    await page.getByLabel("Published at").fill(schedule.local);
+    await page.getByLabel("Content", { exact: true }).fill("## Written ahead of time\n\nPublished by the scheduled worker.");
+    await page.getByRole("button", { name: "Schedule", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Schedule this post" });
+    await dialog.getByLabel("Publish at").fill(schedule.local);
     await expect(page.getByTestId("schedule-timezone")).toHaveText("Asia/Jakarta (GMT+7)");
-    await page.getByLabel("Status").selectOption("SCHEDULED");
-    await page.getByRole("button", { name: "Schedule post" }).click();
+    await dialog.getByRole("checkbox", { name: /without a review/i }).check();
+    await dialog.getByRole("button", { name: "Confirm schedule" }).click();
 
     // The stored instant is the author's wall-clock time, and the field still shows it.
     await expect
@@ -43,11 +45,15 @@ test.describe("Scheduled publishing", () => {
         return row && { status: row.status, publishedAt: row.publishedAt?.toISOString() };
       })
       .toEqual({ status: "SCHEDULED", publishedAt: schedule.utc });
-    await expect(page.getByLabel("Published at")).toHaveValue(schedule.local);
+    await expect(page.getByTestId("post-status")).toHaveText("Scheduled");
 
     const post = await prisma.post.findUniqueOrThrow({ where: { slug } });
     await page.goto(`/admin/posts/${post.id}`);
-    await expect(page.getByLabel("Published at")).toHaveValue(schedule.local);
+    await page.getByRole("button", { name: "Reschedule" }).click();
+    await expect(page.getByLabel("Publish at")).toHaveValue(schedule.local);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Reschedule" })).toBeFocused();
 
     // Not public yet. This visit also caches a 404 that publishing has to clear.
     const before = await page.goto(`/blog/${slug}`);

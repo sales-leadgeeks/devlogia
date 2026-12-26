@@ -1,7 +1,13 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
-import { PageManager, type PageSummary } from "@/components/forms/page-manager";
+import { DatabaseNotice } from "@/components/admin/DatabaseNotice";
+import { buttonVariants } from "@/components/ui/button";
+import { LocalTime } from "@/components/ui/local-time";
+import { StatusBadge } from "@/components/workflow/status";
 import { requirePageAccess } from "@/lib/auth/page-guard";
+import { isDatabaseEnabled, prisma } from "@/lib/prisma";
+import { can } from "@/lib/rbac";
 import { buildMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = buildMetadata({
@@ -10,74 +16,53 @@ export const metadata: Metadata = buildMetadata({
 });
 
 export default async function PagesPage() {
-  const prismaModule = await import("@/lib/prisma");
-  const { isDatabaseEnabled, prisma } = prismaModule;
-  await requirePageAccess("page:view");
-
+  const { user } = await requirePageAccess("page:view");
   if (!isDatabaseEnabled) {
-    return (
-      <div className="space-y-6 rounded-md border border-dashed border-border bg-muted/40 p-6 text-sm text-muted-foreground">
-        <p className="font-medium">Pages unavailable</p>
-        <p>
-          Configure the <code>DATABASE_URL</code> environment variable to load and manage static pages.
-        </p>
-      </div>
-    );
+    return <DatabaseNotice title="Pages unavailable" />;
   }
 
-  let summaries: PageSummary[] | null = null;
-
-  try {
-    const pages = await prisma.page.findMany({ orderBy: { updatedAt: "desc" } });
-    summaries = pages.map((page) => ({
-      id: page.id,
-      title: page.title,
-      slug: page.slug,
-      contentMdx: page.contentMdx,
-      published: page.status === "PUBLISHED",
-      revisions: [],
-    }));
-    const revisions = await prisma.pageRevision.findMany({
-      where: { pageId: { in: summaries.map((page) => page.id) } },
-      orderBy: { createdAt: "desc" },
-      take: 50,
-      select: { id: true, pageId: true, reason: true, title: true, contentMdx: true, createdAt: true },
-    });
-    summaries = summaries.map((page) => ({
-      ...page,
-      revisions: revisions
-        .filter((revision) => revision.pageId === page.id)
-        .slice(0, 10)
-        .map((revision) => ({
-          id: revision.id,
-          reason: revision.reason,
-          title: revision.title,
-          contentMdx: revision.contentMdx,
-          createdAt: revision.createdAt.toISOString(),
-        })),
-    }));
-  } catch (error) {
-    console.error("Failed to load pages", error);
-  }
-
-  if (!summaries) {
-    return (
-      <div className="space-y-6 rounded-md border border-dashed border-border bg-muted/40 p-6 text-sm text-muted-foreground">
-        <p className="font-medium">Pages unavailable</p>
-        <p>We couldn&apos;t load pages. Verify your database connection and try again.</p>
-      </div>
-    );
-  }
+  const pages = await prisma.page.findMany({
+    orderBy: { title: "asc" },
+    select: { id: true, title: true, slug: true, status: true, publishedAt: true, updatedAt: true },
+  });
 
   return (
     <div className="space-y-6">
-      <header className="space-y-2">
-        <h1 className="text-2xl font-semibold tracking-tight">Pages</h1>
-        <p className="text-sm text-muted-foreground">
-          Create and publish static pages such as About and Contact.
-        </p>
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Pages</h1>
+          <p className="text-sm text-muted-foreground">Standing content such as About and Contact.</p>
+        </div>
+        {can(user, "page:create") ? (
+          <Link href="/admin/pages/new" className={buttonVariants()}>
+            New page
+          </Link>
+        ) : null}
       </header>
-      <PageManager initialPages={summaries} />
+      {pages.length === 0 ? (
+        <p className="rounded-xl border border-dashed border-border p-8 text-center text-muted-foreground">
+          No pages yet. An About page is a good first one.
+        </p>
+      ) : (
+        <ul className="divide-y divide-border rounded-xl border border-border">
+          {pages.map((page) => (
+            <li key={page.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+              <div className="min-w-0">
+                <Link href={`/admin/pages/${page.id}`} className="font-medium hover:underline">
+                  {page.title}
+                </Link>
+                <p className="truncate text-xs text-muted-foreground">
+                  /{page.slug} · Changed <LocalTime value={page.updatedAt} format="date" />
+                </p>
+              </div>
+              <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                {page.status === "SCHEDULED" && page.publishedAt ? <LocalTime value={page.publishedAt} /> : null}
+                <StatusBadge status={page.status} />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

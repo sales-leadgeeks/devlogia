@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { loginAsSuperadmin } from "./auth-helper";
+import { expectSaved, publishWithoutReview } from "./helpers";
 
 test("admin can create and publish a post", async ({ page }) => {
   await loginAsSuperadmin(page);
@@ -16,11 +17,10 @@ test("admin can create and publish a post", async ({ page }) => {
   await page.getByLabel("Title", { exact: true }).fill(title);
   await page.getByLabel("Slug").fill(slug);
   await page.getByLabel("Summary").fill("Published via Playwright test");
-  await page.getByLabel("Content").fill("# Hello from Playwright\n\nThis post was created automatically.");
+  await page.getByLabel("Content", { exact: true }).fill("# Hello from Playwright\n\nThis post was created automatically.");
 
-  await page.getByRole("button", { name: /publish/i }).click();
-  await expect(page.getByRole("button", { name: /update post/i })).toBeVisible();
-  await expect(page.getByText(/Terakhir disimpan/i)).toBeVisible();
+  await publishWithoutReview(page);
+  await expectSaved(page);
 
   await page.goto(`/blog/${slug}`);
   await expect(page.getByRole("heading", { name: title })).toBeVisible();

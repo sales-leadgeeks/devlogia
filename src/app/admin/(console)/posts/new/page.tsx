@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { PostEditor } from "@/components/editor/Editor";
+import { isAIEnabled } from "@/lib/ai/task";
 import { requirePageAccess } from "@/lib/auth/page-guard";
 import { buildMetadata } from "@/lib/seo";
 
@@ -11,6 +12,5 @@ export const metadata: Metadata = buildMetadata({
 
 export default async function NewPostPage() {
   const { user } = await requirePageAccess("post:create");
-  const aiEnabled = (process.env.AI_PROVIDER ?? "none").toLowerCase() !== "none";
-  return <PostEditor mode="create" role={user.role} aiEnabled={aiEnabled} />;
+  return <PostEditor user={{ id: user.id, role: user.role }} aiEnabled={isAIEnabled()} />;
 }

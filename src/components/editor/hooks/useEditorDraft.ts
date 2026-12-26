@@ -1,71 +1,43 @@
+"use client";
+
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
-import { slugify } from "@/lib/utils";
-import type { AutosaveState, EditorConflict, EditorPost, PersistedDraft } from "@/components/editor/types";
+import {
+  changedFields,
+  EMPTY_POST,
+  hasUnsavedChanges,
+  rebase,
+  toEditorPost,
+  toPayload,
+} from "@/components/editor/lib/document";
+import type { EditorConflict, EditorPost, PersistedDraft, SaveState } from "@/components/editor/types";
+import { ApiError, fetchJson } from "@/lib/client/fetch-json";
+import type { ContentKind, LifecycleAction } from "@/lib/cms/lifecycle";
 
-const AUTOSAVE_DELAY = 1500;
+const AUTOSAVE_DELAY_MS = 1500;
+const RETRY_DELAY_MS = 15_000;
 
-function serialize(post: EditorPost) {
-  return JSON.stringify(post);
-}
+/**
+ * Saving any other status has consequences: it changes the live site or takes an approval away.
+ * There it takes a click, and until then the changes wait in this browser.
+ */
+const AUTOSAVED_STATUSES: readonly EditorPost["status"][] = ["DRAFT", "IN_REVIEW", "CHANGES_REQUESTED"];
 
-function serializeEditableFields(post: EditorPost) {
-  return JSON.stringify({
-    title: post.title,
-    slug: post.slug,
-    summary: post.summary,
-    contentMdx: post.contentMdx,
-    coverUrl: post.coverUrl,
-    status: post.status,
-    tags: post.tags,
-    publishedAt: post.publishedAt,
-  });
-}
+export type EditorTransition = {
+  readonly action: LifecycleAction;
+  readonly publishedAt?: string | null;
+  readonly override?: boolean;
+  readonly feedback?: string;
+};
 
-function formatTime(date: Date | null) {
-  if (!date) {
-    return "baru saja";
-  }
-
-  return new Intl.DateTimeFormat(undefined, {
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(date);
-}
-
-function getTagName(value: unknown) {
-  if (typeof value === "string") {
-    return value;
-  }
-
-  if (typeof value !== "object" || value === null || !("tag" in value)) {
-    return "";
-  }
-
-  const tag = value.tag;
-  if (typeof tag !== "object" || tag === null || !("name" in tag)) {
-    return "";
-  }
-
-  return typeof tag.name === "string" ? tag.name : "";
-}
-
-function normalizeEditorPost(received: Partial<EditorPost> & { tags?: unknown }, fallbackTags: string[]): EditorPost {
-  return {
-    id: received.id ?? null,
-    title: received.title ?? "Untitled draft",
-    slug: received.slug ?? "untitled",
-    summary: received.summary ?? "",
-    contentMdx: received.contentMdx ?? "",
-    coverUrl: received.coverUrl ?? "",
-    status: received.status ?? "DRAFT",
-    tags: Array.isArray(received.tags) ? received.tags.map(getTagName).filter(Boolean) : fallbackTags,
-    publishedAt: received.publishedAt ?? null,
-    updatedAt: received.updatedAt ?? new Date().toISOString(),
-  };
-}
+export type PersistOptions = {
+  readonly reason: "autosave" | "manual";
+  readonly transition?: EditorTransition;
+};
 
 const subscribeToNothing = () => () => {};
+const storageKey = (kind: ContentKind, id: string | null) =>
+  kind === "post" ? `devlogia-editor-${id ?? "new"}` : `devlogia-editor-page-${id ?? "new"}`;
 
 /** Reads the key once, on first use in the browser, and keeps returning that value. */
 function createDraftReader(key: string) {
@@ -80,321 +52,229 @@ function parsePersistedDraft(raw: string | null): PersistedDraft | null {
   if (!raw) {
     return null;
   }
-
   try {
-    const parsed = JSON.parse(raw) as PersistedDraft | EditorPost;
-    const snapshot = "snapshot" in parsed ? parsed.snapshot : parsed;
-    const autosavedAt = "autosavedAt" in parsed ? parsed.autosavedAt : snapshot.updatedAt;
-    return {
-      snapshot: { ...snapshot, updatedAt: snapshot.updatedAt ?? null },
-      autosavedAt: autosavedAt ?? new Date().toISOString(),
-    };
+    const { snapshot, autosavedAt } = JSON.parse(raw) as PersistedDraft;
+    return { snapshot: { ...EMPTY_POST, ...snapshot }, autosavedAt };
   } catch (error) {
     console.error("Ignoring an unreadable local draft", error);
     return null;
   }
 }
 
+/** Private windows and full disks refuse storage. Editing goes on without the local copy. */
+function writeStorage(key: string, draft: PersistedDraft | null) {
+  try {
+    if (draft) {
+      window.localStorage.setItem(key, JSON.stringify(draft));
+    } else {
+      window.localStorage.removeItem(key);
+    }
+  } catch (error) {
+    console.error("Could not update the local draft", error);
+  }
+}
+
+function describeFailure(error: unknown): SaveState {
+  if (error instanceof ApiError && error.status < 500) {
+    return { status: "error", message: error.message, canRetry: false };
+  }
+  return { status: "error", message: "Could not reach the server. Your changes are kept in this browser.", canRetry: true };
+}
+
 type UseEditorDraftOptions = {
-  initialPost?: EditorPost;
-  mode: "create" | "edit";
+  readonly kind: ContentKind;
+  readonly initialPost?: EditorPost;
+  readonly isReadOnly: boolean;
+  /** Called once a new post or page has an address of its own. */
+  readonly onCreated: (post: EditorPost) => void;
 };
 
-export function useEditorDraft({ initialPost, mode }: UseEditorDraftOptions) {
-  const [post, setPost] = useState<EditorPost>(
-    initialPost ?? {
-      id: null,
-      title: "",
-      slug: "",
-      summary: "",
-      contentMdx: "",
-      coverUrl: "",
-      status: "DRAFT",
-      tags: [],
-      publishedAt: null,
-      updatedAt: null,
-    },
-  );
-  const [autosaveState, setAutosaveState] = useState<AutosaveState>("idle");
-  const [lastSavedAt, setLastSavedAt] = useState<Date | null>(
-    initialPost?.updatedAt ? new Date(initialPost.updatedAt) : null,
-  );
+export function useEditorDraft({ kind, initialPost, isReadOnly, onCreated }: UseEditorDraftOptions) {
+  const [post, setPost] = useState<EditorPost>(initialPost ?? EMPTY_POST);
+  const [saved, setSaved] = useState<EditorPost>(initialPost ?? EMPTY_POST);
+  const [saveState, setSaveState] = useState<SaveState>({ status: "idle" });
+  const [lastSavedAt, setLastSavedAt] = useState<string | null>(initialPost?.updatedAt ?? null);
   const [conflict, setConflict] = useState<EditorConflict | null>(null);
 
-  const latestState = useRef(post);
-  const lastSavedSnapshot = useRef<string>(serialize(post));
-  const autosaveTimeout = useRef<NodeJS.Timeout | null>(null);
+  // What requests read. State would be the one of the render that started them.
+  const latest = useRef({ post, saved });
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
 
-  const localStorageKey = useMemo(() => {
-    if (typeof window === "undefined") {
-      return null;
-    }
-    const id = post.id ?? "new";
-    return `devlogia-editor-${id}`;
-  }, [post.id]);
+  const commit = useCallback((next: { post: EditorPost; saved?: EditorPost }) => {
+    latest.current = { post: next.post, saved: next.saved ?? latest.current.saved };
+    setPost(latest.current.post);
+    setSaved(latest.current.saved);
+  }, []);
 
-  const initialStorageKey = useMemo(
-    () => (initialPost ? `devlogia-editor-${initialPost.id}` : "devlogia-editor-new"),
-    [initialPost],
-  );
-
-  // Declared before the effect that writes the current post to the same key: the draft from the
-  // previous visit has to be read first.
-  const [readStoredDraft] = useState(() => createDraftReader(initialStorageKey));
+  const [readStoredDraft] = useState(() => createDraftReader(storageKey(kind, initialPost?.id ?? null)));
   const storedDraft = useSyncExternalStore(subscribeToNothing, readStoredDraft, () => null);
   const [isRestoreHandled, setIsRestoreHandled] = useState(false);
   const pendingRestore = useMemo(() => {
-    const draft = isRestoreHandled ? null : parsePersistedDraft(storedDraft);
-    if (draft && initialPost && serializeEditableFields(draft.snapshot) === serializeEditableFields(initialPost)) {
-      return null;
-    }
-    return draft;
-  }, [initialPost, isRestoreHandled, storedDraft]);
+    const draft = isRestoreHandled || isReadOnly ? null : parsePersistedDraft(storedDraft);
+    const hasNews = draft && changedFields(kind, draft.snapshot, initialPost ?? EMPTY_POST).length > 0;
+    return hasNews ? draft : null;
+  }, [initialPost, isReadOnly, isRestoreHandled, kind, storedDraft]);
 
+  const isDirty = hasUnsavedChanges(kind, post, saved);
+
+  // The copy from an earlier visit stays until somebody decided what to do with it.
   useEffect(() => {
-    latestState.current = post;
-  }, [post]);
-
-  useEffect(() => {
-    if (typeof window === "undefined" || !localStorageKey) {
-      return;
+    if (!pendingRestore && !isReadOnly) {
+      const draft = isDirty ? { snapshot: post, autosavedAt: new Date().toISOString() } : null;
+      writeStorage(storageKey(kind, post.id), draft);
     }
+  }, [isDirty, isReadOnly, kind, pendingRestore, post]);
 
-    const persisted: PersistedDraft = {
-      snapshot: latestState.current,
-      autosavedAt: new Date().toISOString(),
-    };
-
-    window.localStorage.setItem(localStorageKey, JSON.stringify(persisted));
-
-    if (mode === "create" && latestState.current.id && localStorageKey !== "devlogia-editor-new") {
-      window.localStorage.removeItem("devlogia-editor-new");
-    }
-  }, [localStorageKey, mode, post]);
-
-  const autosaveDescription = useMemo(() => {
-    switch (autosaveState) {
-      case "saving":
-        return "Menyimpan perubahan…";
-      case "saved":
-        return `Terakhir disimpan pukul ${formatTime(lastSavedAt)}`;
-      case "error":
-        return "Tidak tersambung — versi lokal disimpan.";
-      case "conflict":
-        return "Post changed in another tab — review before saving again.";
-      default:
-        return "Perubahan akan tersimpan otomatis.";
-    }
-  }, [autosaveState, lastSavedAt]);
-
-  const persistChanges = useCallback(async (revisionReason: "autosave" | "manual" = "autosave") => {
-    if (typeof navigator !== "undefined" && !navigator.onLine) {
-      setAutosaveState("error");
-      return null;
-    }
-
-    setAutosaveState("saving");
-
-    const submitted = latestState.current;
-    const submittedSnapshot = serializeEditableFields(submitted);
-    const payload = {
-      title: submitted.title || "Untitled draft",
-      slug: submitted.slug || slugify(submitted.title || "untitled"),
-      summary: submitted.summary || null,
-      contentMdx:
-        submitted.contentMdx ||
-        "# Start writing\n\nUse markdown and MDX components like <Callout>Note</Callout>.",
-      coverUrl: submitted.coverUrl || null,
-      status: submitted.status,
-      tags: submitted.tags,
-      publishedAt: submitted.publishedAt,
-      revisionReason,
-      expectedUpdatedAt: submitted.updatedAt,
-    };
-
-    const endpoint = submitted.id
-      ? `/api/admin/posts/${submitted.id}`
-      : "/api/admin/posts";
-    const method = submitted.id ? "PATCH" : "POST";
-
-    const response = await fetch(endpoint, {
-      method,
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify(payload),
-    });
-
-    if (!response.ok) {
-      if (response.status === 409) {
-        const data = await response.json();
-        const received = data.post;
-        setConflict({
-          message: typeof data.error === "string" ? data.error : "Post changed in another tab.",
-          serverPost: normalizeEditorPost(received, latestState.current.tags),
-        });
-        setAutosaveState("conflict");
-        return null;
-      }
-      setAutosaveState("error");
-      throw new Error(`Failed to persist post: ${response.status}`);
-    }
-
-    const data = await response.json();
-    const received = data.post;
-
-    if (serializeEditableFields(latestState.current) !== submittedSnapshot) {
-      const merged: EditorPost = {
-        ...latestState.current,
-        id: received.id,
-        updatedAt: received.updatedAt ?? latestState.current.updatedAt,
-      };
-      setPost(merged);
-      latestState.current = merged;
-      setIsRestoreHandled(true);
-      setAutosaveState("idle");
-      return null;
-    }
-
-    const updated: EditorPost = {
-      id: received.id,
-      title: received.title,
-      slug: received.slug,
-      summary: received.summary ?? "",
-      contentMdx: received.contentMdx,
-      coverUrl: received.coverUrl ?? "",
-      status: received.status,
-      tags: Array.isArray(received.tags)
-        ? received.tags.map((item: { tag: { name: string } }) => item.tag.name)
-        : latestState.current.tags,
-      publishedAt: received.publishedAt ?? null,
-      updatedAt: received.updatedAt ?? new Date().toISOString(),
-    };
-
-    setPost(updated);
-    latestState.current = updated;
-    setIsRestoreHandled(true);
-    setConflict(null);
-
-    const savedAt = updated.updatedAt ? new Date(updated.updatedAt) : new Date();
-    setLastSavedAt(savedAt);
-    setAutosaveState("saved");
-
-    return updated;
-  }, []);
-
-  useEffect(() => {
-    if (autosaveTimeout.current) {
-      clearTimeout(autosaveTimeout.current);
-    }
-
-    const snapshot = serialize(post);
-    if (snapshot === lastSavedSnapshot.current) {
-      return;
-    }
-
-    autosaveTimeout.current = setTimeout(async () => {
-      try {
-        const saved = await persistChanges();
-        if (saved) {
-          lastSavedSnapshot.current = serialize(saved);
+  /** Saves the current state, after any save that is still running. Rejects when it is not stored. */
+  const persist = useCallback(
+    ({ reason, transition }: PersistOptions): Promise<EditorPost> => {
+      const save = async () => {
+        const { post: sent, saved: base } = latest.current;
+        if (reason === "autosave" && !hasUnsavedChanges(kind, sent, base)) {
+          return sent;
         }
-      } catch (error) {
-        console.error("Autosave failed", error);
-      }
-    }, AUTOSAVE_DELAY);
 
-    return () => {
-      if (autosaveTimeout.current) {
-        clearTimeout(autosaveTimeout.current);
-      }
-    };
-  }, [persistChanges, post]);
+        setSaveState({ status: "saving" });
+        try {
+          const body = {
+            ...toPayload(kind, sent, base),
+            ...transition,
+            // An untouched date is left out: sending the old one back could undo a schedule.
+            publishedAt:
+              transition?.publishedAt ?? (sent.publishedAt === base.publishedAt ? undefined : sent.publishedAt),
+            revisionReason: reason,
+            expectedUpdatedAt: sent.updatedAt ?? undefined,
+          };
+          const url = `/api/admin/${kind}s${sent.id ? `/${sent.id}` : ""}`;
+          const response = await fetchJson<Record<ContentKind, Parameters<typeof toEditorPost>[0]>>(url, {
+            method: sent.id ? "PATCH" : "POST",
+            headers: { "Content-Type": "application/json" },
+            credentials: "include",
+            body: JSON.stringify(body),
+          });
+
+          const stored = toEditorPost(response[kind]);
+          const next = rebase(kind, latest.current.post, sent, stored);
+          commit({ post: next, saved: stored });
+          setConflict(null);
+          setIsRestoreHandled(true);
+          setLastSavedAt(stored.updatedAt);
+          setSaveState({ status: "saved" });
+          if (!sent.id) {
+            writeStorage(storageKey(kind, null), null);
+            onCreated(stored);
+          }
+          return next;
+        } catch (error) {
+          const theirs = error instanceof ApiError && error.status === 409 ? readConflict(kind, error.body) : null;
+          if (!theirs) {
+            setSaveState(describeFailure(error));
+          } else if (changedFields(kind, theirs, base).length === 0) {
+            // Only the status moved on, for example because a reviewer decided. The text is safe.
+            commit({ post: rebase(kind, latest.current.post, base, theirs), saved: theirs });
+            setSaveState({ status: "idle" });
+          } else {
+            setConflict({ message: (error as ApiError).message, serverPost: theirs });
+            setSaveState({ status: "conflict" });
+          }
+          throw error;
+        }
+      };
+
+      const result = queue.current.then(save);
+      queue.current = result.catch(() => {});
+      return result;
+    },
+    [commit, kind, onCreated],
+  );
+
+  const canAutosave = !isReadOnly && isDirty && !conflict && AUTOSAVED_STATUSES.includes(post.status);
+  const isSaving = saveState.status === "saving";
+  const isRefused = saveState.status === "error" && !saveState.canRetry;
+  const retryDelay = saveState.status === "error" ? RETRY_DELAY_MS : AUTOSAVE_DELAY_MS;
 
   useEffect(() => {
+    if (!canAutosave || isSaving || isRefused) {
+      return;
+    }
+    const autosave = () => void persist({ reason: "autosave" }).catch(() => {});
+    const timer = setTimeout(autosave, retryDelay);
+    window.addEventListener("online", autosave);
     return () => {
-      if (autosaveTimeout.current) {
-        clearTimeout(autosaveTimeout.current);
-      }
+      clearTimeout(timer);
+      window.removeEventListener("online", autosave);
     };
-  }, []);
+  }, [canAutosave, isRefused, isSaving, persist, post, retryDelay]);
 
-  function updateField<K extends keyof EditorPost>(key: K, value: EditorPost[K]) {
-    setPost((prev) => {
-      const next = { ...prev, [key]: value };
-      latestState.current = next;
-      return next;
-    });
-    if (!conflict) {
-      setAutosaveState("idle");
+  const updateFields = useCallback(
+    (fields: Partial<EditorPost>) => {
+      commit({ post: { ...latest.current.post, ...fields } });
+      // A new edit deserves a new attempt right away.
+      setSaveState((current) => (current.status === "conflict" ? current : { status: "idle" }));
+    },
+    [commit],
+  );
+
+  const restoreLocalDraft = useCallback(() => {
+    if (pendingRestore) {
+      const { saved: base } = latest.current;
+      const { snapshot } = pendingRestore;
+      // The version it was based on stays, so newer changes by others show up as a conflict.
+      const updatedAt = base.id ? (snapshot.updatedAt ?? base.updatedAt) : null;
+      commit({ post: { ...snapshot, id: base.id, authorId: base.authorId, status: base.status, updatedAt } });
+      setIsRestoreHandled(true);
     }
-  }
+  }, [commit, pendingRestore]);
 
-  /** Replaces the whole post now, so a save started in the same tick already sees it. */
-  function replacePost(next: EditorPost) {
-    setPost(next);
-    latestState.current = next;
-  }
-
-  function handleUseServerVersion() {
-    if (!conflict) return;
-
-    replacePost(conflict.serverPost);
-    setLastSavedAt(conflict.serverPost.updatedAt ? new Date(conflict.serverPost.updatedAt) : new Date());
-    lastSavedSnapshot.current = serialize(conflict.serverPost);
-    setConflict(null);
-    setAutosaveState("saved");
-  }
-
-  function handleKeepLocalVersion() {
-    setConflict(null);
-    setAutosaveState("idle");
-  }
-
-  function handleRestoreDraft() {
-    if (!pendingRestore) return;
-
-    replacePost(pendingRestore.snapshot);
-    setLastSavedAt(new Date(pendingRestore.autosavedAt));
-    lastSavedSnapshot.current = serialize(pendingRestore.snapshot);
+  const discardLocalDraft = useCallback(() => {
+    writeStorage(storageKey(kind, latest.current.post.id), null);
     setIsRestoreHandled(true);
-    setAutosaveState("idle");
-  }
+  }, [kind]);
 
-  function handleDiscardDraft() {
-    if (typeof window !== "undefined") {
-      window.localStorage.removeItem(initialStorageKey);
-    }
-    setIsRestoreHandled(true);
-  }
+  /** Goes on from the stored version with `fields` on top. Nothing is saved yet. */
+  const resolveConflict = useCallback(
+    (fields: Partial<EditorPost>) => {
+      if (conflict) {
+        commit({ post: { ...conflict.serverPost, ...fields }, saved: conflict.serverPost });
+        setConflict(null);
+        setSaveState({ status: "idle" });
+      }
+    },
+    [commit, conflict],
+  );
 
-  function clearPersistedDraft() {
-    if (typeof window !== "undefined") {
-      window.localStorage.removeItem(initialStorageKey);
-    }
-  }
+  /** Takes over a version the server just returned, for example after restoring a revision. */
+  const replaceWith = useCallback(
+    (stored: EditorPost) => {
+      commit({ post: stored, saved: stored });
+      setLastSavedAt(stored.updatedAt);
+      setSaveState({ status: "saved" });
+    },
+    [commit],
+  );
 
-  function cancelAutosave() {
-    if (autosaveTimeout.current) {
-      clearTimeout(autosaveTimeout.current);
-    }
-  }
+  const forgetLocalDraft = useCallback(() => writeStorage(storageKey(kind, latest.current.post.id), null), [kind]);
 
   return {
     post,
-    replacePost,
-    latestState,
-    updateField,
-    autosaveState,
-    setAutosaveState,
-    autosaveDescription,
+    saved,
+    isDirty,
+    isAutosaved: AUTOSAVED_STATUSES.includes(post.status),
+    saveState,
+    lastSavedAt,
+    updateFields,
+    persist,
     pendingRestore,
-    handleRestoreDraft,
-    handleDiscardDraft,
+    restoreLocalDraft,
+    discardLocalDraft,
     conflict,
-    handleUseServerVersion,
-    handleKeepLocalVersion,
-    persistChanges,
-    cancelAutosave,
-    clearPersistedDraft,
+    resolveConflict,
+    replaceWith,
+    forgetLocalDraft,
   };
+}
+
+function readConflict(kind: ContentKind, body: unknown): EditorPost | null {
+  const record = (body as Partial<Record<ContentKind, Parameters<typeof toEditorPost>[0]>> | null)?.[kind];
+  return record ? toEditorPost(record) : null;
 }

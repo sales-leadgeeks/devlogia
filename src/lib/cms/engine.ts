@@ -21,6 +21,7 @@ export type ContentRow = {
   readonly id: string;
   readonly slug: string;
   readonly title: string;
+  readonly contentMdx: string;
   readonly status: PostStatus;
   readonly publishedAt: Date | null;
   readonly updatedAt: Date;
@@ -63,7 +64,6 @@ const NO_EFFECTS: ContentEffects = { paths: [], hasEvents: false };
 
 const isLive = (row: Pick<ContentRow, "status">) => row.status === "PUBLISHED";
 
-
 export type TransitionInput = {
   readonly action: LifecycleAction;
   /**
@@ -95,6 +95,9 @@ function statusColumns(row: ContentRow, transition: TransitionInput, plan: Trans
   }
   return { status: plan.to };
 }
+
+/** Drafts may be empty. Everything on its way to readers may not. */
+const NEEDS_CONTENT: readonly LifecycleAction[] = ["submit", "approve", "schedule", "publish"];
 
 const AUDIT_NAMES: Partial<Record<LifecycleAction, string>> = { schedule: "scheduled" };
 
@@ -239,6 +242,9 @@ export function createContentEngine<Row extends ContentRow, Input>(adapter: Cont
       override: transition.override,
     });
     const after = await write(tx, row, content, statusColumns(row, transition, plan, now));
+    if (NEEDS_CONTENT.includes(plan.action) && !after.contentMdx.trim()) {
+      throw badRequest(`This ${kind} is empty. Write something first.`);
+    }
     const effects = await recordChange(tx, {
       before: row,
       after,

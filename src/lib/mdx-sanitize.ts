@@ -28,7 +28,7 @@ type Node = {
   children?: Node[];
 };
 
-const isComponent = (name: string) => /^[A-Z]/.test(name) && Object.hasOwn(mdxComponents, name);
+const isComponent = (name: string) => /^[A-Z]/.test(name) && Object.hasOwn(mdxComponents ?? {}, name);
 
 export function isSafeUrl(value: string) {
   // Browsers ignore control characters and spaces in front of and inside the scheme.

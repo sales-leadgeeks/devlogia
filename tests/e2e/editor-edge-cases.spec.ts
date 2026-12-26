@@ -27,17 +27,17 @@ test.describe("editor edge cases", () => {
     });
 
     await page.getByLabel("Title", { exact: true }).fill(uniquePostName("Upload Failure"));
-    await page.getByLabel("Content").fill("Upload failure coverage.");
+    await page.getByLabel("Content", { exact: true }).fill("Upload failure coverage.");
 
-    await page.setInputFiles('input[type="file"]', {
+    await page.getByLabel("Upload a cover image").setInputFiles({
       name: "broken-cover.png",
       mimeType: "image/png",
       buffer: Buffer.from(ONE_BY_ONE_PNG_BASE64, "base64"),
     });
 
-    await expect(page.getByText(/Gagal mengunggah media/i)).toBeVisible();
+    await expect(page.getByText(/Upload failed/i)).toBeVisible();
     await expect(page.getByLabel("Cover image URL")).toHaveValue("");
-    await expect(page.getByLabel("Content")).toHaveValue(
+    await expect(page.getByLabel("Content", { exact: true })).toHaveValue(
       "Upload failure coverage.",
     );
   });
@@ -65,18 +65,18 @@ test.describe("editor edge cases", () => {
     const content = "Draft content that should survive a reload.";
 
     await page.getByLabel("Title", { exact: true }).fill(title);
-    await page.getByLabel("Content").fill(content);
+    await page.getByLabel("Content", { exact: true }).fill(content);
 
     await expect(
-      page.getByText(/Tidak tersambung — versi lokal disimpan/i),
+      page.getByText(/Could not reach the server. Your changes are kept in this browser/i),
     ).toBeVisible();
 
     await page.reload();
 
-    await expect(page.getByText(/Draf lokal ditemukan/i)).toBeVisible();
-    await page.getByRole("button", { name: /Pulihkan draft/i }).click();
+    await expect(page.getByText(/Unsaved changes from an earlier visit/i)).toBeVisible();
+    await page.getByRole("button", { name: /Restore changes/i }).click();
     await expect(page.getByLabel("Title", { exact: true })).toHaveValue(title);
-    await expect(page.getByLabel("Content")).toHaveValue(content);
+    await expect(page.getByLabel("Content", { exact: true })).toHaveValue(content);
   });
 
   test("writer cannot open another user's post editor", async ({

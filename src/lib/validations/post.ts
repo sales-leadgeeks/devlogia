@@ -65,7 +65,7 @@ const transitionFields = {
 export const upsertPostSchema = z.object({
   title: z.string().trim().min(3, "Title is required").max(180),
   slug: slugSchema,
-  contentMdx: z.string().min(1, "Content cannot be empty").max(1_000_000),
+  contentMdx: z.string().max(1_000_000),
   ...contentFields,
   ...transitionFields,
   /** The `updatedAt` of the version that was edited. Required, so nobody's changes get lost. */

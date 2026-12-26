@@ -43,7 +43,7 @@ async function createPageViaApi(page: Page, payload: PagePayload) {
         "Content-Type": "application/json",
       },
       credentials: "include",
-      body: JSON.stringify(pagePayload),
+      body: JSON.stringify({ ...pagePayload, override: true }),
     });
 
     const body = (await response.json().catch(() => null)) as {

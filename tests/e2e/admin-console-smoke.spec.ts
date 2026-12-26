@@ -25,16 +25,14 @@ test.describe("admin console smoke", () => {
     const checkboxes = page.locator('input[type="checkbox"]');
     await expect(checkboxes.nth(1)).toBeVisible();
     await checkboxes.nth(1).check();
-    await expect(page.getByText(/\d+ post\(s\) selected/)).toBeVisible();
+    await expect(page.getByText(/^\d+ posts? selected$/)).toBeVisible();
 
     await page.goto("/admin/posts/new");
     await expect(
       page.getByRole("heading", { name: /create a new post/i }),
     ).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: /SEO & Meta Overrides/i }),
-    ).toBeVisible();
-    await expect(page.getByLabel("Custom SEO Title")).toBeVisible();
+    await page.getByText("Search and sharing").click();
+    await expect(page.getByLabel("SEO title")).toBeVisible();
 
     await page.goto("/admin/comments");
     await expect(

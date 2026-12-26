@@ -58,6 +58,8 @@ export async function createPostViaApi(page: Page, payload: PostPayload) {
       body: JSON.stringify({
         ...postPayload,
         status: postPayload.status ?? "DRAFT",
+        // Setup skips the editorial review; the specs about reviews go through it.
+        override: true,
       }),
     });
 
@@ -76,4 +78,19 @@ export async function createPostViaApi(page: Page, payload: PostPayload) {
   expect(result.body?.post?.id).toBeTruthy();
 
   return result.body!.post!;
+}
+
+/** Publishes from the editor the way an administrator does, without waiting for a review. */
+export async function publishWithoutReview(page: Page) {
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Publish this post" });
+  await dialog.getByRole("checkbox", { name: /without a review/i }).check();
+  await dialog.getByRole("button", { name: "Publish now" }).click();
+  await expect(page.getByRole("button", { name: "Update post" })).toBeVisible();
+  await expect(page.getByTestId("post-status")).toHaveText("Published");
+}
+
+/** The status line says "Saved <time>" once the server has everything. */
+export async function expectSaved(page: Page) {
+  await expect(page.getByRole("region", { name: "Editorial status" }).getByRole("status")).toHaveText(/^Saved /);
 }

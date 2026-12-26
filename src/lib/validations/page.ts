@@ -49,7 +49,7 @@ export const createPageSchema = z.object({
 export const updatePageSchema = z.object({
   title: z.string().trim().min(3).max(180),
   slug: slugSchema,
-  contentMdx: z.string().min(1, "Content cannot be empty").max(1_000_000),
+  contentMdx: z.string().max(1_000_000),
   ...statusFields,
   expectedUpdatedAt: z.iso
     .datetime({ message: "Send the updatedAt value of the version you edited" })

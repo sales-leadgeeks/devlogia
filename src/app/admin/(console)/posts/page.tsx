@@ -1,12 +1,13 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { auth } from "@/lib/auth";
 
-import { Prisma, type PostStatus } from "@prisma/client";
+import type { PostStatus, Prisma } from "@prisma/client";
 
-import { buttonVariants } from "@/components/ui/button";
 import { BulkPostManager } from "@/components/admin/BulkPostManager";
+import { DatabaseNotice } from "@/components/admin/DatabaseNotice";
+import { buttonVariants } from "@/components/ui/button";
 import { Pagination } from "@/components/ui/pagination";
+import { POST_STATUSES, STATUS_COPY } from "@/components/workflow/status";
+import { requirePageAccess } from "@/lib/auth/page-guard";
 import {
   appendToStack,
   clampLimit,
@@ -16,6 +17,8 @@ import {
   parseStackParam,
   serializeStack,
 } from "@/lib/pagination";
+import { isDatabaseEnabled, safeFindMany } from "@/lib/prisma";
+import { can } from "@/lib/rbac";
 import { buildMetadata } from "@/lib/seo";
 
 export const metadata = buildMetadata({
@@ -25,13 +28,8 @@ export const metadata = buildMetadata({
 
 const statusOptions = [
   { label: "All", value: "all" },
-  { label: "Draft", value: "DRAFT" },
-  { label: "In Review", value: "IN_REVIEW" },
-  { label: "Changes Requested", value: "CHANGES_REQUESTED" },
-  { label: "Approved", value: "APPROVED" },
-  { label: "Published", value: "PUBLISHED" },
-  { label: "Scheduled", value: "SCHEDULED" },
-] as const;
+  ...POST_STATUSES.map((status) => ({ label: STATUS_COPY[status].label, value: status as string })),
+];
 
 const DEFAULT_LIMIT = 5;
 
@@ -55,26 +53,13 @@ export default async function PostsPage({ searchParams }: PostsPageProps) {
   const cursor = decodeCursor(cursorParam);
   const stack = parseStackParam(resolvedSearchParams.stack);
 
-  const prismaModule = await import("@/lib/prisma");
-  const { safeFindMany, isDatabaseEnabled } = prismaModule;
-  const session = await auth();
-
-  if (!session) {
-    redirect("/admin/login");
-  }
-
+  const { user, scope } = await requirePageAccess("post:view");
   if (!isDatabaseEnabled) {
-    return (
-      <div className="space-y-6 rounded-md border border-dashed border-border bg-muted/40 p-6 text-sm text-muted-foreground">
-        <p className="font-medium">Posts unavailable</p>
-        <p>
-          Configure the <code>DATABASE_URL</code> environment variable to load and manage posts.
-        </p>
-      </div>
-    );
+    return <DatabaseNotice title="Posts unavailable" />;
   }
 
   const where: Prisma.PostWhereInput = {
+    ...(scope === "own" ? { authorId: user.id } : {}),
     ...(activeStatus !== "all" ? { status: activeStatus as PostStatus } : {}),
     ...(cursor
       ? {
@@ -134,12 +119,14 @@ export default async function PostsPage({ searchParams }: PostsPageProps) {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Posts</h1>
           <p className="text-sm text-muted-foreground">
-            Draft, schedule, and publish posts from a single view.
+            {scope === "own" ? "Everything you have written." : "Draft, schedule, and publish posts from a single view."}
           </p>
         </div>
-        <Link href="/admin/posts/new" className={buttonVariants()}>
-          New post
-        </Link>
+        {can(user, "post:create") ? (
+          <Link href="/admin/posts/new" className={buttonVariants()}>
+            New post
+          </Link>
+        ) : null}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {statusOptions.map((option) => (
@@ -167,12 +154,14 @@ export default async function PostsPage({ searchParams }: PostsPageProps) {
       </div>
       <div className="space-y-4">
         <BulkPostManager
+          user={{ id: user.id, role: user.role }}
           posts={posts.map((p) => ({
             id: p.id,
             slug: p.slug,
             title: p.title,
             summary: p.summary,
             status: p.status,
+            authorId: p.authorId,
             updatedAt: (p.updatedAt ?? p.createdAt).toISOString(),
             tags: p.tags,
           }))}

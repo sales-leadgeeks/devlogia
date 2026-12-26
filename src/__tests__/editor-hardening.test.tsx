@@ -32,11 +32,19 @@ const initialPost = {
   summary: "Original summary",
   contentMdx: "Original content",
   coverUrl: "",
+  seoTitle: "",
+  seoDescription: "",
+  canonicalUrl: "",
+  ogImageUrl: "",
+  authorId: "author_1",
   status: "DRAFT",
   tags: [],
   publishedAt: null,
   updatedAt: "2026-07-11T10:00:00.000Z",
 } satisfies EditorPost;
+
+const editor = { id: "editor_1", role: "editor" } as const;
+const admin = { id: "admin_1", role: "admin" } as const;
 
 describe("PostEditor hardening", () => {
   beforeEach(() => {
@@ -56,10 +64,10 @@ describe("PostEditor hardening", () => {
     );
 
     // When: the editor opens the database version.
-    render(<PostEditor mode="edit" role="editor" aiEnabled={false} initialPost={initialPost} />);
+    render(<PostEditor user={editor} aiEnabled={false} initialPost={initialPost} />);
 
     // Then: the user can recover the divergent local version instead of silently losing it.
-    expect(screen.getByText(/Draf lokal ditemukan/i)).toBeVisible();
+    expect(screen.getByText(/unsaved changes from an earlier visit/i)).toBeVisible();
   });
 
   it("shows a conflict banner when autosave loses a two-tab update race", async () => {
@@ -76,7 +84,7 @@ describe("PostEditor hardening", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     // Given: an editor has an older post snapshot loaded.
-    render(<PostEditor mode="edit" role="editor" aiEnabled={false} initialPost={initialPost} />);
+    render(<PostEditor user={editor} aiEnabled={false} initialPost={initialPost} />);
 
     // When: the draft autosaves after another tab has already changed the post.
     await user.clear(screen.getByLabelText("Title"));
@@ -95,15 +103,17 @@ describe("PostEditor hardening", () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("network down")));
 
     // Given: a new post is ready to publish.
-    render(<PostEditor mode="create" role="editor" aiEnabled={false} />);
+    render(<PostEditor user={admin} aiEnabled={false} />);
     await user.type(screen.getByLabelText("Title"), "Network failure draft");
     await user.type(screen.getByLabelText("Content"), "Draft survives a failed publish.");
 
     // When: the publish request fails before the server responds.
-    await user.click(screen.getByRole("button", { name: /publish/i }));
+    await user.click(screen.getByRole("button", { name: "Publish" }));
+    await user.click(screen.getByRole("checkbox", { name: /publish without a review/i }));
+    await user.click(screen.getByRole("button", { name: "Publish now" }));
 
     // Then: the editor reports an error and preserves the unsaved draft fields.
-    await waitFor(() => expect(screen.getByText(/Tidak tersambung/i)).toBeVisible());
+    await waitFor(() => expect(screen.getByText(/Could not reach the server/i)).toBeVisible());
     expect(screen.getByLabelText("Title")).toHaveValue("Network failure draft");
     expect(screen.getByLabelText("Content")).toHaveValue("Draft survives a failed publish.");
   });
@@ -112,7 +122,7 @@ describe("PostEditor hardening", () => {
     const user = userEvent.setup();
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("upload network down")));
 
-    render(<PostEditor mode="create" role="editor" aiEnabled={false} />);
+    render(<PostEditor user={editor} aiEnabled={false} />);
     await user.type(screen.getByLabelText("Content"), "Upload should not mutate this draft.");
     const input = document.querySelector('input[type="file"]');
 
@@ -122,7 +132,7 @@ describe("PostEditor hardening", () => {
     }
     await user.upload(input, new File(["image"], "cover.png", { type: "image/png" }));
 
-    await waitFor(() => expect(screen.getByText(/Gagal mengunggah media/i)).toBeVisible());
+    await waitFor(() => expect(screen.getByText(/Upload failed/i)).toBeVisible());
     expect(screen.getByLabelText("Cover image URL")).toHaveValue("");
     expect(screen.getByLabelText("Content")).toHaveValue("Upload should not mutate this draft.");
   });
