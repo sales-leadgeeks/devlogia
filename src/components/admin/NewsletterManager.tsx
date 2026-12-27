@@ -70,7 +70,7 @@ export function AnnouncementList({ posts, canManage }: { readonly posts: readonl
                     Sent to {people(post.recipients)} on <LocalTime value={post.sentAt} />
                   </>
                 ) : post.state === "waiting" ? (
-                  "Goes out with the next run of the newsletter job"
+                  "Goes out in a few minutes. Until then it can be stopped"
                 ) : post.state === "canceled" ? (
                   post.recipients > 0 ? `Stopped after ${people(post.recipients)}` : "Will not be sent"
                 ) : (

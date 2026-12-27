@@ -75,7 +75,7 @@ describe("subscribing", () => {
     await call(subscribe, { body: { email } });
     const old = await lastLinkSecret(email);
     const { id } = (await find(email))!;
-    await prisma.subscriber.update({ where: { id }, data: { status: "UNSUBSCRIBED", confirmationSentAt: new Date(Date.now() - DAY) } });
+    await prisma.subscriber.update({ where: { id }, data: { status: "UNSUBSCRIBED" } });
     expect((await call(confirm, { body: { token: old } })).status).toBe(400);
 
     await call(subscribe, { body: { email } });

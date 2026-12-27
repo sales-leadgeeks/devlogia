@@ -30,7 +30,8 @@ export async function requestSubscription({ email, frequency, locale }: Request,
       // Somebody who knows the address must not change what its owner chose.
       return;
     }
-    if (existing?.confirmationSentAt && now.getTime() - existing.confirmationSentAt.getTime() < RESEND_AFTER_MS) {
+    // Whoever left had the link in an email. They get a new one at once when they change their mind.
+    if (existing?.status === "PENDING" && existing.confirmationSentAt && now.getTime() - existing.confirmationSentAt.getTime() < RESEND_AFTER_MS) {
       await tx.subscriber.update({ where: { email }, data: { frequency, locale } });
       return;
     }
