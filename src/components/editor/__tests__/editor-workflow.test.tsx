@@ -120,6 +120,27 @@ describe("copies in the browser", () => {
     await waitFor(() => expect(copies()).toEqual([other]));
   });
 
+  it("offer a changed date as well", async () => {
+    serve(live);
+    const date = "2026-05-05T08:00:00.000Z";
+    window.localStorage.setItem(
+      "devlogia-editor-p1::date",
+      JSON.stringify({ snapshot: { ...live, publishedAt: date, before: { publishedAt: live.publishedAt } }, autosavedAt: new Date().toISOString(), writtenBy: editor.id }),
+    );
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Restore changes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Update post" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].body.publishedAt).toBe(date);
+  });
+
+  it("are not offered when somebody else has changed the date", () => {
+    serve(live);
+    window.localStorage.setItem("devlogia-editor-p1::same", JSON.stringify({ snapshot: { ...live, publishedAt: "2026-06-01T00:00:00.000Z", before: {} }, autosavedAt: new Date().toISOString() }));
+    open();
+    expect(offer()).toBeNull();
+  });
+
   describe("restored after somebody else saved", () => {
     const newer = { ...live, summary: "Their summary", contentMdx: "Their correction\nSecond line", updatedAt: "2026-07-11T12:00:00.000Z" };
     const reopen = (post: EditorPost, copied: (copy: Record<string, unknown>) => Record<string, unknown> = (copy) => copy) => {

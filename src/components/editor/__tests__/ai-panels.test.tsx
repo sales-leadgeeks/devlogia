@@ -235,11 +235,13 @@ describe("translating", () => {
       bodies.push(body);
       return Response.json(body.contentMdx ? { contentMdx: body.contentMdx.trim().toUpperCase() } : { title: "Halo" });
     });
-    const onTranslated = vi.fn();
-    render(<TranslateWithAi postId="post_1" original={original} locale="id" hasText={false} onTranslated={onTranslated} />);
+    const [onTranslated, onWorking] = [vi.fn(), vi.fn()];
+    render(<TranslateWithAi postId="post_1" original={original} locale="id" hasText={false} onWorking={onWorking} onTranslated={onTranslated} />);
     await userEvent.click(screen.getByRole("button", { name: "Translate with AI" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("The AI provider did not answer.");
     expect(onTranslated).not.toHaveBeenCalled();
+    // The form is locked while it works, so nothing that somebody types is lost.
+    expect(onWorking.mock.calls).toEqual([[true], [false]]);
 
     await userEvent.click(screen.getByRole("button", { name: "Go on with AI" }));
     await waitFor(() => expect(onTranslated).toHaveBeenCalled());
@@ -251,7 +253,7 @@ describe("translating", () => {
   test("asks before it replaces a text in the form", async () => {
     const fetchMock = vi.fn(async () => Response.json({ title: "Halo" }));
     vi.stubGlobal("fetch", fetchMock);
-    render(<TranslateWithAi postId="post_1" original={{ ...original, contentMdx: "" }} locale="id" hasText onTranslated={vi.fn()} />);
+    render(<TranslateWithAi postId="post_1" original={{ ...original, contentMdx: "" }} locale="id" hasText onWorking={vi.fn()} onTranslated={vi.fn()} />);
     await userEvent.click(screen.getByRole("button", { name: "Translate with AI" }));
     expect(fetchMock).not.toHaveBeenCalled();
     await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Translate with AI" }));

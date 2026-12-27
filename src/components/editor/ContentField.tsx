@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ChangeEvent, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
+import { flushSync } from "react-dom";
 
 import { useEditorPreview } from "@/components/editor/hooks/useEditorPreview";
 import { useImageUpload, type UploadedImage } from "@/components/editor/hooks/useImageUpload";
@@ -253,7 +254,11 @@ export function ContentField({ lang, value, onChange, field }: ContentFieldProps
           purpose="content"
           onClose={() => setIsPickerOpen(false)}
           onPick={(image) => {
-            setIsPickerOpen(false);
+            // Closed first. While the dialog is open, the field behind it gets the focus, but no letters.
+            // Closing gives the focus back to it, but Chromium forgets where the cursor was.
+            const [start, end] = [ref.current?.selectionStart ?? 0, ref.current?.selectionEnd ?? 0];
+            flushSync(() => setIsPickerOpen(false));
+            ref.current?.setSelectionRange(start, end);
             insertImage(image);
           }}
         />

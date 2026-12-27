@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { applyChange, type TextChange, type TextState } from "@/components/editor/lib/text-edit";
 
@@ -30,13 +30,21 @@ export function useMarkdownField(value: string, onChange: (value: string) => voi
     return () => document.removeEventListener("selectionchange", handleChange);
   }, [trackSelection]);
 
+  // An upload can end long after it began. What was typed in the meantime has to be in here.
+  const latest = useRef({ value, selection });
+  useLayoutEffect(() => {
+    latest.current = { value, selection };
+  }, [selection, value]);
+
   /** The field is unmounted while the preview shows; then the last known selection counts. */
   const read = useCallback((): TextState => {
     const field = ref.current;
-    return field
-      ? { value: field.value, start: field.selectionStart, end: field.selectionEnd }
-      : { value, start: Math.min(selection.start, value.length), end: Math.min(selection.end, value.length) };
-  }, [selection, value]);
+    if (field) {
+      return { value: field.value, start: field.selectionStart, end: field.selectionEnd };
+    }
+    const { value: text, selection: last } = latest.current;
+    return { value: text, start: Math.min(last.start, text.length), end: Math.min(last.end, text.length) };
+  }, []);
 
   /** Applies a change. False when the command found nothing to change. */
   const edit = useCallback(
@@ -59,6 +67,7 @@ export function useMarkdownField(value: string, onChange: (value: string) => voi
         field.setSelectionRange(next.start, next.end);
       } else {
         onChange(next.value);
+        latest.current = { value: next.value, selection: { start: next.start, end: next.end } };
       }
       setSelection({ start: next.start, end: next.end });
       return true;

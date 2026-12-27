@@ -88,6 +88,7 @@ export function TranslationEditor({ original, locale, initial, user, aiEnabled }
   /** The version the text here started from. Differs from the stored one after an older copy was restored. */
   const [basedOn, setBasedOn] = useState<string | null | undefined>(initial?.updatedAt ?? null);
   const [isFromAi, setIsFromAi] = useState(false);
+  const [isTranslating, setIsTranslating] = useState(false);
   const [dialog, setDialog] = useState<TranslationAction | "delete" | null>(null);
   const { isPending, error, run } = useAction();
 
@@ -215,7 +216,15 @@ export function TranslationEditor({ original, locale, initial, user, aiEnabled }
             <Button type="button" size="sm" onClick={() => setBasedOn(saved.updatedAt)}>
               Go on with my version
             </Button>
-            <Button type="button" size="sm" variant="outline" onClick={() => setText(base)}>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setText(base);
+                setBasedOn(saved.updatedAt);
+              }}
+            >
               Use the saved version
             </Button>
           </div>
@@ -242,7 +251,7 @@ export function TranslationEditor({ original, locale, initial, user, aiEnabled }
             </h2>
             {lockedReason ? null : (
               <div className="flex flex-wrap items-start gap-2">
-                <Button type="button" size="sm" variant="outline" isBusy={FIELDS.some((name) => text[name])} onClick={() => setText(toText(original))}>
+                <Button type="button" size="sm" variant="outline" isBusy={isTranslating || FIELDS.some((name) => text[name])} onClick={() => setText(toText(original))}>
                   Start with a copy
                 </Button>
                 {aiEnabled ? (
@@ -251,6 +260,7 @@ export function TranslationEditor({ original, locale, initial, user, aiEnabled }
                     original={toText(original)}
                     locale={locale}
                     hasText={FIELDS.some((name) => text[name])}
+                    onWorking={setIsTranslating}
                     onTranslated={(translated) => {
                       setText(translated);
                       setIsFromAi(true);
@@ -274,7 +284,7 @@ export function TranslationEditor({ original, locale, initial, user, aiEnabled }
           </div>
         </section>
 
-        <fieldset disabled={lockedReason !== null} className="min-w-0 space-y-5">
+        <fieldset disabled={lockedReason !== null || isTranslating} className="min-w-0 space-y-5">
           <legend className="sr-only">Translation</legend>
           <div className="space-y-2">
             <Label htmlFor="title">Title</Label>

@@ -75,13 +75,19 @@ const toCopy = (kind: ContentKind, post: EditorPost, saved: EditorPost): Copy =>
   ...post,
   // Not when `saved` is the version of somebody else that still has to be compared.
   ...(post.updatedAt === saved.updatedAt
-    ? { before: Object.fromEntries(changedFields(kind, post, saved).map((field) => [field, saved[field]])) }
+    ? {
+        before: {
+          ...Object.fromEntries(changedFields(kind, post, saved).map((field) => [field, saved[field]])),
+          ...(post.publishedAt === saved.publishedAt ? {} : { publishedAt: saved.publishedAt }),
+        },
+      }
     : {}),
 });
 
 /** Whether a copy from an earlier visit has something that the server does not. */
-const isNews = (kind: ContentKind, snapshot: EditorPost, stored: EditorPost = EMPTY_POST) =>
-  changedFields(kind, { ...EMPTY_POST, ...snapshot }, stored).length > 0;
+const isNews = (kind: ContentKind, snapshot: Copy, stored: EditorPost = EMPTY_POST) =>
+  changedFields(kind, { ...EMPTY_POST, ...snapshot }, stored).length > 0 ||
+  (snapshot.before !== undefined && "publishedAt" in snapshot.before && snapshot.publishedAt !== stored.publishedAt);
 
 export function useEditorDraft({ kind, initialPost, userId, isReadOnly, onCreated, onStatusChanged }: UseEditorDraftOptions) {
   const [post, setPost] = useState<EditorPost>(initialPost ?? EMPTY_POST);
@@ -252,7 +258,9 @@ export function useEditorDraft({ kind, initialPost, userId, isReadOnly, onCreate
   const resolveConflict = useCallback(
     (fields: Partial<EditorPost>) => {
       if (conflict) {
-        commit({ post: { ...conflict.serverPost, ...fields }, saved: conflict.serverPost });
+        const { post: mine, saved: base } = latest.current;
+        const isMyDate = Object.keys(fields).length > 0 && mine.publishedAt !== base.publishedAt;
+        commit({ post: { ...conflict.serverPost, ...fields, ...(isMyDate ? { publishedAt: mine.publishedAt } : {}) }, saved: conflict.serverPost });
         setConflict(null);
         setSaveState({ status: "idle" });
       }

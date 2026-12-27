@@ -58,6 +58,9 @@ test("images can be pasted and picked from the library", async ({ page }) => {
   await picker.getByLabel(/Describe the image/).fill("Steps from commit to deploy");
   await picker.getByRole("button", { name: "Insert image" }).click();
   await expect(content).toHaveValue(/!\[Steps from commit to deploy\]\(\/uploads\//);
+  // Without a click, the next words go where the picture is.
+  await page.keyboard.type("And on it goes");
+  await expect(content).toHaveValue(/\/uploads\/[^)]+\)\nAnd on it goes/);
   await expect(content).toBeFocused();
 });
 
@@ -82,6 +85,48 @@ test("the preview shows code, pictures and boxes the way readers see them", asyn
 
   await page.goto(`/blog/${post.slug}`);
   await check(page.getByRole("article").first());
+});
+
+test("words typed while a picture is uploaded stay, also with the preview open", async ({ page }) => {
+  await loginAsWriter(page);
+  await page.goto("/admin/posts/new");
+  await page.getByLabel("Title", { exact: true }).fill(uniquePostName("Slow Upload"));
+  const content = page.getByLabel("Content", { exact: true });
+  await content.fill("Before");
+  let finish = () => {};
+  const isTyped = new Promise<void>((resolve) => (finish = resolve));
+  await page.route("**/api/uploadthing", async (route) => {
+    await isTyped;
+    await route.continue();
+  });
+  await content.evaluate((field, data) => {
+    const bytes = Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([bytes], "slow.png", { type: "image/png" }));
+    field.dispatchEvent(new ClipboardEvent("paste", { clipboardData: transfer, bubbles: true, cancelable: true }));
+  }, PNG);
+  await content.press("End");
+  await content.pressSequentially(" and everything written meanwhile");
+  await page.getByRole("tab", { name: "Preview" }).click();
+  await expect(page.getByRole("tab", { name: "Preview" })).toHaveAttribute("aria-selected", "true");
+  finish();
+  await expect(page.getByText("Uploading image…")).toHaveCount(0);
+  await page.getByRole("tab", { name: "Write" }).click();
+  await expect(content).toHaveValue(/^Before and everything written meanwhile\n\n!\[slow\]\(\/uploads\/[^)]+\)\n$/);
+});
+
+test("the preview shows everything an article can have", async ({ page }) => {
+  await loginAsWriter(page);
+  await page.goto("/admin/posts/new");
+  await page.getByLabel("Content", { exact: true }).fill(
+    ["| Tool | Use |", "| --- | --- |", "| Hammer | Nails |", "", "```js", "run();", "```", "", '<Callout type="warning">Careful</Callout>', "", "- [x] Done", "", "Text[^1]", "", "[^1]: A source"].join("\n"),
+  );
+  await page.getByRole("tab", { name: "Preview" }).click();
+  await expect(page.getByRole("region", { name: "Table" }).getByRole("cell", { name: "Hammer" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Code, js" })).toContainText("run();");
+  await expect(page.getByRole("note")).toHaveText("Careful");
+  await expect(page.getByRole("checkbox", { name: "Done" })).toBeChecked();
+  await expect(page.getByText("A source")).toBeVisible();
 });
 
 test("text survives a lost session, and the notice leads back to it", async ({ page, context }) => {

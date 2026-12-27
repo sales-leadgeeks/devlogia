@@ -24,12 +24,14 @@ type TranslateWithAiProps = {
   readonly locale: Locale;
   /** Whether the form has a text that would be replaced. */
   readonly hasText: boolean;
+  /** The form has to wait: the translation replaces everything in it. */
+  readonly onWorking: (isWorking: boolean) => void;
   /** Puts the translation into the form. It is not saved. */
   readonly onTranslated: (text: Text) => void;
 };
 
 /** Translates the original part by part. After a failure the next try goes on where the last one stopped. */
-export function TranslateWithAi({ postId, original, locale, hasText, onTranslated }: TranslateWithAiProps) {
+export function TranslateWithAi({ postId, original, locale, hasText, onWorking, onTranslated }: TranslateWithAiProps) {
   const [isAsking, setIsAsking] = useState(false);
   const [progress, setProgress] = useState<{ readonly done: number; readonly of: number } | null>(null);
   const { isPending, error, run } = useAction();
@@ -48,6 +50,7 @@ export function TranslateWithAi({ postId, original, locale, hasText, onTranslate
       ...parts.map((part) => ({ body: { contentMdx: part }, before: /^\s*/.exec(part)![0], after: /\s*$/.exec(part)![0] })),
     ].filter(({ body }) => Object.values(body).some((text) => text.trim()));
 
+    onWorking(true);
     const controller = new AbortController();
     request.current = controller;
     const isComplete = await run(async () => {
@@ -64,6 +67,7 @@ export function TranslateWithAi({ postId, original, locale, hasText, onTranslate
       return true;
     });
     setProgress(null);
+    onWorking(false);
     if (isComplete) {
       const answers = finished.current;
       finished.current = [];

@@ -1,7 +1,7 @@
 import type { ComponentPropsWithoutRef } from "react";
 
 import { CodeFrame, readCode } from "@/mdx-components/CodeFrame";
-import { TableFrame, type TableProps } from "@/mdx-components/Table";
+import { TableFrame, type TableProps } from "@/mdx-components/TableFrame";
 
 /**
  * Code as plain HTML. The preview in the editor is made on the server without a page around it, where
