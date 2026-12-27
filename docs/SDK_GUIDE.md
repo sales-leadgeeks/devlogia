@@ -35,7 +35,7 @@ try {
 | `webhooks`   | `refreshPages`, `replay`                                | `webhooks:trigger`                                  |
 | `federation` | `query`                                                 | `federation:sync`, and `federationPrivateKey`       |
 
-`verifyWebhookSignature({ body, timestamp, signature }, secret)` checks webhooks that you receive. Pass the body as it arrived, before it is parsed.
+`verifyWebhookSignature({ body, timestamp, signature }, secret)` checks webhooks that you receive. Pass the body as it arrived, before it is parsed. After a failure messages can arrive in another order, so compare `changedAt` with the last one you have for the same `id`.
 
 ## Changes in 2.0.0
 

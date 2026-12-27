@@ -30,6 +30,8 @@ Read these before you deploy. The order of the steps is in [Updating](docs/DEPLO
 | `RESEND_API_KEY`, `EMAIL_FROM` | Invitations, password resets, comments and the newsletter |
 | `TRUSTED_PROXY_HOPS` | How many proxies are in front of the site. The default is 1 |
 | `STORAGE_DRIVER`, `S3_*` | For S3-compatible storage. Supabase and the local folder work as before |
+| `REDIS_URL` | Needed with several processes: they also tell each other about changed pages through it. The user has to be allowed to use streams |
+| `MYSQL_DATABASE` | Only for `docker-compose.yml`: the database that the site uses, for example after restoring a backup |
 | `IMAGE_HOSTS` | Other hosts whose pictures the site may resize. Read when building |
 | `METRICS_API_KEY`, `NEXT_PUBLIC_SENTRY_DSN`, `GITHUB_CLIENT_*`, `GOOGLE_CLIENT_*`, `AI_FALLBACK_PROVIDERS` | Optional |
 
@@ -54,7 +56,7 @@ Read these before you deploy. The order of the steps is in [Updating](docs/DEPLO
 - `/api/og` draws only addresses that the site has signed itself. Others lead to the standard picture.
 - During maintenance the public API answers 503 as well.
 - Texts that would take very long to render are refused with 400.
-- Webhooks have a new signature with a time in it, and may arrive twice. `post.updated` and `page.updated` are new: they tell about changes of what is online. See the [SDK guide](docs/SDK_GUIDE.md).
+- Webhooks have a new signature with a time in it, and may arrive twice. `post.updated` and `page.updated` are new: they tell about changes of what is online, translations too. `changedAt` says which of two messages is the newer one. See the [SDK guide](docs/SDK_GUIDE.md).
 - Removed: `/api/_version`, `/api/admin/privacy`, `/api/ai/export`, `/api/ai/extensions`, `/api/ai/headlines`, `/api/ai/tone`, `/api/ai/usage`, `/api/auth/self-test`, `/api/collab`, `/api/devportal/playground/token`, `/api/draft`, `/api/extensions`, `/api/feed/personal`, `/api/insights`, `/api/internal/reviews`, `/api/posts/translate`, `/api/recommend`, `/api/summary`, `/api/telemetry`, `/api/tts`. `/api/billing/webhook` is `/api/webhooks/stripe` now, and `/api/docs` is `/api-docs`.
 - The SDK is version 2 and different in several places, see its [guide](docs/SDK_GUIDE.md#changes-in-200).
 
@@ -78,7 +80,9 @@ Read these before you deploy. The order of the steps is in [Updating](docs/DEPLO
 
 - One table decides every permission (`src/lib/rbac.ts`), one state machine every change of a status (`src/lib/cms/lifecycle.ts`), and one wrapper checks every request (`src/lib/api/handler.ts`).
 - Webhooks and emails are kept in the database, repeated for a good day when they fail, and can be sent again.
-- Rendered pages stay in the memory of the process instead of on its disk, and a query ends after 20 seconds.
+- Rendered pages stay in the memory of the process instead of on its disk, several processes tell each other about changes, and a query ends after 20 seconds.
+- `MAINTENANCE_MODE` closes the public API as well and answers 503, so search engines come back later.
+- When the database does not answer, people stay signed in, and the console says what is wrong.
 - Public pages are rendered on the first visit instead of during the build, so a build needs no database.
 - The landing page says only what the product does and shows real pictures of it.
 - Pages of the console work on a phone and with the keyboard.
