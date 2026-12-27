@@ -269,6 +269,10 @@ function toHttpError(error: unknown): HttpError {
   if (code === "P2003" || code === "P2014") {
     return conflict("Something else still refers to this record, or it refers to one that does not exist");
   }
+  if (code === "P2034") {
+    // The database stopped one of two transactions that waited for each other. Nothing was changed.
+    return conflict("Somebody else changed this at the same moment. Try again.");
+  }
   if (code === "P2002") {
     return conflict("That value is already in use");
   }

@@ -159,6 +159,8 @@ export async function setPrice(actor: Actor, pluginId: string, price: Price | nu
     throw forbidden();
   }
   await prisma.$transaction(async (tx) => {
+    // The row is locked first, so that two changes at once cannot leave two prices.
+    await tx.plugin.updateMany({ where: { id: pluginId }, data: { updatedAt: new Date() } });
     const plugin = await tx.plugin.findUnique({ where: { id: pluginId }, select: { publisherTenantId: true } });
     if (!plugin) {
       throw notFound("Plugin not found");

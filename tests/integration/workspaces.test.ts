@@ -36,6 +36,22 @@ describe("workspaces", () => {
     expect(await auditActions(id)).toEqual(expect.arrayContaining(["workspace:create", "workspace:add_member"]));
   });
 
+  test("keep an owner, also when all of them leave at the same moment", async () => {
+    for (let round = 0; round < 5; round += 1) {
+      const owners = await Promise.all([1, 2, 3].map(() => createUser("writer")));
+      await prisma.workspaceMember.deleteMany({ where: { workspaceId: id } });
+      await prisma.workspaceMember.createMany({ data: owners.map(({ id: userId }) => ({ workspaceId: id, userId, role: "OWNER" as const })) });
+      const answers = await Promise.all(
+        owners.map((owner) => {
+          signIn(owner);
+          return member("DELETE", { userId: owner.id });
+        }),
+      );
+      expect(answers.every(({ status }) => status === 200 || status === 409)).toBe(true);
+      expect(await prisma.workspaceMember.count({ where: { workspaceId: id, role: "OWNER" } })).toBeGreaterThanOrEqual(1);
+    }
+  });
+
   test("are visible to members and managers only", async () => {
     for (const [user, status] of [[manager, 200], [writer, 200], [outsider, 404]] as const) {
       signIn(user);

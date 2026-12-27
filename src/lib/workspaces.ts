@@ -140,9 +140,12 @@ export async function addMember(actor: Actor, id: string, { email, userId, role 
   return member;
 }
 
+/** Otherwise two owners who leave at the same moment both see the other one. */
+const ONE_AT_A_TIME = { isolationLevel: "Serializable" } as const;
+
 /** Somebody has to be able to manage the workspace when no manager of the site is around. */
-async function assertKeepsOwner(workspaceId: string, userId: string) {
-  const owners = await prisma.workspaceMember.findMany({ where: { workspaceId, role: "OWNER" }, take: 2, select: { userId: true } });
+async function assertKeepsOwner(tx: Prisma.TransactionClient, workspaceId: string, userId: string) {
+  const owners = await tx.workspaceMember.findMany({ where: { workspaceId, role: "OWNER" }, take: 2, select: { userId: true } });
   if (owners.length === 1 && owners[0].userId === userId) {
     throw conflict("A workspace needs an owner. Make somebody else the owner first.");
   }
@@ -150,10 +153,12 @@ async function assertKeepsOwner(workspaceId: string, userId: string) {
 
 export async function changeMember(actor: Actor, id: string, userId: string, role: WorkspaceRole) {
   await loadManaged(actor, id);
-  if (role !== "OWNER") {
-    await assertKeepsOwner(id, userId);
-  }
-  const { count } = await prisma.workspaceMember.updateMany({ where: { workspaceId: id, userId }, data: { role } });
+  const { count } = await prisma.$transaction(async (tx) => {
+    if (role !== "OWNER") {
+      await assertKeepsOwner(tx, id, userId);
+    }
+    return tx.workspaceMember.updateMany({ where: { workspaceId: id, userId }, data: { role } });
+  }, ONE_AT_A_TIME);
   if (count === 0) {
     throw notFound("Member not found");
   }
@@ -163,8 +168,10 @@ export async function changeMember(actor: Actor, id: string, userId: string, rol
 /** Owners remove others, and everybody can leave. */
 export async function removeMember(actor: Actor, id: string, userId: string) {
   await (userId === actor.id ? getWorkspace(actor, id) : loadManaged(actor, id));
-  await assertKeepsOwner(id, userId);
-  const { count } = await prisma.workspaceMember.deleteMany({ where: { workspaceId: id, userId } });
+  const { count } = await prisma.$transaction(async (tx) => {
+    await assertKeepsOwner(tx, id, userId);
+    return tx.workspaceMember.deleteMany({ where: { workspaceId: id, userId } });
+  }, ONE_AT_A_TIME);
   if (count === 0) {
     throw notFound("Member not found");
   }
