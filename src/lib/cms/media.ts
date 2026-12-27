@@ -16,21 +16,23 @@ function unusualWord(path: string) {
   return longest.length >= 8 && isIndexed(longest) ? longest : null;
 }
 
-/** Texts of posts that may contain one of the files. */
+/** Texts of posts and translations that may contain one of the files. */
 async function findTexts(assets: readonly Asset[]) {
   const words = isSqlite() ? [] : assets.flatMap(({ path }) => unusualWord(path) ?? []);
   const others = isSqlite() ? assets : assets.filter(({ path }) => !unusualWord(path));
-  const [indexed, scanned] = await Promise.all([
-    words.length > 0
-      ? prisma.$queryRaw<Array<{ contentMdx: string }>>(
-          Prisma.sql`SELECT contentMdx FROM Post WHERE MATCH(title, summary, contentMdx) AGAINST (${words.join(" ")} IN BOOLEAN MODE)`,
-        )
-      : [],
-    others.length > 0
-      ? prisma.post.findMany({ where: { OR: others.map(({ path }) => ({ contentMdx: { contains: path } })) }, select: { contentMdx: true } })
-      : [],
+  const search = Prisma.sql`AGAINST (${words.join(" ")} IN BOOLEAN MODE)`;
+  const inText = { where: { OR: others.map(({ path }) => ({ contentMdx: { contains: path } })) }, select: { contentMdx: true } };
+  type Text = { contentMdx: string };
+  const found = await Promise.all([
+    ...(words.length > 0
+      ? [
+          prisma.$queryRaw<Text[]>(Prisma.sql`SELECT contentMdx FROM Post WHERE MATCH(title, summary, contentMdx) ${search}`),
+          prisma.$queryRaw<Text[]>(Prisma.sql`SELECT contentMdx FROM PostTranslation WHERE MATCH(title, summary, contentMdx) ${search}`),
+        ]
+      : []),
+    ...(others.length > 0 ? [prisma.post.findMany(inText), prisma.postTranslation.findMany(inText)] : []),
   ]);
-  return [...indexed, ...scanned].map(({ contentMdx }) => contentMdx);
+  return found.flat().map(({ contentMdx }) => contentMdx);
 }
 
 /** The files that a post, page or profile shows, out of the given ones. */

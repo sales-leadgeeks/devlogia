@@ -7,6 +7,8 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { LocalTime } from "@/components/ui/local-time";
+import { EDITABLE_FIELDS, type EditableField } from "@/components/editor/lib/document";
+import type { EditorPost } from "@/components/editor/types";
 import { LineDiffView } from "@/components/workflow/line-diff-view";
 import { STATUS_COPY } from "@/components/workflow/status";
 import { fetchJson } from "@/lib/client/fetch-json";
@@ -35,7 +37,7 @@ type RevisionHistoryProps = {
   readonly id: string;
   /** Changes with every save, so the list never misses one. */
   readonly version: string | null;
-  readonly currentContent: string;
+  readonly current: EditorPost;
   readonly canRestore: boolean;
   /** Restores and takes over the result. Rejects when it did not work. */
   readonly onRestore: (revisionId: string) => Promise<void>;
@@ -55,7 +57,7 @@ export function RevisionHistory(props: RevisionHistoryProps) {
   );
 }
 
-function RevisionItems({ kind, id, currentContent, canRestore, onRestore }: RevisionHistoryProps) {
+function RevisionItems({ kind, id, current, canRestore, onRestore }: RevisionHistoryProps) {
   const base = `/api/admin/${kind}s/${id}/revisions`;
   const load = useCallback((signal: AbortSignal) => fetchJson<RevisionList>(`${base}?limit=10`, { signal }), [base]);
   const { data: first, error, isLoading, reload } = useAsyncData(load);
@@ -115,7 +117,7 @@ function RevisionItems({ kind, id, currentContent, canRestore, onRestore }: Revi
         <RevisionDialog
           url={`${base}/${selected.id}`}
           revision={selected}
-          currentContent={currentContent}
+          current={current}
           canRestore={canRestore}
           onClose={() => setSelected(null)}
           onRestore={() => onRestore(selected.id)}
@@ -125,23 +127,51 @@ function RevisionItems({ kind, id, currentContent, canRestore, onRestore }: Revi
   );
 }
 
+type RevisionContent = { readonly contentMdx: string } & Partial<Record<EditableField, string | null>>;
+
+/** What a version stores besides the text. Tags, series and language are not part of the history. */
+const COMPARED: readonly EditableField[] = ["title", "slug", "summary", "coverUrl", "seoTitle", "seoDescription", "canonicalUrl", "ogImageUrl"];
+
+function FieldChanges({ current, revision }: { readonly current: EditorPost; readonly revision: RevisionContent }) {
+  const changed = COMPARED.filter((field) => revision[field] !== undefined && (revision[field] ?? "") !== current[field]);
+  if (changed.length === 0) {
+    return null;
+  }
+  return (
+    <dl className="space-y-3 rounded-lg border border-border p-3 text-xs">
+      {changed.map((field) => (
+        <div key={field} className="space-y-0.5">
+          <dt className="font-medium">{EDITABLE_FIELDS[field]}</dt>
+          {field === "slug" && current.status === "PUBLISHED" ? (
+            <dd>Stays “{current.slug}”, because links to it would break. In this version it was “{revision.slug}”.</dd>
+          ) : (
+            <dd className="break-words">
+              Now “{current[field]}”, in this version “{revision[field] ?? ""}”
+            </dd>
+          )}
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 type RevisionDialogProps = {
   readonly url: string;
   readonly revision: Revision;
-  readonly currentContent: string;
+  readonly current: EditorPost;
   readonly canRestore: boolean;
   readonly onRestore: () => Promise<void>;
   readonly onClose: () => void;
 };
 
-function RevisionDialog({ url, revision, currentContent, canRestore, onRestore, onClose }: RevisionDialogProps) {
+function RevisionDialog({ url, revision, current, canRestore, onRestore, onClose }: RevisionDialogProps) {
   const [isRestoring, setIsRestoring] = useState(false);
   const load = useCallback(
     async (signal: AbortSignal) =>
-      (await fetchJson<{ revision: { contentMdx: string } }>(url, { signal })).revision.contentMdx,
+      (await fetchJson<{ revision: RevisionContent }>(url, { signal })).revision,
     [url],
   );
-  const { data: content, error, isLoading } = useAsyncData(load);
+  const { data: version, error, isLoading } = useAsyncData(load);
 
   async function restore() {
     setIsRestoring(true);
@@ -171,7 +201,7 @@ function RevisionDialog({ url, revision, currentContent, canRestore, onRestore, 
             Close
           </Button>
           {canRestore ? (
-            <Button type="button" disabled={isRestoring || content === null} onClick={() => void restore()}>
+            <Button type="button" disabled={isRestoring || version === null} onClick={() => void restore()}>
               {isRestoring ? "Restoring…" : "Restore this version"}
             </Button>
           ) : null}
@@ -180,17 +210,18 @@ function RevisionDialog({ url, revision, currentContent, canRestore, onRestore, 
     >
       {isLoading ? <p className="text-muted-foreground">Loading the version…</p> : null}
       {error ? <p role="alert">{error}</p> : null}
-      {content !== null ? (
+      {version !== null ? (
         <div className="space-y-4">
           <p className="text-xs text-muted-foreground">
             Lines marked + were in this version and are gone now. Lines marked − were added since. Restoring keeps the
             current version in the history.
           </p>
-          <LineDiffView from={currentContent} to={content} className="max-h-80" />
+          <FieldChanges current={current} revision={version} />
+          <LineDiffView from={current.contentMdx} to={version.contentMdx} className="max-h-80" />
           <details>
             <summary className="cursor-pointer font-medium">Full text of this version</summary>
             <pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-muted/30 p-3 font-mono text-xs">
-              {content}
+              {version.contentMdx}
             </pre>
           </details>
         </div>

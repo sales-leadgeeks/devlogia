@@ -56,11 +56,24 @@ function normalizeTags(tags: readonly string[]) {
   return [...bySlug].map(([slug, name]) => ({ slug, name }));
 }
 
+/**
+ * The tag with this name, or a new one. An address alone does not make two tags the same: "C++" may
+ * have the address "c" from the time when signs were dropped, and "C" is still something else.
+ */
+async function findOrCreateTag(tx: Tx, slug: string, name: string) {
+  const known =
+    (await tx.tag.findUnique({ where: { name } })) ?? (await tx.tag.findUnique({ where: { slug } }).then((tag) => (tag && tagSlug(tag.name) === slug ? tag : null)));
+  if (known) {
+    return known.id;
+  }
+  const free = await ensureUniqueSlug(tx.tag, slug);
+  return (await tx.tag.upsert({ where: { slug: free }, update: {}, create: { slug: free, name }, select: { id: true } })).id;
+}
+
 async function replaceTags(tx: Tx, postId: string, tags: readonly string[]) {
   const ids: string[] = [];
   for (const { slug, name } of normalizeTags(tags)) {
-    const tag = await tx.tag.upsert({ where: { slug }, update: {}, create: { slug, name }, select: { id: true } });
-    ids.push(tag.id);
+    ids.push(await findOrCreateTag(tx, slug, name));
   }
   await tx.postTag.deleteMany({ where: { postId, tagId: { notIn: ids } } });
   const existing = await tx.postTag.findMany({ where: { postId }, select: { tagId: true } });
@@ -85,7 +98,7 @@ function hasNewTags(row: PostRow, tags: readonly string[] | undefined) {
     return false;
   }
   const next = normalizeTags(tags).map(({ slug }) => slug).sort();
-  const current = row.tags.map(({ tag }) => tag.slug).sort();
+  const current = row.tags.map(({ tag }) => tagSlug(tag.name)).sort();
   return next.join() !== current.join();
 }
 
@@ -98,7 +111,19 @@ function hasNewSeries(row: PostRow, series: PostContent["series"]) {
   if (series === null) {
     return row.seriesId !== null;
   }
-  return row.series?.slug !== seriesSlug(series.title) || (series.position ?? null) !== row.seriesPosition;
+  return !row.series || seriesSlug(row.series.title) !== seriesSlug(series.title) || (series.position ?? null) !== row.seriesPosition;
+}
+
+/** By title first: the address of a series can be changed on its own. Then like tags. */
+async function findOrCreateSeries(tx: Tx, slug: string, title: string) {
+  const known =
+    (await tx.series.findFirst({ where: { title }, orderBy: { createdAt: "asc" } })) ??
+    (await tx.series.findUnique({ where: { slug } }).then((series) => (series && seriesSlug(series.title) === slug ? series : null)));
+  if (known) {
+    return known.id;
+  }
+  const free = await ensureUniqueSlug(tx.series, slug);
+  return (await tx.series.upsert({ where: { slug: free }, update: {}, create: { slug: free, title }, select: { id: true } })).id;
 }
 
 async function seriesColumns(tx: Tx, series: PostContent["series"]) {
@@ -109,12 +134,7 @@ async function seriesColumns(tx: Tx, series: PostContent["series"]) {
     return { seriesId: null, seriesPosition: null };
   }
   const slug = seriesSlug(series.title);
-  const { id } = await tx.series.upsert({
-    where: { slug },
-    update: {},
-    create: { slug, title: series.title.trim() },
-    select: { id: true },
-  });
+  const id = await findOrCreateSeries(tx, slug, series.title.trim());
   return { seriesId: id, seriesPosition: series.position ?? null };
 }
 
@@ -247,7 +267,7 @@ export const postAdapter: ContentAdapter<PostRow, PostContent> = {
     await tx.post.delete({ where: { id } });
   },
 
-  onPublished: (tx, row) => announceIfWanted(tx, row),
+  onPublished: (tx, row, before) => announceIfWanted(tx, row, before?.status === "SCHEDULED"),
 
   publicPath: (slug) => `/blog/${slug}`,
 };

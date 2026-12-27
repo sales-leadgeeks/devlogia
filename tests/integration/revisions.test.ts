@@ -10,7 +10,7 @@ import { GET as postRevisions } from "@/app/api/admin/posts/[id]/revisions/route
 import type { SessionUser } from "@/lib/api/handler";
 import { posts } from "@/lib/cms/posts";
 
-import { auditActions, createPage, createPost, createUser, prisma } from "./helpers/fixtures";
+import { auditActions, createPage, createPost, createUser, prisma, unique } from "./helpers/fixtures";
 import { call } from "./helpers/request";
 import { signIn } from "./helpers/session";
 
@@ -54,6 +54,16 @@ describe("post revisions", () => {
       status: "DRAFT",
       publishedAt: null,
     });
+  });
+
+  test("restoring a live post brings back the text, but links to it keep working", async () => {
+    const { post, revisions } = await withHistory("# Old", "# New");
+    const slug = unique("moved");
+    await prisma.post.update({ where: { id: post.id }, data: { status: "PUBLISHED", publishedAt: new Date(), slug, title: "New title" } });
+    signIn(editor);
+    const { status } = await call(restore, { method: "POST", params: { id: post.id, revisionId: revisions[0].id }, body: {} });
+    expect(status).toBe(200);
+    expect(await prisma.post.findUniqueOrThrow({ where: { id: post.id } })).toMatchObject({ slug, title: post.title, contentMdx: "# Old" });
   });
 
   test("restores a previous post revision as a new edit", async () => {

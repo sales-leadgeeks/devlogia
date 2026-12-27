@@ -38,11 +38,13 @@ export function slugify(value: string) {
 }
 
 /**
- * Slug for a tag. Tags in other scripts keep their letters, percent-encoded in URLs: dropping them
- * would give every such tag the same empty slug.
+ * Slug for a tag or a series. Tags in other scripts keep their letters, percent-encoded in URLs:
+ * dropping them would give every such tag the same empty slug. Signs that make a name are spelled
+ * out, because C, C# and C++ are three languages.
  */
 export function tagSlug(name: string) {
-  return slugify(name) || name.normalize("NFKC").toLowerCase().trim().replace(/\s+/g, "-").slice(0, 120);
+  const spelled = name.replace(/(?<=[\p{L}\p{N}])(#|\++)(?![\p{L}\p{N}])/gu, (sign) => (sign === "#" ? "-sharp" : "-plus".repeat(sign.length)));
+  return slugify(spelled) || name.normalize("NFKC").toLowerCase().trim().replace(/\s+/g, "-").slice(0, 120);
 }
 
 

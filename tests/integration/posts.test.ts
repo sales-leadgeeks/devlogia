@@ -339,6 +339,32 @@ describe("content", () => {
     expect(same.body.post.updatedAt).toBe(cleared.body.post.updatedAt);
   });
 
+  test("C, C# and C++ are three tags, also when an old tag has the address of another", async () => {
+    signIn(await createUser("writer"));
+    // From the time when signs were dropped.
+    await prisma.tag.deleteMany({ where: { OR: [{ slug: "c" }, { name: { in: ["C", "C#", "C++"] } }] } });
+    const old = await prisma.tag.create({ data: { slug: "c", name: "C++" } });
+    const created = await call(createPostRoute, { body: { title: "Three languages", slug: unique("languages"), contentMdx: "Text", tags: ["C#", "C++", "C", "c#"] } });
+    type Row = { tag: { id: string; name: string; slug: string } };
+    const tags = (created.body.post.tags as Row[]).map(({ tag }) => tag);
+    expect(Object.fromEntries(tags.map(({ name, slug }) => [name, slug]))).toEqual({ C: "c-1", "C#": "c-sharp", "C++": "c" });
+    expect(tags.find(({ name }) => name === "C++")?.id).toBe(old.id);
+
+    const again = await save(await reload(created.body.post), { tags: ["C++", "C", "C#"] });
+    expect(again.body.post.updatedAt).toBe(created.body.post.updatedAt);
+  });
+
+  test("a live post cannot get a date in the future", async () => {
+    const post = await createPost(await createUser("writer"), { status: "PUBLISHED", publishedAt: new Date("2019-05-01T00:00:00.000Z") });
+    signIn(await createUser("editor"));
+    const refused = await save(post, { publishedAt: new Date(Date.now() + 86_400_000).toISOString() });
+    expect(refused).toMatchObject({ status: 400, body: { error: expect.stringContaining("cannot be in the future") } });
+    expect((await reload(post)).publishedAt?.getUTCFullYear()).toBe(2019);
+    // The clock of a computer may be a little ahead.
+    expect((await save(post, { publishedAt: new Date(Date.now() + 60_000).toISOString() })).status).toBe(200);
+    expect((await reload(post)).publishedAt!.getTime()).toBeLessThanOrEqual(Date.now());
+  });
+
   test("gives a taken slug a suffix", async () => {
     const existing = await createPost(await createUser("writer"));
     signIn(await createUser("writer"));

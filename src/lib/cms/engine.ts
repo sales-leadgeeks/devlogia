@@ -48,7 +48,7 @@ export type ContentAdapter<Row extends ContentRow, Input> = {
   loadRevision(tx: Tx, id: string, revisionId: string): Promise<Input | null>;
   remove(tx: Tx, id: string): Promise<void>;
   /** When it becomes visible to readers, in the same transaction. */
-  onPublished?(tx: Tx, row: Row): Promise<void>;
+  onPublished?(tx: Tx, row: Row, before: Row | null): Promise<void>;
   publicPath(slug: string): string;
 };
 
@@ -64,6 +64,8 @@ export type ContentChange<Row> = { readonly row: Row; readonly effects: ContentE
 
 const NO_EFFECTS: ContentEffects = { paths: [], hasEvents: false };
 
+/** "Now" on somebody's computer may be a little later than here. */
+const CLOCK_DIFFERENCE_MS = 5 * 60_000;
 const isLive = (row: Pick<ContentRow, "status">) => row.status === "PUBLISHED";
 
 export type TransitionInput = {
@@ -191,7 +193,7 @@ export function createContentEngine<Row extends ContentRow, Input>(adapter: Cont
     }
 
     if (goesLive) {
-      await adapter.onPublished?.(tx, after);
+      await adapter.onPublished?.(tx, after, before);
     }
     if (goesLive || leavesLive) {
       await queueEvent(tx, goesLive ? "published" : "unpublished", after);
@@ -331,6 +333,9 @@ export function createContentEngine<Row extends ContentRow, Input>(adapter: Cont
           return { row, effects: NO_EFFECTS };
         }
 
+        if (hasNewDate && isLive(row) && input.publishedAt && input.publishedAt.getTime() > now.getTime() + CLOCK_DIFFERENCE_MS) {
+          throw badRequest(`The date of a live ${kind} cannot be in the future. Unpublish it first to schedule it.`);
+        }
         const after = await write(tx, row, content, {
           status: edit?.status ?? row.status,
           ...(hasNewDate
@@ -378,7 +383,9 @@ export function createContentEngine<Row extends ContentRow, Input>(adapter: Cont
         }
 
         const edit = planEdit({ kind, status: row.status, authorId: row.authorId, actor: input.actor });
-        const after = await write(tx, row, content, { status: edit.status });
+        // Links to a live address keep working. The dialog says so.
+        const restored = isLive(row) ? { ...content, slug: undefined } : content;
+        const after = await write(tx, row, restored, { status: edit.status });
         const effects = await recordChange(tx, {
           before: row,
           after,

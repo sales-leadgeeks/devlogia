@@ -40,6 +40,17 @@ describe("a post in a series", () => {
     expect(series[0].posts).toHaveLength(2);
   });
 
+  test("a name with a sign is another series, and a changed address does not start a second one", async () => {
+    const writer = await createUser("writer");
+    signIn(writer);
+    const join = async (title: string) => (await save((await createPost(writer)).id, { series: { title } })).body.post.seriesId as string;
+    const base = unique("Learn C");
+    const sharp = await join(`${base}#`);
+    expect(await join(`${base}++`)).not.toBe(sharp);
+    await prisma.series.update({ where: { id: sharp }, data: { slug: unique("short") } });
+    expect(await join(`${base}#`)).toBe(sharp);
+  });
+
   test("a change of the series counts as a change, sending the same one does not", async () => {
     const writer = await createUser("writer");
     signIn(writer);

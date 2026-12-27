@@ -12,11 +12,17 @@ type Tx = Prisma.TransactionClient;
 
 /**
  * Announces a post that goes live for the first time, when the settings ask for it. Old and imported
- * posts are left out: nobody wants a hundred emails after an import.
+ * posts are left out: nobody wants a hundred emails after an import. A post that somebody planned is new,
+ * also when the scheduler comes days too late.
  */
-export async function announceIfWanted(tx: Tx, post: { readonly id: string; readonly publishedAt: Date | null }, now = new Date()) {
+export async function announceIfWanted(
+  tx: Tx,
+  post: { readonly id: string; readonly publishedAt: Date | null },
+  wasScheduled: boolean,
+  now = new Date(),
+) {
   const { announcePosts } = await readSettings("newsletter");
-  const isNew = post.publishedAt !== null && now.getTime() - post.publishedAt.getTime() < DAY_MS;
+  const isNew = wasScheduled || (post.publishedAt !== null && now.getTime() - post.publishedAt.getTime() < DAY_MS);
   if (announcePosts && isNew && isEmailEnabled()) {
     await tx.announcement.upsert({ where: { postId: post.id }, create: { postId: post.id }, update: {} });
   }

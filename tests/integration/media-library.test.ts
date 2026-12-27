@@ -18,15 +18,18 @@ const createAsset = (data: { path?: string; ownerId?: string; alt?: string; mime
 describe("media usage detection", () => {
   test("detects media reused in post covers, post content, and page content", async () => {
     const author = await createUser("writer");
-    const [cover, social, content, page, avatar, unused] = await Promise.all(Array.from({ length: 6 }, () => createAsset()));
+    const [cover, social, content, page, avatar, translation, unused] = await Promise.all(Array.from({ length: 7 }, () => createAsset()));
     await createPost(author, { coverUrl: cover.publicUrl });
     await createPost(author, { ogImageUrl: social.publicUrl });
     await createPost(author, { contentMdx: `Text\n\n![Image](${content.publicUrl})` });
     await createPage({ contentMdx: `![Image](${page.publicUrl})` });
     await prisma.user.update({ where: { id: author.id }, data: { avatarUrl: avatar.publicUrl } });
 
-    const used = await findUsedMedia([cover, social, content, page, avatar, unused]);
-    expect([...used].sort()).toEqual([cover, social, content, page, avatar].map(({ id }) => id).sort());
+    const { id: postId } = await createPost(author);
+    await prisma.postTranslation.create({ data: { postId, locale: "id", title: "Judul", contentMdx: `![Gambar](${translation.publicUrl})` } });
+
+    const used = await findUsedMedia([cover, social, content, page, avatar, translation, unused]);
+    expect([...used].sort()).toEqual([cover, social, content, page, avatar, translation].map(({ id }) => id).sort());
   });
 
   test("a name of common words does not count as used because a post has these words", async () => {

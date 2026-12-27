@@ -28,7 +28,7 @@ function PostMeta({ t, post }: PostProps) {
 /** A post in a grid. The picture links to the post too, but only for the mouse: the title is the link. */
 export function PostCard({ t, post, headingLevel: Heading = "h3" }: PostProps & { readonly headingLevel?: "h2" | "h3" }) {
   return (
-    <article className="group flex h-full flex-col">
+    <article className="group flex h-full min-w-0 flex-col wrap-anywhere">
       <Link href={t.href(postHref(post.slug))} tabIndex={-1} aria-hidden="true" className="mb-5 block hover:no-underline">
         <CoverImage
           cover={post.cover}
@@ -62,7 +62,7 @@ function FeaturedPost({ t, post }: PostProps) {
           className="rounded-3xl"
         />
       </Link>
-      <div className="space-y-5 lg:p-6">
+      <div className="min-w-0 space-y-5 wrap-anywhere lg:p-6">
         <PostMeta t={t} post={post} />
         <h2 className="text-balance text-3xl font-semibold leading-tight tracking-[-0.035em] sm:text-4xl">
           <Link lang={langOf(post, t)} href={t.href(postHref(post.slug))} className="hover:text-primary hover:no-underline">
