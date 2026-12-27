@@ -175,6 +175,12 @@ Four independent auditors used a production build with their own database: an at
 | R10 | Several processes and pages that were taken offline | done | processes tell each other through Redis. Tried with two: gone in both at once: `cache-handler.test.ts` |
 | R11 | Settings with a space or a slash too many | done | spaces are taken away at the start, slashes at the end of the address are ignored: `env.test.ts` |
 
+### Round 3
+
+| ID | Finding | Status | Evidence |
+| --- | --- | --- | --- |
+| C1 | Two transactions that wait for each other (found by CI) | done | repeated by the server, so nobody gets an error: `deadlocks.test.ts` |
+
 ## Decisions
 
 - Work happens on the environment-assigned branch instead of `feat/production-ready`, as the mission allows.

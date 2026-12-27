@@ -88,13 +88,44 @@ function withEncryptedExcerpts(client: PrismaClient) {
   }) as unknown as PrismaClient;
 }
 
+const MAX_TRIES = 4;
+const isDeadlock = (error: unknown) => (error as { code?: unknown } | null)?.code === "P2034";
+
+type Transaction = (work: unknown, options?: unknown) => Promise<unknown>;
+
+/**
+ * When two transactions wait for each other, the database takes one of them back completely and asks
+ * to repeat it. That is nobody's mistake: it happens when somebody publishes while the newsletter job
+ * runs. So nobody should have to hear about it. Functions passed to `$transaction` may therefore run
+ * more than once, and must not do anything outside of the database.
+ */
+function withRepeatedTransactions(client: PrismaClient) {
+  const start = client.$transaction.bind(client) as Transaction;
+  const repeat: Transaction = async (work, options) => {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return await start(work, options);
+      } catch (error) {
+        // A list of queries cannot be started twice.
+        if (typeof work !== "function" || !isDeadlock(error) || attempt === MAX_TRIES) {
+          throw error;
+        }
+        await new Promise((resolve) => setTimeout(resolve, Math.random() * 40 * attempt));
+      }
+    }
+  };
+  return Object.assign(client, { $transaction: repeat });
+}
+
 const prismaClient =
   globalForPrisma.prisma ??
-  withEncryptedExcerpts(
-    new PrismaClient({
-      log: process.env.NODE_ENV === "development" ? ["query", "error", "warn"] : ["error"],
-      datasources: { db: { url: isFakeDatabaseUrl || !databaseUrl ? fallbackPrismaUrl : withSocketTimeout(databaseUrl) } },
-    }),
+  withRepeatedTransactions(
+    withEncryptedExcerpts(
+      new PrismaClient({
+        log: process.env.NODE_ENV === "development" ? ["query", "error", "warn"] : ["error"],
+        datasources: { db: { url: isFakeDatabaseUrl || !databaseUrl ? fallbackPrismaUrl : withSocketTimeout(databaseUrl) } },
+      }),
+    ),
   );
 
 // Pages and API routes are separate bundles. Without this, each would have a pool of its own.
