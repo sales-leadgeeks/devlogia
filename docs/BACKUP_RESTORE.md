@@ -45,9 +45,18 @@ Always into a new, empty database. The command refuses one that has tables: newe
    ```
 
 4. Point `DATABASE_URL` of the site to the new database. Restore the uploads of the same day, if they are lost as well.
-5. Start the site with `MAINTENANCE_MODE=false`. `/api/ready` answers 200. Pages may show the state from before for up to five minutes.
-6. Sign in, open an article with pictures, and look at **System** in the console.
-7. People who deleted their account after the backup are back. Delete them again, using the audit log of the old database (`user:delete`).
+5. Emails and webhooks that waited when the backup was made would go out a second time. If the old site had sent them, stop them before the start:
+
+   ```sql
+   UPDATE EmailMessage SET status = 'DEAD' WHERE status = 'PENDING';
+   UPDATE WebhookDelivery SET status = 'DEAD' WHERE status = 'PENDING';
+   UPDATE OutboxEvent SET status = 'PROCESSED' WHERE status = 'PENDING';
+   UPDATE Announcement SET canceledAt = NOW(3) WHERE sentAt IS NULL AND canceledAt IS NULL;
+   ```
+
+6. Start the site with `MAINTENANCE_MODE=false`. `/api/ready` answers 200. Pages may show the state from before for up to five minutes.
+7. Sign in, open an article with pictures, and look at **System** in the console.
+8. People who deleted their account after the backup are back. Delete them again, using the audit log of the old database (`user:delete`).
 
 ## Is it any good?
 

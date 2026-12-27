@@ -18,7 +18,8 @@ At three in the morning, start with **System** in the console, then `/api/health
 ## MySQL
 
 - Changes of the schema come only with migrations, see [Updating](DEPLOYMENT.md#updating).
-- Each process keeps connections of its own. Their number is in `DATABASE_URL` (`?connection_limit=10`). On Vercel, put a pooler in front or keep the number low.
+- Each process keeps a pool of connections. Its size is in `DATABASE_URL` (`?connection_limit=10`, otherwise two per CPU core plus one). On Vercel, put a pooler in front or keep the number low.
+- A query ends after 20 seconds, so that connections which a failover cut silently do not block the pool. `?socket_timeout=60` in `DATABASE_URL` changes that.
 - Look at the slow query log now and then. `pnpm db:seed:large` makes a local database with 10,000 articles to try a query on.
 
 ## Supabase storage
@@ -38,7 +39,7 @@ drop policy if exists "Authenticated write" on storage.objects;
 
 ## Health
 
-- `/api/health` answers 200 while the site works and 503 when the database does not answer. Point an uptime monitor at it. The body names the parts (`database`, `storage`, `redis`, `jobs`) with `ok`, `error` or `disabled`, and `status` is `degraded` when one of them has a problem. With `METRICS_API_KEY`, or signed in as the owner, it also shows versions, migrations and which jobs are late or failing. The answer is kept for five seconds, so that nobody can load the services behind it.
+- `/api/health` answers 200 while the site works and 503 when the database does not answer. Point an uptime monitor at it. The body names the parts (`database`, `storage`, `redis`, `jobs`, `email`) with `ok`, `error` or `disabled`, and `status` is `degraded` when one of them has a problem. With `METRICS_API_KEY`, or signed in as the owner, it also shows versions, migrations and which jobs are late or failing. The answer is kept for five seconds, so that nobody can load the services behind it.
 - `/api/ready` answers 503 during maintenance (`MAINTENANCE_MODE=true`), without a database, and while the database lacks a migration that this build needs. Load balancers and deployments use it. A database that is ahead of the build is fine.
 
 ## Jobs
@@ -108,7 +109,8 @@ scrape_configs:
 | --- | --- |
 | `devlogia_http_requests_total{route,status}` | More than 1% are `5xx` for 5 minutes |
 | `devlogia_http_request_duration_seconds{route}` | The 95th percentile is above 1 second for 10 minutes |
-| `devlogia_queue_oldest_seconds{queue}` | Above 900: emails, webhooks or scheduled posts are stuck |
+| `devlogia_queue_oldest_seconds{queue}` | Above 900 for `Emails` or `Scheduled posts`: they are stuck. For `Webhooks`, one broken receiver is enough |
+| `devlogia_queue_failing{queue}` | Waiting, but failed at least once. More than a few emails: the provider has a problem |
 | `devlogia_queue_dead{queue}` | It grows: something was given up after all attempts |
 | `devlogia_job_age_seconds{job}` | `publish-scheduled` is above 900: the scheduler stopped |
 | `devlogia_job_failures{job}` | Above 2 |
@@ -120,7 +122,7 @@ Requests are counted per process, so with several processes add them up. On Verc
 
 ## Speed
 
-- Public pages are rendered once and kept until something on them changes. The console and the API are not kept.
+- Public pages are rendered once and kept until something on them changes. They are kept in the memory of the process (50 MB, the oldest go first), not on the disk, so after a restart each page is rendered once more. The console and the API are not kept.
 - CI runs Lighthouse against the production build (`lighthouserc.json`) and fails below 90 points for performance and best practices, or 95 for accessibility and search engines.
 - Files with a hash in their name are kept for a year.
 
@@ -174,11 +176,13 @@ First look at what changed last. If it was a deployment, [go back](DEPLOYMENT.md
 
 | What you see | Look at | Do |
 | --- | --- | --- |
-| `/api/health` answers 503 | `database` in the answer | Is MySQL running, full, or out of connections? The site recovers by itself when it is back |
-| `degraded` | Which part has `error` | `redis`: limits are weaker, nothing else. `storage`: uploads fail. `jobs`: see the next line |
+| `/api/health` answers 503 | `database` in the answer | Is MySQL running, full, or out of connections? The site recovers by itself within about a minute after it is back. If the log still says `P2024` after that, restart the site |
+| `degraded` | Which part has `error` | `redis`: limits are weaker, nothing else. `storage`: uploads fail, or the disk is full. `email`: emails have failed for 15 minutes. `jobs`: see the next line |
 | Scheduled articles, emails or webhooks do not come | **System**: when did jobs run last? | Nothing calls `/api/cron/run`, or with the wrong `CRON_SECRET`. By hand: `APP_URL=… CRON_SECRET=… pnpm jobs:run` |
-| One job fails again and again | Its message under **System**, then the log with `job` | The others go on. Fix the reason, then press **Run now** |
-| Emails or webhooks were given up | **System** and **Webhooks** | After the reason is gone, send them again there |
+| One job fails again and again, or "did not finish" | Its message under **System**, then the log with `job` | The others go on. Fix the reason, then press **Run now** |
+| Emails do not arrive | **System**, Queues: how many failed, and what the provider said | Failed ones are repeated for about a day. What was given up can be sent again there. Links for a new password are not sent after 30 minutes: ask for another one |
+| Webhooks were given up | **Webhooks** | After the reason is gone, send them again there |
+| An upload fails | The log line "A request failed because of something behind the site" has the reason | |
 | "Something went wrong" with a code | The log or Sentry with this request ID | |
 | Everybody gets "Too many requests" | `TRUSTED_PROXY_HOPS` | All visitors seem to have the address of the proxy. Set the number of proxies |
 | The site is slow | `/api/metrics` for the route, the slow query log | |

@@ -90,7 +90,7 @@ Some tables of the former beta are not used any more: `HeadlineVariant`, `Embedd
 
 ## Work in the background
 
-There are no worker processes. A scheduler calls `/api/cron/run` every five minutes. `src/lib/jobs` starts what is due, one process at a time thanks to a lock in `JobRun`, and notes the result. Emails and webhooks are rows with a state: they are tried up to eight times with growing pauses, by whoever claims them first. Something can arrive twice when a process dies in the wrong moment, but nothing gets lost. Receivers of webhooks get an ID to notice repetitions.
+There are no worker processes. A scheduler calls `/api/cron/run` every five minutes. `src/lib/jobs` starts what is due, one process at a time thanks to a lock in `JobRun`, and notes the result. Emails and webhooks are rows with a state: they are tried again with growing pauses for more than a day, by whoever claims them first. Something can arrive twice when a process dies in the wrong moment, but nothing gets lost. Receivers of webhooks get an ID to notice repetitions.
 
 ## Decisions
 

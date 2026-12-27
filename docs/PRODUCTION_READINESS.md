@@ -115,16 +115,16 @@ Four independent auditors used a production build with their own database: an at
 | W13 | Addresses, review notes, Ghost addresses, publication dates, preview pictures | done | address follows a late title; the note appears at once; Ghost asks for the address first; future dates are refused; the field says which day readers see; no emoji from other servers |
 | S1 | Cost of rendering a text | done | the cost of a text is estimated before it is read, and texts that would block the server are refused: `cost.test.ts`; previews have a limit per person |
 | S2 | Cost of preview pictures | done | only addresses signed by the site are drawn, the last ones are kept, and there is a limit per address: `og/__tests__/route.test.ts` |
-| O1 | Disk use of pages that do not exist | todo | |
-| O2 | Recovery after the database hung | todo | |
-| O3 | Emails during a long outage of the provider | todo | |
-| O4 | One unreadable email in the newsletter queue | todo | |
-| O5 | Health check while a service hangs | todo | |
-| O6 | Reasons of failed uploads in the log | todo | |
-| O7 | Jobs that hang or are killed | todo | |
+| O1 | Disk use of pages that do not exist | done | rendered pages stay in memory; 300 made-up addresses leave no file |
+| O2 | Recovery after the database hung | done | queries end after 20 seconds (`prisma-url.test.ts`); repeated with the auditor's proxy: 503 after 3 s, ready again by itself |
+| O3 | Emails during a long outage of the provider | done | repeated for a good day; age, errors and "Send again" on the System page; health knows about it: `email.test.ts`, `jobs.test.ts`, `health.test.ts` |
+| O4 | One unreadable email in the newsletter queue | done | given up alone, the others go out: `email.test.ts` |
+| O5 | Health check while a service hangs | done | every check has three seconds: `health.test.ts` |
+| O6 | Reasons of failed uploads in the log | done | the log has the reason of every answer from 500; the check writes a file: `storage.test.ts` |
+| O7 | Jobs that hang or are killed | done | shown as failed, counted and logged; a run ends after nine minutes: `jobs.test.ts` |
 | O8 | Newsletter for posts that were published late | done | a planned post is new however late the scheduler comes: `newsletter.test.ts` |
-| O9 | Limits without Redis | todo | |
-| O10 | Number of database connections | todo | |
+| O9 | Limits without Redis | done | forgotten after a day, and old entries leave the memory: `ratelimit.test.ts` |
+| O10 | Number of database connections | done | one pool per process: 9 connections instead of 14 |
 | K1 | Role changes with the keyboard | todo | |
 | K2 | Messages while a dialog is open | todo | |
 | K3 | Bulk bar over the focus | todo | |
@@ -154,7 +154,7 @@ Four independent auditors used a production build with their own database: an at
 - Approving requires the version that was reviewed, so nobody approves text they have not seen.
 - Restoring a revision never restores its status: an old revision of a live post would be a way around the review.
 - Live, approved and scheduled content is saved only on a click. Autosaving it published half-finished sentences or took approvals away.
-- Webhook deliveries are at least once, eight attempts over about an hour, then dead until somebody replays them.
+- Webhooks and emails are sent at least once: fourteen attempts over a good day, then they wait until somebody sends them again.
 - Pings to Google and Bing were removed: both retired the endpoints.
 - Scheduled jobs run only through the HTTP cron endpoints; the pnpm scripts call them.
 - Raw HTML in posts is limited to an allowlist of elements and attributes. Embeds such as iframes are not on it.
