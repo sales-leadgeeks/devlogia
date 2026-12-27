@@ -139,6 +139,13 @@ Four independent auditors used a production build with their own database: an at
 | K11 | Contrast of toasts, buttons and fields | done | toasts, red buttons, field edges at 3:1 and more |
 | K12 | Toast focus, names of buttons, deleting notes, high contrast, text spacing | done | no circle, the name has the visible word, notes ask before they are deleted, chosen things have an outline in high contrast |
 
+### Round 2
+
+| ID | Finding | Status | Evidence |
+| --- | --- | --- | --- |
+| A1 | Owners of a workspace at the same moment | done | one change at a time: `workspaces.test.ts` with three owners at once |
+| A2 | Cost of texts that do not come from the editor | done | imports become drafts, and showing has the same limit as saving; large files leave room for other requests: `readers.test.ts`, `mdx-repair.test.tsx` |
+
 ## Decisions
 
 - Work happens on the environment-assigned branch instead of `feat/production-ready`, as the mission allows.
