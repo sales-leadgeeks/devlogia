@@ -58,7 +58,7 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       # Fails below the thresholds in vitest.config.ts.
-      - run: pnpm test --coverage
+      - run: pnpm test:coverage
       - name: Migrations lead to the schema, also from an old database
         if: matrix.node == '24'
         run: node scripts/database/verify-migrations.mjs

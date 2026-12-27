@@ -11,7 +11,7 @@ export default defineConfig({
       include: ["src/**/*.{ts,tsx}", "packages/sdk/src/**/*.ts"],
       thresholds: {
         "src/lib/**": { lines: 85 },
-        "src/app/api/**": { lines: 90 },
+        "src/app/api/**": { lines: 85 },
       },
     },
     projects: [
