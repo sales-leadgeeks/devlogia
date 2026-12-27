@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 
 import { logger } from "@/lib/logger";
+import { describeNetworkError } from "@/lib/net-error";
 import { safeEqual } from "@/lib/security/constant-time";
 
 /**
@@ -114,11 +115,6 @@ export async function sendWebhook(url: string, event: WebhookEvent): Promise<Web
       error: response.ok ? null : `Endpoint answered ${response.status}`,
     });
   } catch (error) {
-    const isTimeout = (error as { name?: unknown } | null)?.name === "TimeoutError";
-    return finish({
-      ok: false,
-      status: null,
-      error: isTimeout ? `No answer within ${TIMEOUT_MS / 1000} seconds` : "Could not connect to the endpoint",
-    });
+    return finish({ ok: false, status: null, error: `Could not reach the endpoint: ${describeNetworkError(error, TIMEOUT_MS)}` });
   }
 }

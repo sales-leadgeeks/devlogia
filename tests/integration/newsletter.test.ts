@@ -316,8 +316,11 @@ describe("weekly digest", () => {
   });
 });
 
+/** All files share one queue. A test whose provider fails must not get the emails of the others. */
+const alone = (work: () => Promise<void>) => withLock("bulk-emails", work);
+
 describe("delivery", () => {
-  test("sends newsletters in batches and keeps going when one address is refused", async () => {
+  test("sends newsletters in batches and keeps going when one address is refused", () => alone(async () => {
     vi.stubEnv("EMAIL_PROVIDER", "resend");
     vi.stubEnv("RESEND_API_KEY", "key");
     vi.stubEnv("EMAIL_FROM", "news@example.com");
@@ -343,9 +346,9 @@ describe("delivery", () => {
     expect(sent.every(({ headers }) => headers["List-Unsubscribe"].startsWith("<http"))).toBe(true);
     expect((await emailsTo(good.email)).every(({ status }) => status === "DELIVERED")).toBe(true);
     expect((await emailsTo(bad.email)).every(({ status }) => status === "DEAD")).toBe(true);
-  });
+  }));
 
-  test("repeats a request exactly when nobody knows whether it arrived", async () => {
+  test("repeats a request exactly when nobody knows whether it arrived", () => alone(async () => {
     vi.stubEnv("EMAIL_PROVIDER", "resend");
     vi.stubEnv("RESEND_API_KEY", "key");
     vi.stubEnv("EMAIL_FROM", "news@example.com");
@@ -387,9 +390,72 @@ describe("delivery", () => {
       expect(new Set(about(subject).map(({ key }) => key)).size).toBe(1);
       expect(new Set(about(subject).map(({ body }) => body)).size).toBe(1);
     }
-  });
+  }));
 
-  test("sends nothing to people who have left, not even what was given up before", async () => {
+  test("somebody who leaves does not change a request that may have arrived, only one that did not", () => alone(async () => {
+    vi.stubEnv("EMAIL_PROVIDER", "resend");
+    vi.stubEnv("RESEND_API_KEY", "key");
+    vi.stubEnv("EMAIL_FROM", "news@example.com");
+    for (const [name, answer, isSame] of [
+      ["unclear", () => Promise.reject(new DOMException("No answer in time", "TimeoutError")), true],
+      ["gateway", async () => new Response("", { status: 504 }), true],
+      ["refused", async () => Response.json({ message: "Wrong key" }, { status: 403 }), false],
+    ] as const) {
+      const readers = await Promise.all(Array.from({ length: 3 }, () => createSubscriber()));
+      const mine = { subscriberId: { in: readers.map(({ id }) => id) } };
+      await queueBulkEmail(
+        prisma,
+        readers.map(({ id, email }) => ({ kind: "test-leaving", to: email, subscriberId: id, message: { subject: name, heading: name, paragraphs: [], footer: "" }, headers: {} })),
+      );
+      const seen: Array<{ key: string; to: string[] }> = [];
+      let isWorking = false;
+      vi.stubGlobal("fetch", async (_: string, init: RequestInit) => {
+        const to = (JSON.parse(String(init.body)) as Array<{ to: string[] }>).flatMap((email) => email.to);
+        if (to.includes(readers[0].email)) {
+          seen.push({ key: new Headers(init.headers).get("idempotency-key")!, to });
+        }
+        return isWorking ? Response.json({ data: [] }) : answer();
+      });
+      const run = async () => {
+        await prisma.emailMessage.updateMany({ where: { ...mine, status: "PENDING" }, data: { nextAttemptAt: new Date(0) } });
+        await processBulkEmails();
+      };
+      await vi.waitFor(async () => {
+        await run();
+        expect(seen.length).toBeGreaterThan(0);
+      });
+      await leaveNewsletter(readers[1].id);
+      isWorking = true;
+      const before = seen.length;
+      await vi.waitFor(async () => {
+        await run();
+        expect(await prisma.emailMessage.count({ where: { ...mine, status: "PENDING" } })).toBe(0);
+      });
+      const [first, last] = [seen[before - 1], seen.at(-1)!];
+      expect([name, last.key === first.key, last.to.includes(readers[1].email)]).toEqual([name, isSame, isSame]);
+    }
+  }));
+
+  test("goes slower when the provider asks for it, without counting that as a failure", () => alone(async () => {
+    vi.stubEnv("EMAIL_PROVIDER", "resend");
+    vi.stubEnv("RESEND_API_KEY", "key");
+    vi.stubEnv("EMAIL_FROM", "news@example.com");
+    const { id, email } = await createSubscriber();
+    await queueBulkEmail(prisma, [{ kind: "test-limit", to: email, subscriberId: id, message: { subject: "Slow", heading: "Slow", paragraphs: [], footer: "" }, headers: {} }]);
+    let refusals = 0;
+    vi.stubGlobal("fetch", async () => {
+      refusals += 1;
+      return refusals <= 2 ? new Response("{}", { status: 429, headers: { "Retry-After": "0.01" } }) : Response.json({ data: [] });
+    });
+    await vi.waitFor(async () => {
+      await prisma.emailMessage.updateMany({ where: { recipient: email, status: "PENDING" }, data: { nextAttemptAt: new Date(0) } });
+      await processBulkEmails();
+      expect(await prisma.emailMessage.findFirst({ where: { recipient: email } })).toMatchObject({ status: "DELIVERED", attempts: 1 });
+    });
+    expect(refusals).toBeGreaterThan(2);
+  }));
+
+  test("sends nothing to people who have left, not even what was given up before", () => alone(async () => {
     vi.stubEnv("EMAIL_PROVIDER", "log");
     const [stays, leaves, leavesOtherwise] = await Promise.all([createSubscriber(), createSubscriber(), createSubscriber()]);
     await queueBulkEmail(
@@ -406,7 +472,7 @@ describe("delivery", () => {
     expect(states).toContainEqual({ recipient: stays.email, status: "DELIVERED" });
     expect(states).toContainEqual({ recipient: leavesOtherwise.email, status: "DEAD" });
     expect(states.some(({ recipient }) => recipient === leaves.email)).toBe(false);
-  });
+  }));
 });
 
 describe("external newsletter service", () => {

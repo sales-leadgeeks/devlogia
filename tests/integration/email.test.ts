@@ -4,7 +4,7 @@ import { POST as sendAgain } from "@/app/api/admin/emails/send-again/route";
 import { processBulkEmails, processEmails, queueBulkEmail, queueEmail } from "@/lib/email";
 
 import { emailsTo } from "./helpers/email";
-import { auditActions, createUser, prisma, unique } from "./helpers/fixtures";
+import { auditActions, createUser, prisma, unique, withLock } from "./helpers/fixtures";
 import { call } from "./helpers/request";
 import { signIn } from "./helpers/session";
 
@@ -44,21 +44,21 @@ test("a change that is rolled back sends nothing, and neither does a site withou
   expect(await emailsTo(to)).toEqual([]);
 });
 
-test("one email that cannot be read does not hold up the newsletter", async () => {
+test("one email that cannot be read does not hold up the newsletter", () => withLock("bulk-emails", async () => {
   vi.stubEnv("EMAIL_PROVIDER", "log");
   const subscribers = await Promise.all(
     [1, 2, 3].map(() => prisma.subscriber.create({ data: { email: address(), status: "ACTIVE", confirmedAt: new Date() } })),
   );
-  await queueBulkEmail(prisma, subscribers.map(({ id, email }) => ({ kind: "newsletter-post", to: email, subscriberId: id, message, headers: {} })));
+  await queueBulkEmail(prisma, subscribers.map(({ id, email }) => ({ kind: "test-broken", to: email, subscriberId: id, message, headers: {} })));
   const broken = subscribers[1].email;
   await prisma.emailMessage.updateMany({ where: { recipient: broken }, data: { content: "v2:email:made-with-another-key" } });
   await processBulkEmails();
   await vi.waitFor(async () => {
-    const states = await prisma.emailMessage.findMany({ where: { recipient: { in: subscribers.map(({ email }) => email) } }, select: { recipient: true, status: true, lastError: true } });
+    const states = await prisma.emailMessage.findMany({ where: { kind: "test-broken" }, select: { recipient: true, status: true, lastError: true } });
     expect(states.filter(({ recipient }) => recipient !== broken).map(({ status }) => status)).toEqual(["DELIVERED", "DELIVERED"]);
     expect(states.find(({ recipient }) => recipient === broken)).toMatchObject({ status: "DEAD", lastError: expect.stringContaining("cannot be read") });
   });
-});
+}));
 
 test("what was given up can be sent again, except when it cannot be read or its link has ended", async () => {
   vi.stubEnv("EMAIL_PROVIDER", "log");

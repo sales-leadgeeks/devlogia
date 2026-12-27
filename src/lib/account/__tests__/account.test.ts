@@ -160,7 +160,7 @@ describe("email", () => {
     fetchMock.mockResolvedValueOnce(new Response("", { status: 503 }));
     expect(await send()).toMatchObject({ ok: false, isPermanent: false });
     fetchMock.mockRejectedValueOnce(new TypeError("offline"));
-    expect(await send()).toMatchObject({ ok: false, error: "The email provider could not be reached" });
+    expect(await send()).toMatchObject({ ok: false, error: expect.stringMatching(/^The email provider could not be reached: ./) });
   });
 });
 

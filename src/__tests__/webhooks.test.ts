@@ -59,7 +59,7 @@ describe("webhooks", () => {
     global.fetch = vi.fn().mockResolvedValue(new Response(null, { status: 302 })) as unknown as typeof fetch;
     expect(await send()).toMatchObject({ ok: false, status: 302 });
     global.fetch = vi.fn().mockRejectedValue(new DOMException("slow", "TimeoutError")) as unknown as typeof fetch;
-    expect(await send()).toMatchObject({ ok: false, status: null, error: "No answer within 10 seconds" });
+    expect(await send()).toMatchObject({ ok: false, status: null, error: "Could not reach the endpoint: no answer within 10 seconds" });
     delete process.env.WEBHOOKS_SIGNING_SECRET;
     expect(await send()).toMatchObject({ ok: false, error: expect.stringContaining("WEBHOOKS_SIGNING_SECRET") });
   });

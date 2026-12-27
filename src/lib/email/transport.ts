@@ -4,6 +4,7 @@ import path from "node:path";
 
 import type { RenderedEmail } from "@/lib/email/message";
 import { logger } from "@/lib/logger";
+import { describeNetworkError } from "@/lib/net-error";
 
 export type OutgoingEmail = RenderedEmail & {
   /** The same for every attempt, so that a provider can drop duplicates. */
@@ -11,7 +12,13 @@ export type OutgoingEmail = RenderedEmail & {
   readonly to: string;
 };
 
-export type EmailResult = { readonly ok: boolean; readonly error: string | null; readonly isPermanent?: boolean };
+export type EmailResult = {
+  readonly ok: boolean;
+  readonly error: string | null;
+  readonly isPermanent?: boolean;
+  /** Nobody knows whether the provider has taken it. */
+  readonly isUnclear?: boolean;
+};
 export type EmailTransport = {
   readonly name: string;
   send(email: OutgoingEmail): Promise<EmailResult>;
@@ -22,6 +29,27 @@ export type EmailTransport = {
 export const MAX_BATCH = 100;
 
 const TIMEOUT_MS = 15_000;
+/** Providers allow only a few requests per second. That is no failure, only a reason to go slower. */
+const MAX_PAUSES = 4;
+const MAX_PAUSE_MS = 5_000;
+
+async function send(url: string, init: RequestInit) {
+  for (let pauses = 0; ; pauses += 1) {
+    const response = await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const pauseMs = Number(response.headers.get("retry-after") ?? 1) * 1_000;
+    if (response.status !== 429 || pauses === MAX_PAUSES || !(pauseMs <= MAX_PAUSE_MS)) {
+      return response;
+    }
+    // Not all at the same moment again.
+    await new Promise((resolve) => setTimeout(resolve, pauseMs + Math.random() * 500));
+  }
+}
+
+const notReached = (error: unknown): EmailResult => ({
+  ok: false,
+  error: `The email provider could not be reached: ${describeNetworkError(error, TIMEOUT_MS)}`,
+  isUnclear: true,
+});
 
 function resendTransport(apiKey: string, from: string): EmailTransport {
   return {
@@ -29,7 +57,7 @@ function resendTransport(apiKey: string, from: string): EmailTransport {
     async send({ id, to, subject, text, html, headers }) {
       let response: Response;
       try {
-        response = await fetch("https://api.resend.com/emails", {
+        response = await send("https://api.resend.com/emails", {
           method: "POST",
           headers: {
             Authorization: `Bearer ${apiKey}`,
@@ -37,10 +65,9 @@ function resendTransport(apiKey: string, from: string): EmailTransport {
             "Idempotency-Key": id,
           },
           body: JSON.stringify({ from, to: [to], subject, text, html, headers }),
-          signal: AbortSignal.timeout(TIMEOUT_MS),
         });
-      } catch {
-        return { ok: false, error: "The email provider could not be reached" };
+      } catch (error) {
+        return notReached(error);
       }
       if (response.ok) {
         return { ok: true, error: null };
@@ -58,7 +85,7 @@ function resendTransport(apiKey: string, from: string): EmailTransport {
       const all = (result: EmailResult) => emails.map(() => result);
       let response: Response;
       try {
-        response = await fetch("https://api.resend.com/emails/batch", {
+        response = await send("https://api.resend.com/emails/batch", {
           method: "POST",
           headers: {
             Authorization: `Bearer ${apiKey}`,
@@ -69,17 +96,18 @@ function resendTransport(apiKey: string, from: string): EmailTransport {
             "x-batch-validation": "permissive",
           },
           body: JSON.stringify(emails.map(({ to, subject, text, html, headers }) => ({ from, to: [to], subject, text, html, headers }))),
-          signal: AbortSignal.timeout(TIMEOUT_MS),
         });
-      } catch {
-        return all({ ok: false, error: "The email provider could not be reached" });
+      } catch (error) {
+        return all(notReached(error));
       }
       const body = (await response.json().catch(() => null)) as {
         message?: unknown;
         errors?: ReadonlyArray<{ index: number; message: string }>;
       } | null;
       if (!response.ok) {
-        return all({ ok: false, error: `Resend answered ${response.status}${typeof body?.message === "string" ? `: ${body.message}` : ""}` });
+        const error = `Resend answered ${response.status}${typeof body?.message === "string" ? `: ${body.message}` : ""}`;
+        // A gateway in front of the provider may give up while the provider goes on.
+        return all({ ok: false, error, isUnclear: response.status >= 500 });
       }
       const refused = new Map((body?.errors ?? []).map(({ index, message }) => [index, message]));
       return emails.map((_, index) =>

@@ -90,8 +90,9 @@ export async function processBulkEmails(): Promise<QueueSummary> {
     return total;
   }
   const deadline = Date.now() + BULK_BUDGET_MS;
-  // Whoever left in the meantime, on whatever way, gets nothing any more.
-  await prisma.emailMessage.deleteMany({ where: { isBulk: true, status: "PENDING", subscriber: { status: { not: "ACTIVE" } } } });
+  // Whoever left in the meantime, on whatever way, gets nothing any more. Except for a request that may
+  // have arrived: without one of its emails it would be a new one, and everybody else would get it twice.
+  await prisma.emailMessage.deleteMany({ where: { isBulk: true, status: "PENDING", batchId: null, subscriber: { status: { not: "ACTIVE" } } } });
   for (;;) {
     const { claimed, ...summary } = await deliverDueTogether(
       {
@@ -104,7 +105,11 @@ export async function processBulkEmails(): Promise<QueueSummary> {
           const results = readable.length > 0 ? [...(await transport.sendBatch(readable))] : [];
           return emails.map((email) => {
             const result = email ? results.shift()! : UNREADABLE;
-            return { ...result, columns: result.ok || result.isPermanent ? { content: null, ...(result.ok ? { sentAt: new Date() } : {}) } : {} };
+            if (result.ok || result.isPermanent) {
+              return { ...result, columns: { content: null, ...(result.ok ? { sentAt: new Date() } : {}) } };
+            }
+            // Certainly not sent, so the next request may have other emails in it.
+            return { ...result, columns: "isUnclear" in result && result.isUnclear ? {} : { batchId: null } };
           });
         },
         onFailure: ({ id, kind }, failure) => logger.warn({ emailId: id, kind, ...failure }, "Email delivery failed"),

@@ -24,7 +24,8 @@ beforeEach(() => {
   endpoint = `https://${unique("hook")}.example.com`;
 });
 
-const queue = (type = "post.published") => prisma.outboxEvent.create({ data: { eventType: type, payload: { id: "p1" } } });
+/** Older than everything else, because a run takes the oldest fifty and other files may queue more. */
+const queue = (type = "post.published") => prisma.outboxEvent.create({ data: { eventType: type, payload: { id: "p1" }, createdAt: new Date(0) } });
 const deliveries = (eventId: string) => prisma.webhookDelivery.findMany({ where: { eventId }, orderBy: { url: "asc" } });
 const makeDue = (eventId: string) =>
   prisma.webhookDelivery.updateMany({
