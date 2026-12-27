@@ -81,6 +81,7 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
+      { source: "/internal/reviews", destination: "/admin/submissions", permanent: true },
       { source: "/admin/insights/:path*", destination: "/admin/analytics", permanent: true },
       { source: "/api/docs", destination: "/api-docs", permanent: true },
       // Before there was a search page, the list of posts did everything. The query string is kept.

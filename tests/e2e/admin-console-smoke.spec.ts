@@ -42,7 +42,8 @@ test.describe("admin console smoke", () => {
     // Keys from the environment are listed, but their plaintext must not reach the browser.
     const keysPage = await page.goto("/admin/api-keys");
     await expect(page.getByRole("heading", { name: "Keys from the environment" })).toBeVisible();
-    const environmentKey = process.env.DEVPORTAL_SANDBOX_API_KEY ?? "sandbox_dev_key";
+    const environmentKey = process.env.DEVLOGIA_SDK_TOKEN!;
+    expect(environmentKey).toBeTruthy();
     expect(await keysPage!.text()).not.toContain(environmentKey);
     expect(await page.content()).not.toContain(environmentKey);
 

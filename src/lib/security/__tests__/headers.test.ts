@@ -15,7 +15,7 @@ describe("content security policy", () => {
   });
 
   it("allows only scripts with the nonce where people are signed in", () => {
-    for (const path of ["/admin", "/admin/posts/1", "/preview/posts/1", "/internal/reviews"]) {
+    for (const path of ["/admin", "/admin/posts/1", "/preview/posts/1"]) {
       expect(usesNonce(path)).toBe(true);
     }
     vi.stubEnv("NODE_ENV", "production");

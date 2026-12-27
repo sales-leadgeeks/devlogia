@@ -140,7 +140,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   installDelegate();
   authMock.mockResolvedValue({ user: { id: "user_admin", role: "admin" } });
-  delete process.env.DEVPORTAL_SANDBOX_API_KEY;
   delete process.env.FEDERATION_API_KEY;
   delete process.env.DEVLOGIA_SDK_TOKEN;
   delete process.env.DEVLOGIA_API_KEYS;
@@ -149,12 +148,13 @@ beforeEach(() => {
 
 describe("API key library", () => {
   it("loads environment-configured API keys from process.env", async () => {
-    process.env.DEVPORTAL_SANDBOX_API_KEY = "test_sandbox_key_123";
-    process.env.FEDERATION_API_KEY = "test_federation_key_456";
+    process.env.DEVLOGIA_SDK_TOKEN = "test_sdk_token_123";
+    process.env.API_KEYS = "test_custom_key_456";
+    // The federation index knows this one, so it must not open this site.
+    process.env.FEDERATION_API_KEY = "test_federation_key_789";
 
     const envKeys = getEnvApiKeys();
-    expect(envKeys.some((k) => k.key === "test_sandbox_key_123")).toBe(true);
-    expect(envKeys.some((k) => k.key === "test_federation_key_456")).toBe(true);
+    expect(envKeys.map((k) => k.key)).toEqual(["test_sdk_token_123", "test_custom_key_456"]);
 
     const allKeys = await getAllApiKeys();
     expect(allKeys.filter((k) => k.source === "env")).toHaveLength(2);
@@ -215,13 +215,13 @@ describe("API key library", () => {
   });
 
   it("verifies environment keys with constant-time comparison", async () => {
-    process.env.DEVPORTAL_SANDBOX_API_KEY = "test_sandbox_key_123";
+    process.env.DEVLOGIA_API_KEYS = JSON.stringify([{ key: "test_env_key_123", scopes: ["posts:read"] }]);
     const timingSafeEqual = vi.spyOn(crypto, "timingSafeEqual");
 
-    expect((await verifyApiKey("test_sandbox_key_123", "posts:read")).valid).toBe(true);
+    expect((await verifyApiKey("test_env_key_123", "posts:read")).valid).toBe(true);
     expect(timingSafeEqual).toHaveBeenCalled();
-    expect((await verifyApiKey("test_sandbox_key_12", "posts:read")).valid).toBe(false);
-    expect((await verifyApiKey("test_sandbox_key_123", "posts:write")).valid).toBe(false);
+    expect((await verifyApiKey("test_env_key_12", "posts:read")).valid).toBe(false);
+    expect((await verifyApiKey("test_env_key_123", "posts:write")).valid).toBe(false);
     timingSafeEqual.mockRestore();
   });
 
@@ -270,12 +270,12 @@ describe("API key library", () => {
   });
 
   it("degrades to env keys when the ApiKey table is missing (P2021)", async () => {
-    process.env.FEDERATION_API_KEY = "test_federation_key_456";
+    process.env.DEVLOGIA_SDK_TOKEN = "test_federation_key_456";
     state.failWith = missingTable;
 
     const status = await getAllApiKeysWithStatus();
     expect(status.managedUnavailable).toBe(true);
-    expect(status.keys.map((k) => k.id)).toEqual(["env_federation_key"]);
+    expect(status.keys.map((k) => k.id)).toEqual(["env_sdk_token"]);
 
     await expect(issueApiKey({ name: "x", scopes: ["posts:read"] })).rejects.toBeInstanceOf(
       ManagedKeysUnavailableError,

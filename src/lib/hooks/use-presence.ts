@@ -27,7 +27,7 @@ export function usePresence({ kind, id }: Place, state: PresenceState): readonly
       }
       sendJson<{ others: PresentPerson[] }>("POST", "/api/presence", body(latest.current)).then(
         (answer) => {
-          if (!isGone) {
+          if (!isGone && Array.isArray(answer.others)) {
             setOthers(answer.others);
           }
         },

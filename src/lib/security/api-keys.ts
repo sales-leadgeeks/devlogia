@@ -100,46 +100,12 @@ function rethrowUnavailable(error: unknown): never {
 }
 
 /**
- * Loads API keys defined in environment variables.
+ * Keys from environment variables. `FEDERATION_API_KEY` is not one of them: the federation index
+ * knows it, and must not get into this site with it.
  */
 export function getEnvApiKeys(): ApiKeyRecord[] {
   const envKeys: ApiKeyRecord[] = [];
 
-  // 1. Sandbox API Key
-  if (process.env.DEVPORTAL_SANDBOX_API_KEY) {
-    const rawKey = process.env.DEVPORTAL_SANDBOX_API_KEY;
-    envKeys.push({
-      id: "env_sandbox_key",
-      name: "DevPortal Sandbox API Key (ENV)",
-      key: rawKey,
-      displayKey: maskKey(rawKey),
-      scopes: ["posts:read", "ai:use"],
-      source: "env",
-      status: "active",
-      createdAt: new Date().toISOString(),
-      expiresAt: null,
-      lastUsedAt: null,
-    });
-  }
-
-  // 2. Federation API Key
-  if (process.env.FEDERATION_API_KEY) {
-    const rawKey = process.env.FEDERATION_API_KEY;
-    envKeys.push({
-      id: "env_federation_key",
-      name: "Federation Network Key (ENV)",
-      key: rawKey,
-      displayKey: maskKey(rawKey),
-      scopes: ["federation:sync", "posts:read"],
-      source: "env",
-      status: "active",
-      createdAt: new Date().toISOString(),
-      expiresAt: null,
-      lastUsedAt: null,
-    });
-  }
-
-  // 3. SDK Token
   if (process.env.DEVLOGIA_SDK_TOKEN) {
     const rawKey = process.env.DEVLOGIA_SDK_TOKEN;
     envKeys.push({
@@ -156,7 +122,7 @@ export function getEnvApiKeys(): ApiKeyRecord[] {
     });
   }
 
-  // 4. Custom Env API Keys (JSON or CSV format)
+  // A JSON list, or keys separated by commas.
   if (process.env.DEVLOGIA_API_KEYS || process.env.API_KEYS) {
     const customKeysRaw = process.env.DEVLOGIA_API_KEYS || process.env.API_KEYS || "";
     try {

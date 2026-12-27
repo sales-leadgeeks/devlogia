@@ -28,6 +28,8 @@ const draft: EditorPost = {
 type Sent = { url: string; method: string; body: Record<string, unknown> };
 let sent: Sent[];
 let stored: EditorPost;
+/** Who else has the same post open. */
+let others: Array<{ userId: string; name: string; state: string }>;
 
 /** A server that stores what it is sent and moves `updatedAt` on, or answers with `reply`. */
 function serve(initial: EditorPost, reply?: (request: Sent) => Response | undefined) {
@@ -35,6 +37,9 @@ function serve(initial: EditorPost, reply?: (request: Sent) => Response | undefi
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     if (url.endsWith("/translations")) {
       return Response.json({ translations: [{ locale: "id", status: null, isOutdated: false }] });
+    }
+    if (url === "/api/presence") {
+      return Response.json({ others });
     }
     const request = { url, method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : {} };
     sent.push(request);
@@ -65,6 +70,7 @@ beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   window.localStorage.clear();
   sent = [];
+  others = [];
 });
 
 describe("saving", () => {
@@ -352,5 +358,20 @@ describe("conflicts", () => {
     expect(screen.getByTestId("post-status")).toHaveTextContent("Changes requested");
     await pause(1600);
     expect(sent.at(-1)!.body).toMatchObject({ title: "Better title", expectedUpdatedAt: reviewed.updatedAt });
+  });
+});
+
+describe("other people", () => {
+  it("are named, and those who write stand out", async () => {
+    serve(draft);
+    others = [{ userId: "u2", name: "Ada", state: "viewing" }];
+    render(<PostEditor user={writer} aiEnabled={false} initialPost={draft} />);
+    expect(await screen.findByText("Ada has this open, too.")).toBeVisible();
+    others = [{ userId: "u2", name: "Ada", state: "editing" }, { userId: "u3", name: "Bob", state: "editing" }];
+    await pause(15_100);
+    expect(screen.getByText(/are changing this right now/)).toHaveTextContent(/^Ada and Bob are changing/);
+    others = [];
+    await pause(15_100);
+    expect(screen.queryByText(/right now/)).toBeNull();
   });
 });

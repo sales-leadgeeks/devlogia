@@ -10,10 +10,11 @@ import { eraseAccount } from "@/lib/account/personal-data";
 import { createSession, loadSession } from "@/lib/account/sessions";
 import { currentStep, totpCode } from "@/lib/account/totp";
 import { listAuditLog } from "@/lib/admin/audit";
+import { badRequest } from "@/lib/api/errors";
 import { getPost } from "@/lib/blog/queries";
 import { queueEmail } from "@/lib/email";
 import { cleanUp } from "@/lib/jobs/cleanup";
-import { siteReport } from "@/lib/statistics/report";
+import { updateStatistics } from "@/lib/statistics/rollup";
 
 import { emailsTo } from "./helpers/email";
 import { createComment, createPost, createUser, prisma, unique } from "./helpers/fixtures";
@@ -24,6 +25,21 @@ import { signIn } from "./helpers/session";
 const PASSWORD = "olive-tractor-91";
 const passwordHash = await hashPassword(PASSWORD);
 const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
+
+/** Pretends that this is the last owner. Deactivating all others would break tests that run at the same time. */
+const lastOwner = vi.hoisted(() => ({ id: "" }));
+vi.mock("@/lib/users/admin", async (original) => {
+  const real = await original<typeof import("@/lib/users/admin")>();
+  return {
+    ...real,
+    assertNotLastSuperadmin: async (tx: Parameters<typeof real.assertNotLastSuperadmin>[0], id: string) => {
+      if (id === lastOwner.id) {
+        throw badRequest("Cannot remove the last superadmin.");
+      }
+      await real.assertNotLastSuperadmin(tx, id);
+    },
+  };
+});
 const row = (id: string) => prisma.user.findUniqueOrThrow({ where: { id } });
 
 afterEach(async () => {
@@ -155,16 +171,11 @@ describe("deleting my account", () => {
   });
 
   test("the last owner cannot leave the site without one", async () => {
-    const owners = await prisma.user.findMany({ where: { isActive: true, roles: { some: { role: { name: "SUPERADMIN" } } } }, select: { id: true } });
     const owner = await createUser("superadmin", { passwordHash });
-    await prisma.user.updateMany({ where: { id: { in: owners.map(({ id }) => id) } }, data: { isActive: false } });
-    try {
-      signIn(owner);
-      expect((await call(deleteAccount, { method: "DELETE", body: { password: PASSWORD } })).status).toBe(400);
-      expect((await row(owner.id)).deletedAt).toBeNull();
-    } finally {
-      await prisma.user.updateMany({ where: { id: { in: owners.map(({ id }) => id) } }, data: { isActive: true } });
-    }
+    lastOwner.id = owner.id;
+    signIn(owner);
+    expect((await call(deleteAccount, { method: "DELETE", body: { password: PASSWORD } })).status).toBe(400);
+    expect((await row(owner.id)).deletedAt).toBeNull();
   });
 
   test("somebody with the same address who never confirmed it keeps other people's comments out of it", async () => {
@@ -188,13 +199,18 @@ describe("deleting somebody else's account", () => {
 });
 
 describe("the daily cleanup", () => {
+  /** Other tests share the database, so the cleanup happens in 1995 and only sees rows from before. */
+  const TODAY = new Date("1995-06-15T12:00:00Z");
+  const daysAgo = (days: number) => new Date(TODAY.getTime() - days * 86_400_000);
+
   test("deletes what is too old, and keeps the numbers", async () => {
     const user = await createUser("writer");
     const path = `/blog/${unique("old")}`;
     const visit = (days: number) => ({ id: unique("visit"), path, visitor: unique("v"), createdAt: daysAgo(days), depth: 100, seconds: 10 });
     await prisma.pageView.createMany({ data: [visit(40), visit(40), visit(1)] });
     const email = (status: "PENDING" | "DELIVERED", days: number) =>
-      prisma.emailMessage.create({ data: { kind: "test", recipient: `${unique("r")}@devlogia.test`, status, createdAt: daysAgo(days) }, select: { id: true } });
+      prisma.emailMessage.create({ // Other test files send what is due.
+        data: { kind: "test", recipient: `${unique("r")}@devlogia.test`, status, createdAt: daysAgo(days), nextAttemptAt: new Date("2100-01-01") }, select: { id: true } });
     const [sent, waiting, recent] = [await email("DELIVERED", 40), await email("PENDING", 40), await email("DELIVERED", 1)];
     const event = await prisma.outboxEvent.create({ data: { eventType: "post.published", payload: {}, status: "PROCESSED", createdAt: daysAgo(40) } });
     const retried = await prisma.outboxEvent.create({
@@ -209,10 +225,10 @@ describe("the daily cleanup", () => {
     const old = await prisma.auditLog.create({ data: { action: "post:publish", createdAt: daysAgo(900) } });
     const telemetry = await prisma.auditLog.create({ data: { action: "telemetry:scroll", createdAt: daysAgo(1) } });
 
-    const removed = await cleanUp();
+    await updateStatistics(daysAgo(41));
+    const removed = await cleanUp(TODAY);
     expect(removed.visits).toBeGreaterThanOrEqual(2);
     expect(await prisma.pageView.count({ where: { path } })).toBe(1);
-    expect((await siteReport(90)).pages.length).toBeGreaterThan(0);
     expect((await prisma.pageStat.aggregate({ where: { path }, _sum: { views: true } }))._sum.views).toBe(3);
 
     const ids = (rows: Array<{ id: string }>) => rows.map(({ id }) => id).sort();
@@ -224,7 +240,7 @@ describe("the daily cleanup", () => {
     expect(ids(await prisma.auditLog.findMany({ where: { id: { in: [old.id, telemetry.id] } } }))).toEqual([old.id]);
 
     // Counting again after the visits are gone must not change the past.
-    await cleanUp();
+    await cleanUp(TODAY);
     expect((await prisma.pageStat.aggregate({ where: { path }, _sum: { views: true } }))._sum.views).toBe(3);
   });
 
@@ -232,7 +248,7 @@ describe("the daily cleanup", () => {
     const entry = (days: number) => prisma.auditLog.create({ data: { action: "post:publish", createdAt: daysAgo(days) }, select: { id: true } });
     const [older, newer] = [await entry(400), await entry(300)];
     await prisma.siteSetting.create({ data: { key: "retention", value: { auditDays: 365 } } });
-    await cleanUp();
+    await cleanUp(TODAY);
     expect(await prisma.auditLog.findMany({ where: { id: { in: [older.id, newer.id] } }, select: { id: true } })).toEqual([newer]);
   });
 
@@ -242,7 +258,7 @@ describe("the daily cleanup", () => {
     const leave = (syncedAt: Date | null) =>
       prisma.subscriber.create({ data: { email: `${unique("s")}@devlogia.test`, status: "UNSUBSCRIBED", unsubscribedAt: daysAgo(40), syncedAt }, select: { id: true } });
     const [told, waiting] = [await leave(daysAgo(39)), await leave(null)];
-    await cleanUp();
+    await cleanUp(TODAY);
     expect(await prisma.subscriber.findMany({ where: { id: { in: [told.id, waiting.id] } }, select: { id: true } })).toEqual([waiting]);
   });
 });

@@ -104,8 +104,8 @@ describe("resolveBetaModule", () => {
     ["/developers", "devportal"],
     ["/developers/sdk", "devportal"],
     ["/api/devportal/webhooks/test", "devportal"],
-    ["/internal", "devportal"],
-    ["/api/internal/reviews/1", "devportal"],
+    ["/admin/submissions", "devportal"],
+    ["/api/devportal/submissions/1/review", "devportal"],
   ])("maps %s to %s", (pathname, expected) => {
     expect(resolveBetaModule(pathname)).toBe(expected);
   });
@@ -125,7 +125,7 @@ describe("resolveBetaModule", () => {
     "/api/recommendations",
     "/admin/airflow",
     "/developersx",
-    "/internalize",
+    "/admin/submissionsx",
     "/api/webhooks/other",
     "/admin/insights",
   ])("does not gate %s", (pathname) => {

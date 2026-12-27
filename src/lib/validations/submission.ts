@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { API_KEY_SCOPES } from "@/lib/security/api-key-scopes";
 
-const manifestSchema = z.object({
+export const manifestSchema = z.object({
   name: z.string().min(1).max(191),
   version: z.string().min(1).max(32),
   entrypoint: z.string().min(1).max(512).optional(),
@@ -42,8 +42,9 @@ export const submissionUpdateSchema = z
   .refine((body) => Object.values(body).some((value) => value !== undefined), "No updatable fields provided");
 
 export const submissionReviewSchema = z.object({
-  status: z.enum(["draft", "in_review", "approved", "rejected"]),
+  status: z.enum(["draft", "approved", "rejected"]),
   badges: z.array(z.string().trim().min(1).max(50)).max(20).default([]),
   notes: z.string().max(5_000).optional(),
-  checklist: z.array(z.string().max(500)).max(50).default([]),
+  /** A decision counts for the version on screen. */
+  expectedUpdatedAt: z.iso.datetime(),
 });

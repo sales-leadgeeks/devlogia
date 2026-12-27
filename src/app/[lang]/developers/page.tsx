@@ -3,105 +3,54 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { getDeveloperDocNav } from "@/lib/devportal/docs";
 
-export default function DevelopersLandingPage() {
-  const nav = getDeveloperDocNav();
-  const featured = nav.flatMap((section) => section.items).slice(0, 3);
+const TOOLS = [
+  { href: "/developers/playground", title: "API playground", text: "Send requests from your browser and see the answers." },
+  { href: "/developers/submissions", title: "Submit a plugin", text: "Send a plugin for the catalogue and see what became of it." },
+  { href: "/developers/webhooks/tester", title: "Webhook tester", text: "Send a signed message to your server before the site does." },
+];
 
+type CardProps = { readonly href: string; readonly title: string; readonly text: string };
+
+function Card({ href, title, text }: CardProps) {
   return (
-    <div className="space-y-10">
-      <section className="rounded-2xl border border-border bg-gradient-to-br from-background via-background to-muted/40 p-10 shadow-sm">
-        <div className="max-w-3xl space-y-6">
-          <span className="inline-flex items-center rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
-            Phase 12B · Developer experience
-          </span>
-          <h1 className="text-4xl font-bold tracking-tight">
-            Build, launch, and scale on Devlogia
-          </h1>
-          <p className="text-lg text-muted-foreground">
-            Explore the beta SDK and platform APIs, OpenAPI playground,
-            in-memory submission workflow, and webhook testing tools in one
-            portal.
-          </p>
-          <div className="flex flex-wrap gap-3">
-            <Button asChild>
-              <Link href="/developers/docs/auth">Read the docs</Link>
-            </Button>
-            <Button asChild variant="outline">
-              <Link href="/developers/playground">Open API playground</Link>
-            </Button>
-          </div>
-        </div>
-      </section>
+    <li className="relative space-y-2 rounded-xl border border-border bg-card p-6 focus-within:border-foreground/40 hover:border-foreground/40">
+      <h3 className="text-base font-semibold">
+        <Link href={href} className="after:absolute after:inset-0 hover:no-underline">
+          {title}
+        </Link>
+      </h3>
+      <p className="text-sm text-muted-foreground">{text}</p>
+    </li>
+  );
+}
 
-      <section className="grid gap-6 md:grid-cols-3">
-        {featured.map((item) => (
-          <article
-            key={item.href}
-            className="flex flex-col gap-2 rounded-xl border border-border bg-background p-6 shadow-sm transition hover:-translate-y-1 hover:shadow"
-          >
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Featured doc
-            </p>
-            <h2 className="text-lg font-semibold">{item.title}</h2>
-            <p className="text-sm text-muted-foreground">{item.description}</p>
-            <Link
-              href={item.href}
-              className="mt-auto text-sm font-medium text-primary hover:underline"
-            >
-              Explore →
-            </Link>
-          </article>
-        ))}
-      </section>
-
-      <section className="grid gap-6 lg:grid-cols-2">
-        <div className="space-y-3 rounded-xl border border-border bg-muted/20 p-6">
-          <h2 className="text-xl font-semibold">Submission workflow</h2>
-          <p className="text-sm text-muted-foreground">
-            Exercise the current in-memory plugin/extension submission and
-            review prototype before persistent ecosystem tables are migrated.
-          </p>
-          <ul className="space-y-2 text-sm text-muted-foreground">
-            <li>• Draft manifests and upload via the submission console.</li>
-            <li>
-              • Reviewers collaborate in the internal console with checklists
-              and notes.
-            </li>
-            <li>
-              • Review decisions stay in process memory and do not publish to a
-              production marketplace.
-            </li>
+export default function DevelopersLandingPage() {
+  return (
+    <div className="space-y-12">
+      <header className="max-w-2xl space-y-5">
+        <h1 className="text-balance text-4xl font-semibold tracking-tight">Build something that works with this site</h1>
+        <p className="text-lg leading-8 text-muted-foreground">Read and write articles through the API, hear about changes through webhooks, and put your plugin into the catalogue. This part is a beta.</p>
+        <Button asChild>
+          <Link href="/developers/docs/auth">Start with an API key</Link>
+        </Button>
+      </header>
+      {getDeveloperDocNav().map(({ title, items }) => (
+        <section key={title} aria-label={title} className="space-y-4">
+          <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
+          <ul className="grid gap-4 md:grid-cols-2">
+            {items.map((item) => (
+              <Card key={item.href} href={item.href} title={item.title} text={item.description} />
+            ))}
           </ul>
-          <div className="flex gap-3">
-            <Button asChild size="sm">
-              <Link href="/developers/submissions">Partner console</Link>
-            </Button>
-            <Button asChild size="sm" variant="outline">
-              <Link href="/internal/reviews">Review console</Link>
-            </Button>
-          </div>
-        </div>
-        <div className="space-y-3 rounded-xl border border-border bg-muted/20 p-6">
-          <h2 className="text-xl font-semibold">Telemetry & tooling</h2>
-          <p className="text-sm text-muted-foreground">
-            Track key metrics like <code>playground_requests</code>,{" "}
-            <code>submission_created</code>, and{" "}
-            <code>rate_limit_block_count</code> across the portal. Use the
-            webhook tester to validate signatures before going live.
-          </p>
-          <ul className="space-y-2 text-sm text-muted-foreground">
-            <li>• Sandbox API playground with automatic bearer tokens.</li>
-            <li>• Signed webhook tester with nonce-based replay guard.</li>
-          </ul>
-          <div className="flex gap-3">
-            <Button asChild size="sm">
-              <Link href="/developers/playground">Launch playground</Link>
-            </Button>
-            <Button asChild size="sm" variant="outline">
-              <Link href="/developers/webhooks/tester">Test webhooks</Link>
-            </Button>
-          </div>
-        </div>
+        </section>
+      ))}
+      <section aria-label="Tools" className="space-y-4">
+        <h2 className="text-xl font-semibold tracking-tight">Tools</h2>
+        <ul className="grid gap-4 md:grid-cols-2">
+          {TOOLS.map((tool) => (
+            <Card key={tool.href} {...tool} />
+          ))}
+        </ul>
       </section>
     </div>
   );

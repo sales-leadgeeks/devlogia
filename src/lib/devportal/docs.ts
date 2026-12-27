@@ -12,233 +12,217 @@ export type DeveloperDoc = {
 const docs: DeveloperDoc[] = [
   {
     slug: ["auth"],
-    title: "Authentication & Access",
-    description:
-      "Exercise the beta playground with short-lived sandbox tokens.",
+    title: "API keys",
+    description: "Create a key, choose what it may do, and send it with your requests.",
     category: "Getting started",
     order: 1,
     content: `
-# Authentication
+# API keys
 
-The current developer portal is beta. Use the [sandbox token minting endpoint](/developers/playground) to exercise the playground, then verify authentication on each target API route before integrating.
+Published articles and pages can be read without a key. Everything else needs one.
 
-<Callout title="Local development" type="info">
-  Configure \`DEVPORTAL_SANDBOX_API_KEY\` for the playground. The route validates a supplied \`X-Devportal-Sandbox-Key\`; returned random tokens expire after one hour and are not persisted.
-</Callout>
+## Create a key
 
-## Sandbox token flow
+An administrator creates keys in the console under **API keys**. A key acts for the account that created it, so it can never do more than that person. The secret is shown once; the site only keeps a hash of it.
 
-<CodeSnippet
-  title="Minting a sandbox token"
-  tabs={[
-    {
-      id: "ts",
-      label: "TypeScript",
-      language: "ts",
-      code: 'import fetch from "node-fetch";\n\nconst response = await fetch("/api/devportal/playground/token", {\n  method: "POST",\n  headers: { "X-Devportal-Sandbox-Key": process.env.DEVPORTAL_SANDBOX_API_KEY! },\n});\n\nconst { token } = await response.json();\n'
-    },
-    {
-      id: "js",
-      label: "JavaScript",
-      language: "js",
-      code: 'fetch("/api/devportal/playground/token", {\n  method: "POST",\n  headers: { "X-Devportal-Sandbox-Key": window.DEVPORTAL_SANDBOX_API_KEY },\n}).then((res) => res.json());\n'
-    },
-    {
-      id: "curl",
-      label: "cURL",
-      language: "bash",
-      code: 'curl -X POST -H "X-Devportal-Sandbox-Key: $DEVPORTAL_SANDBOX_API_KEY" https://devlogia.app/api/devportal/playground/token\n'
-    }
-  ]}
-/>
+## Send it
 
-Tokens expire after 1 hour. The repository does not currently implement OAuth authorize/token routes, and the sandbox token is not a production tenant credential. Production ecosystem authentication remains future work.
+\`\`\`bash
+curl -H "Authorization: Bearer $DEVLOGIA_API_KEY" "https://blog.example.com/api/analytics?days=7"
+\`\`\`
+
+\`\`\`ts
+const response = await fetch("https://blog.example.com/api/analytics?days=7", {
+  headers: { Authorization: "Bearer " + apiKey },
+});
+const report = await response.json();
+\`\`\`
+
+## What a key may do
+
+| Scope | What for |
+| --- | --- |
+| posts:read | Drafts and other articles that the account may see |
+| posts:write | Create and change articles |
+| analytics:read | Visits, reading and referrers |
+| ai:use | The AI tools, within the limit of the account |
+| webhooks:trigger | Refresh cached pages, send a webhook again |
+| federation:sync | Ask the federation index |
+
+## When something goes wrong
+
+Errors are JSON with a text for people in \`error\` and a stable name in \`code\`. When the input was refused, \`issues\` says what is wrong with each field. After a 429, wait as long as the header \`Retry-After\` says.
 `,
   },
   {
     slug: ["sdk"],
     title: "TypeScript SDK",
-    description:
-      "Inspect the beta typed client and its current route compatibility.",
+    description: "A typed client for the routes that accept API keys.",
     category: "Getting started",
     order: 2,
     content: `
 # TypeScript SDK
 
-The beta \`@devlogia/sdk\` package exposes feed, insights, federation, auth, and AI clients. Build it from this repository and verify route compatibility before use.
+The package \`@devlogia/sdk\` is in the repository of this software and is a beta. Build it with \`pnpm sdk:build\`.
 
-\`\`\`bash
-pnpm add @devlogia/sdk
+## Read and write articles
+
+\`\`\`ts
+import { DevlogiaSDK } from "@devlogia/sdk";
+
+const sdk = new DevlogiaSDK({
+  baseUrl: "https://blog.example.com",
+  token: apiKey,
+});
+
+for await (const post of sdk.posts.all()) {
+  console.log(post.title, post.url);
+}
+
+const draft = await sdk.posts.create({ title: "Hello", contentMdx: "First words" });
 \`\`\`
 
-## Initialising the client
+## Everything it can do
 
-<CodeSnippet
-  title="SDK client"
-  tabs={[
-    {
-      id: "ts",
-      label: "TypeScript",
-      language: "ts",
-      code: 'import { DevlogiaSDK } from "@devlogia/sdk";\n\nconst client = new DevlogiaSDK({\n  token: process.env.SDK_PUBLISH_TOKEN!,\n  baseUrl: "http://localhost:3001",\n});\n\nconst extensions = await client.ai.listExtensions({ tenantId: "tenant_123" });\n'
-    },
-    {
-      id: "js",
-      label: "JavaScript",
-      language: "js",
-      code: 'const { DevlogiaSDK } = require("@devlogia/sdk");\n\nconst client = new DevlogiaSDK({ token: process.env.SDK_PUBLISH_TOKEN });\nclient.federation.query({ query: "publishing" }).then(console.log);\n'
-    },
-    {
-      id: "curl",
-      label: "cURL",
-      language: "bash",
-      code: 'curl -X POST -H "Authorization: Bearer $SDK_PUBLISH_TOKEN" -H "Content-Type: application/json" -d \'{"query":"publishing"}\' https://devlogia.app/api/federation/query\n'
-    }
-  ]}
-/>
+- \`posts\`: list, all, get, search, create, update
+- \`pages\`: list
+- \`analytics\`: report
+- \`ai\`: write, improve, outline, describe, translate
+- \`webhooks\`: refreshPages, replay
+- \`federation\`: query
+- \`verifyWebhookSignature\`: checks webhooks that you receive
 
-## Compatibility note
-
-The SDK is ahead of stable CMS routes: feed, insights, and auth modules currently target paths that are not implemented under those exact names. Federation targets \`/api/federation/query\`; AI targets beta routes backed by models that may not be migrated. The SDK does not export a webhook verifier. See \`docs/SDK_GUIDE.md\` in the repository for the current mismatch inventory.
+A request that fails throws a \`DevlogiaError\` with \`status\`, \`code\` and \`issues\`.
 `,
   },
   {
     slug: ["plugin", "api"],
-    title: "Plugin API",
-    description:
-      "Prototype plugin manifests and the in-memory review workflow.",
+    title: "Plugins",
+    description: "Describe a plugin and get it into the catalogue.",
     category: "Build integrations",
     order: 1,
     content: `
-# Plugin API
+# Plugins
 
-Plugins can render components inside the Devlogia editor, dashboard, or analytics views. Each plugin declares capabilities in a manifest file.
+A plugin runs on your own server. It uses the [API](/developers/docs/auth) to read and change articles, and [webhooks](/developers/docs/webhooks) to hear about changes. It does not run inside this site.
 
-## Manifest schema
+## The manifest
 
-<CodeSnippet
-  title="plugin.devlogia.json"
-  tabs={[
-    {
-      id: "ts",
-      label: "JSON",
-      language: "json",
-      code: '{\n  "name": "devlogia-sample-plugin",\n  "version": "1.0.0",\n  "capabilities": ["editor", "analytics"],\n  "webhooks": ["submission.updated"],\n  "permissions": ["content:read", "content:write"]\n}\n'
-    }
-  ]}
-/>
+\`\`\`json
+{
+  "name": "Release notes",
+  "version": "1.0.0",
+  "entrypoint": "https://plugin.example.com/hook"
+}
+\`\`\`
 
-## Submission lifecycle
+The name and the version are required.
 
-1. Draft your manifest locally.
-2. Upload via the [submission console](/developers/submissions).
-3. Wait for review feedback on the [internal console](/internal/reviews).
-4. Inspect the review decision in the prototype console.
+## From an idea to the catalogue
 
-Submission/review records currently use an in-memory store; they are lost on restart and do not publish to a marketplace. Use the Webhook Tester to validate \`submission.updated\` payload delivery during prototype review cycles.
+1. Send the repository, the manifest and the scopes you need on the page [Submit a plugin](/developers/submissions).
+2. An administrator looks at it. They may ask for changes and tell you why.
+3. When it is approved, everybody finds it in the catalogue. A new version goes through a review again.
 `,
   },
   {
-    slug: ["ai", "extensions"],
-    title: "AI Extensions",
-    description:
-      "Inspect the beta AI-extension API and its migration requirements.",
+    slug: ["webhooks"],
+    title: "Webhooks",
+    description: "Hear about published and changed articles, and check that a message is real.",
     category: "Build integrations",
     order: 2,
     content: `
-# AI Extensions
+# Webhooks
 
-AI extensions augment author workflows with summarisation, rewriting, and federation insights. Each extension specifies a runtime and required scopes.
+The site sends a POST request when something is published, changed or taken offline. The people who run it add your address to the setting \`WEBHOOKS_OUTBOUND_URLS\`.
 
-## Defining an extension
+## What you get
 
-<CodeSnippet
-  title="extension.config.ts"
-  tabs={[
+The body is JSON. The headers say what happened:
+
+- \`X-Devlogia-Event\`: for example \`post.published\`
+- \`X-Devlogia-Event-Id\`: the same for every attempt, so that you can ignore duplicates
+- \`X-Devlogia-Timestamp\`: seconds since 1970
+- \`X-Devlogia-Signature\`: proves that the message comes from the site
+
+Answer with any status from 200 to 299 within ten seconds. Otherwise the site tries again later, with longer and longer breaks.
+
+## Check the signature
+
+\`\`\`ts
+import { verifyWebhookSignature } from "@devlogia/sdk";
+
+export async function POST(request: Request) {
+  const body = await request.text();
+  const isReal = await verifyWebhookSignature(
     {
-      id: "ts",
-      label: "TypeScript",
-      language: "ts",
-      code: 'const extension = await client.ai.createExtension({\n  tenantId: "tenant_123",\n  name: "Editorial helper",\n  provider: "openai",\n  model: "gpt-4o-mini",\n  capability: "writer",\n});\n'
-    }
-  ]}
-/>
-
-The package does not currently export \`defineExtension\` or an \`@devlogia/sdk/extensions\` entry point. Extension persistence depends on beta tables that are not covered by the checked-in migrations.
-
-## Usage metrics
-
-Monitor \`playground_requests\`, \`submission_created\`, and \`submission_approval_rate\` metrics in the telemetry dashboard to gauge adoption.
-`,
-  },
-  {
-    slug: ["billing"],
-    title: "Billing & Monetisation",
-    description:
-      "Review the beta Stripe route foundation and release constraints.",
-    category: "Operate",
-    order: 1,
-    content: `
-# Billing
-
-Billing routes and Stripe helpers exist as beta foundation code. Billing, product, order, revenue-split, and payout models are not covered by the checked-in migrations, so this flow is not part of the stable CMS release.
-
-## Checkout session
-
-<CodeSnippet
-  title="Create checkout"
-  tabs={[
-    {
-      id: "ts",
-      label: "TypeScript",
-      language: "ts",
-      code: 'const response = await fetch("/api/billing/checkout", {\n  method: "POST",\n  headers: { "Content-Type": "application/json" },\n  body: JSON.stringify({ productId: "prod_123", returnUrl: "https://example.com/success" }),\n});\n'
+      body,
+      timestamp: request.headers.get("x-devlogia-timestamp"),
+      signature: request.headers.get("x-devlogia-signature"),
     },
-    {
-      id: "curl",
-      label: "cURL",
-      language: "bash",
-      code: 'curl -X POST https://api.devlogia.app/billing/checkout -H "Authorization: Bearer $DEVLOGIA_TOKEN" -d \'{"productId":"prod_123","returnUrl":"https://example.com/success"}\'\n'
-    }
-  ]}
-/>
+    secret,
+  );
+  if (!isReal) {
+    return new Response("Wrong signature", { status: 401 });
+  }
+  const event = JSON.parse(body);
+  return new Response(null, { status: 204 });
+}
+\`\`\`
 
-The current SDK has no \`billing\` module. Do not promise settlement cadence or payouts until migrations, entitlement checks, Stripe lifecycle E2E coverage, and reconciliation operations are complete.
+Without the SDK: the signature is \`v1=\` and the HMAC-SHA256 of the timestamp, a dot and the body, in hexadecimal. Refuse messages that are older than five minutes.
+
+## Try it
+
+The [webhook tester](/developers/webhooks/tester) sends a signed message to an address of yours.
 `,
   },
   {
     slug: ["federation"],
-    title: "Federation & Webhooks",
-    description:
-      "Federate content across the Devlogia network and validate webhook signatures.",
-    category: "Operate",
-    order: 2,
+    title: "Federation",
+    description: "Share an index of articles with other sites.",
+    category: "Build integrations",
+    order: 3,
     content: `
-# Federation & Webhooks
+# Federation
 
-Federation lets you broadcast updates to partner tenants via signed webhook events.
+Sites that share an index can show each other's articles. The index is a server of its own that you or somebody else runs. This site speaks a small protocol with it.
 
-## Testing webhooks
+## Sending articles
 
-Use the [Webhook Tester](/developers/webhooks/tester) to send signed payloads to your staging endpoint. The tester applies replay protection using the \`WEBHOOK_REPLAY_TTL_SEC\` window.
+Every half hour the site sends \`POST /ingest\` with its public articles: title, summary, address, tags and language. Drafts are never sent.
 
-<CodeSnippet
-  title="Webhook handler"
-  tabs={[
-    {
-      id: "ts",
-      label: "TypeScript",
-      language: "ts",
-      code: 'export async function handler(request: Request) {\n  const body = await request.text();\n  const signature = request.headers.get("x-devlogia-signature");\n  const timestamp = request.headers.get("x-devlogia-timestamp");\n  const nonce = request.headers.get("x-devlogia-nonce");\n\n  // Recompute HMAC-SHA256 over the exact body with WEBHOOK_SIGNING_KEY,\n  // compare signatures timing-safely, and reject stale or repeated nonces.\n  return new Response(null, { status: signature && timestamp && nonce ? 204 : 400 });\n}\n'
-    }
-  ]}
-/>
+## Asking for articles
 
-The current SDK does not export a webhook verifier. The tester signs the serialized envelope with HMAC-SHA256 and sends signature, timestamp, and nonce headers; receiver-side verification remains the integrator's responsibility.
+The site sends \`POST /query\` with \`query\`, \`tags\`, \`limit\` and its own name in \`tenant\`. The index answers with \`items\`, each with \`postId\`, \`slug\`, \`tenantSlug\`, \`title\`, and if it can \`url\`, \`summary\`, \`tags\` and \`score\`.
 
-## Federation query
+## Asking this site
 
-The beta SDK federation module posts to \`/api/federation/query\`. It depends on federation data/models that are not in the stable CMS migration scope.
+Other programs ask \`POST /api/federation/query\` on this site. They need a key with the scope \`federation:sync\` and have to sign the request with RSA-SHA256. The method \`federation.query\` of the [SDK](/developers/docs/sdk) does both.
+`,
+  },
+  {
+    slug: ["billing"],
+    title: "Marketplace",
+    description: "How plugins are sold and who gets the money.",
+    category: "Operate",
+    order: 1,
+    content: `
+# Marketplace
+
+Payments go through Stripe. The site never sees a card.
+
+## From the button to the money
+
+1. A manager opens the marketplace in the console and buys a plugin for their organization. Stripe shows the payment page.
+2. Stripe tells the site about the payment. The order is recorded and the plugin counts as installed.
+3. The author gets their share. With a connected Stripe account it is transferred with the payment. Without one, it waits until they connect.
+
+When a payment is returned, the plugin is no longer installed.
+
+## Setting it up
+
+Set \`BILLING_PROVIDER=stripe\`, \`STRIPE_SECRET_KEY\` and \`STRIPE_WEBHOOK_SECRET\`. In Stripe, register the address \`/api/webhooks/stripe\` for the events the operations guide lists. Try everything with test keys first.
 `,
   },
 ];
@@ -318,19 +302,4 @@ export function extractDocHeadings(content: string) {
     .filter((entry): entry is { id: string; title: string; level: number } =>
       Boolean(entry),
     );
-}
-
-export function listDocInternalLinks() {
-  const linkPattern = /\[.+?\]\((\/developers\/docs\/[^)]+)\)/g;
-  const entries: Array<{ from: string; to: string }> = [];
-
-  for (const doc of developerDocs) {
-    const href = `/developers/docs/${doc.slug.join("/")}`;
-    let match: RegExpExecArray | null;
-    while ((match = linkPattern.exec(doc.content))) {
-      entries.push({ from: href, to: match[1] });
-    }
-  }
-
-  return entries;
 }

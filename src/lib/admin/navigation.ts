@@ -44,6 +44,7 @@ export const ADMIN_NAVIGATION: readonly AdminNavGroup[] = [
       { href: "/admin/workspaces", label: "Workspaces", action: "workspace:view", module: "workspaces" },
       { href: "/admin/federation", label: "Federation", action: "federation:view", module: "federation" },
       { href: "/admin/ai/extensions", label: "AI extensions", action: "ai:extensions:view", module: "extensions" },
+      { href: "/admin/submissions", label: "Plugin reviews", action: "submission:review", module: "devportal" },
       { href: "/admin/marketplace/revenue", label: "Revenue", action: "billing:view", module: "marketplace" },
       { href: "/admin/system", label: "System", action: "system:view" },
       { href: "/admin/import", label: "Import and export", action: "content:import" },

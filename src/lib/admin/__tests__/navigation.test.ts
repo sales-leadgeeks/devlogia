@@ -8,7 +8,7 @@ import type { Role } from "@/lib/rbac";
 const PAGES = path.resolve("src/app/admin/(console)/(overview)");
 const entries = ADMIN_NAVIGATION.flatMap(({ entries }) => entries);
 /** Reached from another page, not from the navigation. */
-const LINKED_ELSEWHERE = ["/admin/account"];
+const LINKED_ELSEWHERE = ["/admin/account", "/admin/workspaces/[id]"];
 
 const linksOf = (role: Role) =>
   adminNavigationFor({ id: "u1", role, isActive: true }).flatMap(({ items }) => items.map(({ href }) => href));

@@ -4,31 +4,23 @@ import { notFound } from "next/navigation";
 import { DocsTableOfContents } from "@/components/devportal/DocsTableOfContents";
 import { extractDocHeadings, findDeveloperDoc, developerDocs } from "@/lib/devportal/docs";
 import { renderMdx } from "@/lib/mdx";
-import { buildMetadata } from "@/lib/seo";
+import { buildAlternates, buildMetadata } from "@/lib/seo";
 
 export function generateStaticParams() {
   return developerDocs.map((doc) => ({ slug: doc.slug }));
 }
 
-type PageProps = {
-  params: { slug?: string[] };
-};
+type PageProps = { readonly params: Promise<{ slug: string[] }> };
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-  const doc = findDeveloperDoc(params.slug ?? []);
-  if (!doc) {
-    return buildMetadata({ title: "Developer doc not found" });
-  }
-
-  return buildMetadata({
-    title: `${doc.title} · Devlogia Developer Docs`,
-    description: doc.description,
-    alternates: { canonical: `https://devlogia.app/developers/docs/${doc.slug.join("/")}` },
-  });
+  const doc = findDeveloperDoc((await params).slug);
+  return doc
+    ? buildMetadata({ title: doc.title, description: doc.description, alternates: buildAlternates(`/developers/docs/${doc.slug.join("/")}`, "en", ["en"]) })
+    : buildMetadata({ title: "Guide not found" });
 }
 
 export default async function DeveloperDocPage({ params }: PageProps) {
-  const doc = findDeveloperDoc(params.slug ?? []);
+  const doc = findDeveloperDoc((await params).slug);
   if (!doc) {
     notFound();
   }

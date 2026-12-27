@@ -155,6 +155,7 @@ model User {
   workspaceMemberships WorkspaceMember[]
   presenceStates       PresenceState[]
   createdWorkspaces    Workspace[]       @relation("WorkspaceCreator")
+  submissions          PluginSubmission[]
   bookmarks            Bookmark[]
   apiKeys              ApiKey[]
 }
@@ -846,6 +847,38 @@ model Plugin {
   products          Product[]
 
   @@index([publisherTenantId])
+}
+
+enum SubmissionStatus {
+  IN_REVIEW
+  /// The author has to change something first.
+  DRAFT
+  APPROVED
+  REJECTED
+}
+
+/// A plugin somebody wants to have in the catalogue.
+model PluginSubmission {
+  id         String           @id @default(cuid()) @db.VarChar(191)
+  ownerId    String           @db.VarChar(191)
+  owner      User             @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  repoUrl    String           @db.VarChar(512)
+  version    String           @db.VarChar(32)
+  /// JSON, as the author typed it.
+  manifest   String           @db.MediumText
+  scopes     Json
+  badges     Json
+  status     SubmissionStatus @default(IN_REVIEW)
+  notes      String?          @db.Text
+  reviewerId String?          @db.VarChar(191)
+  decidedAt  DateTime?
+  /// The entry in the catalogue, once it was approved.
+  pluginId   String?          @db.VarChar(191)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  @@index([ownerId, createdAt])
+  @@index([status, createdAt])
 }
 
 model PluginInstall {

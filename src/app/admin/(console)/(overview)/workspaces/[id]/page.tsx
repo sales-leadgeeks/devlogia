@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { DatabaseNotice } from "@/components/admin/DatabaseNotice";
+import { CursorNav } from "@/components/admin/list-controls";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { WorkspaceMembers } from "@/components/admin/workspaces/WorkspaceMembers";
 import { WorkspaceSettings } from "@/components/admin/workspaces/WorkspaceSettings";
@@ -11,11 +12,13 @@ import { HttpError } from "@/lib/api/errors";
 import { requirePageAccess } from "@/lib/auth/page-guard";
 import { isDatabaseEnabled } from "@/lib/prisma";
 import { buildMetadata } from "@/lib/seo";
-import { canManageWorkspace, getWorkspace } from "@/lib/workspaces";
+import { getWorkspace, listMembers } from "@/lib/workspaces";
 
 export const metadata: Metadata = buildMetadata({ title: "Workspace" });
 
-export default async function WorkspacePage({ params }: { readonly params: Promise<{ id: string }> }) {
+type PageProps = { readonly params: Promise<{ id: string }>; readonly searchParams: Promise<{ cursor?: string }> };
+
+export default async function WorkspacePage({ params, searchParams }: PageProps) {
   const { user } = await requirePageAccess("workspace:view");
   if (!isDatabaseEnabled) {
     return <DatabaseNotice title="Workspace unavailable" />;
@@ -26,7 +29,8 @@ export default async function WorkspacePage({ params }: { readonly params: Promi
     }
     throw error;
   });
-  const canManage = canManageWorkspace(user, workspace);
+  const { cursor } = await searchParams;
+  const { members, nextCursor } = await listMembers(user, workspace.id, { cursor, limit: 50 });
 
   return (
     <div className="space-y-8">
@@ -38,10 +42,11 @@ export default async function WorkspacePage({ params }: { readonly params: Promi
       <WorkspaceMembers
         workspaceId={workspace.id}
         currentUserId={user.id}
-        canManage={canManage}
-        members={workspace.members.map(({ role, user: member }) => ({ userId: member.id, name: member.name, email: accountLabel(member)!, role }))}
+        canManage={workspace.canManage}
+        members={members.map(({ role, user: member }) => ({ userId: member.id, name: member.name, email: accountLabel(member)!, role }))}
       />
-      {canManage ? <WorkspaceSettings id={workspace.id} name={workspace.name} /> : null}
+      <CursorNav cursor={cursor ?? null} nextCursor={nextCursor} href={(filters) => `/admin/workspaces/${workspace.id}?${new URLSearchParams(filters)}`} />
+      {workspace.canManage ? <WorkspaceSettings id={workspace.id} name={workspace.name} /> : null}
     </div>
   );
 }

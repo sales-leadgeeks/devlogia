@@ -34,6 +34,7 @@ const tablesOf = (userId: string, email: string | null): Tables => {
     aiRequests: (page) => prisma.aIAuditLog.findMany({ ...page, where: { userId }, select: { id: true, task: true, promptExcerpt: true, ...when } }),
     workspaces: (page) =>
       prisma.workspaceMember.findMany({ ...page, where: { userId }, select: { id: true, role: true, workspace: { select: { name: true } } } }),
+    pluginSubmissions: (page) => prisma.pluginSubmission.findMany({ ...page, where: { ownerId: userId } }),
     activity: (page) => prisma.auditLog.findMany({ ...page, where: { userId }, select: { id: true, action: true, targetId: true, meta: true, ...when } }),
   };
 };

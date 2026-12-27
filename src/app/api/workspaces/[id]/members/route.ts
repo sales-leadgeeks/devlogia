@@ -2,12 +2,12 @@ import { z } from "zod";
 
 import { route } from "@/lib/api/handler";
 import { emailSchema } from "@/lib/validations/account";
-import { idParams, idSchema } from "@/lib/validations/common";
-import { addMember, changeMember, getWorkspace, removeMember } from "@/lib/workspaces";
+import { idParams, idSchema, pageQuery } from "@/lib/validations/common";
+import { addMember, changeMember, listMembers, removeMember } from "@/lib/workspaces";
 
 const roleSchema = z.enum(["OWNER", "EDITOR", "VIEWER"]);
 
-export const GET = route({ access: "workspace:view", params: idParams }, async ({ user, params: { id } }) => ({ members: (await getWorkspace(user, id)).members }));
+export const GET = route({ access: "workspace:view", params: idParams, query: z.object(pageQuery) }, ({ user, params: { id }, query }) => listMembers(user, id, query));
 
 export const POST = route(
   {

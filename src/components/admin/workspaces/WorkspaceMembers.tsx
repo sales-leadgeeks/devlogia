@@ -35,7 +35,7 @@ function usePresentMembers(workspaceId: string) {
     const load = () => {
       if (document.visibilityState === "visible") {
         fetchJson<{ present: MemberPresence[] }>(`/api/workspaces/${workspaceId}/presence`, { signal: controller.signal }).then(
-          (answer) => setPresent(new Map(answer.present.map(({ userId, state }) => [userId, state]))),
+          (answer) => setPresent(new Map((answer.present ?? []).map(({ userId, state }) => [userId, state]))),
           () => undefined,
         );
       }

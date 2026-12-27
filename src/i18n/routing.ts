@@ -11,7 +11,6 @@ export const OTHER_ROOTS: ReadonlySet<string> = new Set([
   "apple-icon.png",
   "icon.svg",
   "icons",
-  "internal",
   "landing",
   "maintenance",
   "manifest.webmanifest",

@@ -46,27 +46,34 @@ export async function listWorkspaces(actor: Actor, { tenantId, search, cursor, l
   return { workspaces: items, nextCursor };
 }
 
-/** A workspace with its members. It does not exist for people who do not belong to it. */
+/** A workspace and what the actor is in it. It does not exist for people who do not belong to it. */
 export async function getWorkspace(actor: Actor, id: string) {
   const workspace = await prisma.workspace.findFirst({
     where: { AND: [{ id }, visibleTo(actor)] },
-    select: { ...workspaceSelect, members: { orderBy: { joinedAt: "asc" }, take: 500, select: memberSelect } },
+    select: { ...workspaceSelect, members: { where: { userId: actor.id }, select: { role: true } } },
   });
   if (!workspace) {
     throw notFound("Workspace not found");
   }
-  return workspace;
+  const { members, ...details } = workspace;
+  // Managers of the site and owners of the workspace change it.
+  return { ...details, canManage: can(actor, "workspace:manage") || members[0]?.role === "OWNER" };
 }
 
-export type WorkspaceDetails = Awaited<ReturnType<typeof getWorkspace>>;
-
-/** Managers of the site and owners of the workspace change it. */
-export const canManageWorkspace = (actor: Actor, { members }: Pick<WorkspaceDetails, "members">) =>
-  can(actor, "workspace:manage") || members.some(({ user, role }) => user.id === actor.id && role === "OWNER");
+export async function listMembers(actor: Actor, id: string, { cursor, limit }: { readonly cursor?: string; readonly limit: number }) {
+  await getWorkspace(actor, id);
+  const { items, nextCursor } = await findPage({
+    cursor,
+    limit,
+    sortBy: "joinedAt",
+    find: ({ where, ...page }) => prisma.workspaceMember.findMany({ ...page, where: { AND: [where, { workspaceId: id }] }, select: memberSelect }),
+  });
+  return { members: items, nextCursor };
+}
 
 async function loadManaged(actor: Actor, id: string) {
   const workspace = await getWorkspace(actor, id);
-  if (!canManageWorkspace(actor, workspace)) {
+  if (!workspace.canManage) {
     throw forbidden("Only owners of this workspace can change it.");
   }
   return workspace;
@@ -134,17 +141,17 @@ export async function addMember(actor: Actor, id: string, { email, userId, role 
 }
 
 /** Somebody has to be able to manage the workspace when no manager of the site is around. */
-function assertKeepsOwner({ members }: WorkspaceDetails, userId: string) {
-  const owners = members.filter(({ role }) => role === "OWNER");
-  if (owners.length === 1 && owners[0].user.id === userId) {
+async function assertKeepsOwner(workspaceId: string, userId: string) {
+  const owners = await prisma.workspaceMember.findMany({ where: { workspaceId, role: "OWNER" }, take: 2, select: { userId: true } });
+  if (owners.length === 1 && owners[0].userId === userId) {
     throw conflict("A workspace needs an owner. Make somebody else the owner first.");
   }
 }
 
 export async function changeMember(actor: Actor, id: string, userId: string, role: WorkspaceRole) {
-  const workspace = await loadManaged(actor, id);
+  await loadManaged(actor, id);
   if (role !== "OWNER") {
-    assertKeepsOwner(workspace, userId);
+    await assertKeepsOwner(id, userId);
   }
   const { count } = await prisma.workspaceMember.updateMany({ where: { workspaceId: id, userId }, data: { role } });
   if (count === 0) {
@@ -155,8 +162,8 @@ export async function changeMember(actor: Actor, id: string, userId: string, rol
 
 /** Owners remove others, and everybody can leave. */
 export async function removeMember(actor: Actor, id: string, userId: string) {
-  const workspace = userId === actor.id ? await getWorkspace(actor, id) : await loadManaged(actor, id);
-  assertKeepsOwner(workspace, userId);
+  await (userId === actor.id ? getWorkspace(actor, id) : loadManaged(actor, id));
+  await assertKeepsOwner(id, userId);
   const { count } = await prisma.workspaceMember.deleteMany({ where: { workspaceId: id, userId } });
   if (count === 0) {
     throw notFound("Member not found");
@@ -168,10 +175,8 @@ export type MemberPresence = { readonly userId: string; readonly state: "writing
 
 /** Which members are writing something right now, and which are looking at the workspace. */
 export async function presentMembers(actor: Actor, id: string): Promise<MemberPresence[]> {
-  const { members } = await getWorkspace(actor, id);
-  const places = await whereAre(members.map(({ user }) => user.id));
-  return members.flatMap(({ user }) => {
-    const found = places.get(user.id);
-    return found ? [{ userId: user.id, state: found.state === "editing" ? ("writing" as const) : ("here" as const) }] : [];
-  });
+  await getWorkspace(actor, id);
+  const members = await prisma.workspaceMember.findMany({ where: { workspaceId: id }, take: 1_000, select: { userId: true } });
+  const places = await whereAre(members.map(({ userId }) => userId));
+  return Array.from(places, ([userId, { state }]) => ({ userId, state: state === "editing" ? "writing" : "here" }));
 }

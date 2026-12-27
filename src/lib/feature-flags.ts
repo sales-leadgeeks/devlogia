@@ -29,7 +29,7 @@ export const BETA_MODULE_PATHS: Record<BetaModule, readonly string[]> = {
     "/api/ai/extensions",
     "/api/ai/usage",
   ],
-  devportal: ["/developers", "/api/devportal", "/internal", "/api/internal"],
+  devportal: ["/developers", "/api/devportal", "/admin/submissions"],
 };
 
 const knownModules = new Set<string>(BETA_MODULES);
