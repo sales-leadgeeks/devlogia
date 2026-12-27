@@ -40,9 +40,38 @@ The application itself also requires `NEXTAUTH_URL` and a strong `NEXTAUTH_SECRE
 
 Leave beta platform integrations disabled unless they are explicitly being tested in a non-production environment.
 
+## Docker
+
+`docker-compose.yml` runs the whole site on one machine: MySQL, Redis, the migrations, the site and a scheduler for its [jobs](OPERATIONS.md#jobs).
+
+1. Write `.env`, starting from `.env.production.example`. The site does not start without `NEXTAUTH_SECRET`, `NEXTAUTH_URL` and `NEXT_PUBLIC_APP_URL` (both the public address), and `CRON_SECRET`. Add `MYSQL_PASSWORD` and `MYSQL_ROOT_PASSWORD`; they count when the volume is created. `DATABASE_URL` and `REDIS_URL` are set by the compose file.
+2. Build and start:
+
+   ```bash
+   NEXT_PUBLIC_GIT_SHA=$(git rev-parse HEAD) docker compose --profile app up --detach --build
+   ```
+
+3. Create the first account. The password needs at least 16 characters:
+
+   ```bash
+   docker compose --profile app run --rm -e SEED_SUPERADMIN_EMAIL=you@example.com -e SEED_SUPERADMIN_PASSWORD='…' migrate node_modules/.bin/tsx prisma/seed-production.ts
+   ```
+
+4. Put a proxy with HTTPS in front of `127.0.0.1:3001`, and set `TRUSTED_PROXY_HOPS=1`, so that limits count visitors and not the proxy.
+
+An update is step 2 again. The migrations run before the new version starts, and they only add things, so the old version keeps working in the meantime.
+
+What to know:
+
+- The image does not contain the settings, so one image runs anywhere. The exceptions become part of the scripts or of the image optimizer and are build arguments: `NEXT_PUBLIC_SENTRY_DSN`, `NEXT_PUBLIC_SUPABASE_BUCKET`, `SUPABASE_URL`, `S3_PUBLIC_URL`, `S3_ENDPOINT` and `IMAGE_HOSTS`.
+- The container runs as the user `node` (1000). Uploads are in the volume `uploads`, unless `STORAGE_DRIVER` is `s3` or `supabase`. Back up `mysql-data` and `uploads`, see [Backup](BACKUP_RESTORE.md).
+- With several containers of the site, use `s3` or `supabase` for uploads. Each container caches pages for itself, so a change can take up to five minutes to show in the others.
+- Without compose: `docker build --tag devlogia .` and `docker build --tag devlogia-migrate --target migrate .`. Run the second one before each new version of the first, with the same `DATABASE_URL`.
+- `node scripts/docker/smoke-test.mjs --build` starts everything with empty volumes, signs in, publishes, restarts, and removes it again.
+
 ### Redis
 
-`RATE_LIMIT_REDIS_URL` (or `REDIS_URL`) backs rate limiting and webhook replay protection. `REDIS_REQUIRED` defaults to on when `VERCEL_ENV=production`, which covers our hosting (production runs on Vercel). A production deployment that does **not** run on Vercel must set `REDIS_REQUIRED=true` explicitly. When required Redis is missing, the app logs an error at startup and `/api/health` reports `redis: error` (overall `degraded`). It keeps serving with per-instance in-memory limits; `/api/ready` does not check Redis. After any Redis connect or command error, a circuit breaker skips Redis for `REDIS_RETRY_COOLDOWN_MS` (default 45000 ms).
+`RATE_LIMIT_REDIS_URL` (or `REDIS_URL`) backs rate limiting and webhook replay protection. `REDIS_REQUIRED` defaults to on when `VERCEL_ENV=production`, and the compose file sets it. Other hosts have to set `REDIS_REQUIRED=true` themselves. When required Redis is missing, the app logs an error at startup and `/api/health` reports `redis: error` (overall `degraded`). It keeps serving with per-instance in-memory limits; `/api/ready` does not check Redis. After any Redis connect or command error, a circuit breaker skips Redis for `REDIS_RETRY_COOLDOWN_MS` (default 45000 ms).
 
 ## Staging Deployment
 

@@ -1,14 +1,88 @@
+# pnpm db:up                                    MySQL for development
+# docker compose --profile app up --detach      the whole site, see "Docker" in docs/DEPLOYMENT.md
+#
+# The site reads .env, or the file in ENV_FILE. MYSQL_ROOT_PASSWORD and MYSQL_PASSWORD count when the volume is created.
 services:
   mysql:
-    image: mysql:8
+    image: mysql:8.4
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: root
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
       MYSQL_DATABASE: devlogia
-    command: ["mysqld", "--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci", "--mysql-native-password=ON"]
-    ports:
-      - "3306:3306"
-    volumes:
-      - mysql-data:/var/lib/mysql
+      MYSQL_USER: devlogia
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-devlogia}
+    command: ["mysqld", "--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    # Only this computer. The site uses the internal network.
+    ports: ["127.0.0.1:${MYSQL_PORT:-3306}:3306"]
+    volumes: ["mysql-data:/var/lib/mysql"]
+    healthcheck:
+      # Over TCP, because the server that sets up a new volume only listens on its socket.
+      test: ["CMD-SHELL", 'mysqladmin ping --host 127.0.0.1 --user root --password="$$MYSQL_ROOT_PASSWORD" --silent']
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
+  redis:
+    profiles: [app]
+    image: redis:7-alpine
+    restart: unless-stopped
+    # Limits, presence and short-lived answers. Nothing here has to survive.
+    command: ["redis-server", "--save", "", "--maxmemory", "128mb", "--maxmemory-policy", "volatile-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      retries: 30
+
+  migrate:
+    profiles: [app]
+    image: devlogia-migrate
+    build: { context: ., target: migrate, args: &build { NODE_IMAGE: "${NODE_IMAGE:-node:24-alpine}" } }
+    environment: &database
+      DATABASE_URL: mysql://devlogia:${MYSQL_PASSWORD:-devlogia}@mysql:3306/devlogia
+    depends_on:
+      mysql: { condition: service_healthy }
+
+  app:
+    profiles: [app]
+    image: devlogia
+    build:
+      context: .
+      args:
+        <<: *build
+        NEXT_PUBLIC_GIT_SHA: ${NEXT_PUBLIC_GIT_SHA:-unknown}
+        IMAGE_HOSTS: ${IMAGE_HOSTS:-}
+        S3_PUBLIC_URL: ${S3_PUBLIC_URL:-}
+        S3_ENDPOINT: ${S3_ENDPOINT:-}
+        SUPABASE_URL: ${SUPABASE_URL:-}
+    restart: unless-stopped
+    env_file: [{ path: "${ENV_FILE:-.env}", required: false }]
+    environment:
+      <<: *database
+      REDIS_URL: redis://redis:6379
+      RATE_LIMIT_REDIS_URL: ""
+      REDIS_REQUIRED: "true"
+      PORT: "3001"
+      LOCAL_UPLOAD_DIR: /data/uploads
+    # Put a proxy with HTTPS in front of it.
+    ports: ["127.0.0.1:${APP_PORT:-3001}:3001"]
+    volumes: ["uploads:/data/uploads"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+
+  # Starts the jobs of the site every five minutes, see "Jobs" in docs/OPERATIONS.md.
+  scheduler:
+    profiles: [app]
+    image: devlogia
+    command: ["node", "scripts/utils/run-job.mjs", "run", "--every", "5"]
+    restart: unless-stopped
+    env_file: [{ path: "${ENV_FILE:-.env}", required: false }]
+    environment:
+      APP_URL: http://app:3001
+    healthcheck: { disable: true }
+    depends_on:
+      app: { condition: service_healthy }
+
 volumes:
   mysql-data:
+  uploads:

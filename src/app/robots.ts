@@ -2,6 +2,9 @@ import type { MetadataRoute } from "next";
 
 import { siteConfig } from "@/lib/seo";
 
+/** Not while building, because the address of the site may only be known later. */
+export const dynamic = "force-dynamic";
+
 const resolvedUrl = new URL(siteConfig.url);
 const productionOrigin = resolvedUrl.origin;
 

@@ -54,7 +54,7 @@ const defaultConfig: StorageConfig = {
     secretAccessKey: process.env.S3_SECRET_ACCESS_KEY ?? "",
     publicUrl: process.env.S3_PUBLIC_URL ?? "",
   },
-  localUploadDir: process.env.LOCAL_UPLOAD_DIR || path.join(process.cwd(), "public", "uploads"),
+  localUploadDir: process.env.LOCAL_UPLOAD_DIR || path.join(/* turbopackIgnore: true */ process.cwd(), "public", "uploads"),
   maxFileSizeBytes:
     Number.parseInt(process.env.SUPABASE_MAX_FILE_SIZE_MB ?? "10", 10) * 1024 * 1024 || 10 * 1024 * 1024,
   allowedMimeTypes: (process.env.SUPABASE_ALLOWED_MIME_TYPES ?? "image/*,video/*,audio/*,application/pdf,text/plain")

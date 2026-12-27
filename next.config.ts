@@ -64,6 +64,8 @@ const gitSha = resolveGitSha();
 const schemaVersion = resolveSchemaVersion();
 
 const nextConfig: NextConfig = {
+  // For the Dockerfile: a folder with the server and only the packages it uses.
+  output: process.env.BUILD_STANDALONE === "1" ? "standalone" : undefined,
   poweredByHeader: false,
   pageExtensions: ["ts", "tsx", "mdx"],
   allowedDevOrigins: ["127.0.0.1"],

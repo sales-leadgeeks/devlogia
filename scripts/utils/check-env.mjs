@@ -61,6 +61,11 @@ export function checkTemplates(read = (file) => readFileSync(path.join(ROOT, fil
       mentioned.add(name);
     }
   }
+  const compose = "docker-compose.yml";
+  // Compose fills in `${NAME}`, from .env as well.
+  for (const [, name] of read(compose).matchAll(/(?<!\$)\$\{([A-Z][A-Z0-9_]+)/g)) {
+    used.set(name, [...(used.get(name) ?? []), compose]);
+  }
   const documented = namesInTemplate(read(REFERENCE));
   const problems = [];
   for (const [name, files] of [...used].sort()) {
