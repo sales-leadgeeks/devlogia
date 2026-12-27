@@ -35,7 +35,6 @@ yarn-error.log*
 .env*
 !.env.example
 !.env.test
-!.env.ci
 !.env.production.example
 
 # vercel
@@ -68,3 +67,8 @@ prisma/sqlite/
 
 # Built by pnpm sdk:build
 packages/sdk/dist/
+
+# Reports
+.lighthouseci/
+.reports/
+backups/

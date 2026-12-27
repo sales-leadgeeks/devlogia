@@ -72,8 +72,8 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 | 5.11 | Beta modules | done | Marketplace: `tests/integration/marketplace.test.ts` (real Stripe library, signed events, repeats, races, refunds, waiting shares), `plugins.test.ts`, `marketplace.spec.ts` (add, sell, pay, use, remove). Workspaces: `workspaces.test.ts`, `workspaces.spec.ts`. Federation: `query.test.ts`, `federation.spec.ts`. Developer portal and SDK: `submissions.test.ts`, `sdk.test.ts`, `developer-portal.spec.ts`. Everything off: `modules-off.spec.ts` against a second instance; 1735 tests, verify-migrations and 77 E2E tests pass | Stripe was only tried against a stand-in: no credentials. Unused tables of the old registry stay until a contract migration |
 | 6.1  | Logs, Sentry context and metrics | done | `redact.test.ts` (what never reaches a log, request context, forwarding), `metrics.test.ts`, `options.test.ts`, `observability.spec.ts` (a real error arrives at a stand-in for Sentry without personal data; Prometheus output). Browser errors checked with a build that has a DSN; 1751 tests | Sentry was never started before, and /api/metrics always showed zeros |
 | 6.2  | Jobs | done | `2f82848` (jobs, locks, last run, System page), `jobs.test.ts`, `health.test.ts` (public and detailed answers, scheduler stopped, late and failing jobs, schema check), `measure-images.test.ts`; "Jobs" in docs/OPERATIONS.md for system cron, GitHub Actions and Vercel | /api/_version was documented but never existed (Next.js ignores folders with an underscore); /api/health has the version now |
-| 6.3  | Docker image | doing |  |  |
-| 6.4  | CI                                              | todo   |          |       |
+| 6.3  | Docker image | done | `Dockerfile`, profile `app` in docker-compose.yml, `scripts/docker/smoke-test.mjs`: 14 checks pass in 27 s (non-root, healthy, login, upload, image optimizer, publishing, restart, every job done) | Runs in CI with 6.4 |
+| 6.4  | CI | done | `ci.yml` (checks, tests on Node 22 and 24, browser with axe and Lighthouse, Docker), `security.yml` (CodeQL, gitleaks, dependency review), `dependabot.yml`; actionlint passes; every step was run here as written: OpenAPI drift, SDK build, audit, coverage thresholds (85% lib, 90% API; now 89.7% and 94.3%), Lighthouse 100/100/96+/100 on three pages, gitleaks | GitHub has not run it yet: Actions is not enabled on the fork |
 | 6.5  | Backup, rollout rehearsal, load test            | todo   |          |       |
 | 7.1  | OpenAPI coverage and SDK alignment              | todo   |          |       |
 | 7.2  | Handler tests, role matrix, coverage thresholds | todo   |          |       |
@@ -148,6 +148,8 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 - Sentry stays on 9.x although its peer range stops at Next.js 15: server and browser reporting were verified with this Next.js version.
 - /api/health shows everybody which part has a problem, and versions, migrations and reasons only with METRICS_API_KEY or to the owner.
 - The disabled workflow Process Outbox Events was removed, because Scheduled Publishing now calls /api/cron/run for all jobs. It stays disabled until the owner enables it.
+- CI installs the browser with the installed Playwright instead of using its container image, so the versions cannot drift apart. The Supabase leg was dropped: it never had credentials and tested the same thing twice.
+- Secret scanning looks at commits after f830f7d. Older ones contain credentials that have to be replaced anyway (owner action).
 
 ## Owner actions
 

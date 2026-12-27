@@ -1,193 +1,130 @@
 name: CI
+
 on:
   push:
-    branches:
-      - main
-      - "**"
+    branches: [main]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build-test:
+  # Everything that needs no database and no build, so that simple mistakes show within two minutes.
+  checks:
+    name: Lint, types and generated files
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/setup
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm env:check
+      - name: openapi.yaml matches the code
+        run: pnpm openapi:generate && pnpm openapi:validate && git diff --exit-code openapi.yaml
+      - name: The SDK can be built
+        run: pnpm sdk:build
+      - name: No package with a known high or critical problem
+        run: pnpm audit --prod --audit-level high
+
+  test:
+    name: Unit and integration tests (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        node: [22, 24]
-        storage: [stub, supabase]
-    container:
-      image: mcr.microsoft.com/playwright:v1.47.0-jammy
-    services:
+        node: ["22", "24"]
+    services: &mysql
       mysql:
-        image: mysql:8
+        image: mysql:8.4
         env:
           MYSQL_ROOT_PASSWORD: root
-          MYSQL_DATABASE: devlogia
-        ports:
-          - 3306:3306
+          MYSQL_DATABASE: devlogia_test
+        ports: ["3306:3306"]
         options: >-
-          --health-cmd "mysqladmin ping -h localhost -u root -proot"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    env:
-      DATABASE_URL: mysql://root:root@mysql:3306/devlogia
-      NEXTAUTH_SECRET: ci-secret
-      NEXTAUTH_URL: http://localhost:3001
-      SUPABASE_URL: ${{ matrix.storage == 'supabase' && secrets.SUPABASE_URL || '' }}
-      SUPABASE_ANON_KEY: ${{ matrix.storage == 'supabase' && secrets.SUPABASE_ANON_KEY || '' }}
-      SUPABASE_SERVICE_ROLE_KEY: ${{ matrix.storage == 'supabase' && secrets.SUPABASE_SERVICE_ROLE_KEY || '' }}
-      SUPABASE_STORAGE_BUCKET: devlogia-media
-      SUPABASE_MAX_FILE_SIZE_MB: 15
-      SUPABASE_ALLOWED_MIME_TYPES: image/*,video/*,audio/*,application/pdf
-      LOGTAIL_TOKEN: test-logtail-token
-      # Redis is optional and no Redis service is provisioned in this workflow.
-      RATE_LIMIT_REDIS_URL: ""
-      RATE_LIMIT_ALLOWLIST: 127.0.0.1
-      NEXT_PUBLIC_APP_URL: http://localhost:3001
-      MAINTENANCE_MODE: "false"
-      CSP_REPORT_URI: ""
-      NEXT_PUBLIC_SUPABASE_URL: ${{ matrix.storage == 'supabase' && secrets.SUPABASE_URL || '' }}
-      NEXT_PUBLIC_SUPABASE_BUCKET: devlogia-media
-      SEED_SUPERADMIN_EMAIL: owner@devlogia.test
-      SEED_SUPERADMIN_PASSWORD: owner123
-      SEED_ADMIN_EMAIL: admin@devlogia.test
-      SEED_ADMIN_PASSWORD: admin123
-      SEED_EDITOR_EMAIL: editor@devlogia.test
-      SEED_EDITOR_PASSWORD: editor123
-      SEED_WRITER_EMAIL: writer@devlogia.test
-      SEED_WRITER_PASSWORD: writer123
+          --health-cmd "mysqladmin ping --host 127.0.0.1 --user root --password=root"
+          --health-interval 3s --health-timeout 5s --health-retries 40
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v3
-        with:
-          version: 9
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/setup
         with:
           node-version: ${{ matrix.node }}
-          cache: pnpm
-      - name: Cache pnpm store
-        uses: actions/cache@v4
-        with:
-          path: ~/.pnpm-store
-          key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-pnpm-
-      - name: Restore Playwright cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-v1
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Setup env for CI
-        run: cp .env.ci .env
-
-      - name: Generate Prisma Client
-        run: pnpm prisma generate
-      - name: Setup test database
-        run: |
-          if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
-            pnpm db:up || echo "pnpm db:up skipped (already running or unavailable)"
-          else
-            echo "Docker Compose not available; assuming database service is running."
-          fi
-          pnpm db:reset
-      - name: Verify Prisma migrations
+      # Fails below the thresholds in vitest.config.ts.
+      - run: pnpm test --coverage
+      - name: Migrations lead to the schema, also from an old database
+        if: matrix.node == '24'
         run: node scripts/database/verify-migrations.mjs
-      - name: Run lint
-        run: pnpm lint
-
-      - name: Typecheck
-        run: pnpm typecheck
-
-      - name: Check environment templates
-        run: pnpm env:check
-
-      - name: Unit tests with coverage
-        run: pnpm test -- --coverage
-
-      - name: Build
-        env:
-          CI: 1
-        run: pnpm build
-
-      - name: Validate OpenAPI
-        run: pnpm openapi:validate
-
-      - name: Install MySQL client
-        run: |
-          apt-get update
-          apt-get install --no-install-recommends --yes default-mysql-client
-
-      - name: Capture CI database backup
-        run: pnpm db:backup -- --out backups/ci
-      - name: Install Playwright browsers
-        run: pnpm exec playwright install --with-deps
-      - name: Run E2E tests
-        env:
-          PORT: 3000
-        run: pnpm test:e2e
-
-      - name: Resolve Playwright Chromium path
-        if: github.event_name == 'pull_request' && matrix.node == 24 && matrix.storage == 'stub'
-        run: echo "CHROME_PATH=$(node -e "console.log(require('playwright').chromium.executablePath())")" >> "$GITHUB_ENV"
-      # To make this blocking, delete `continue-on-error: true`.
-      - name: Lighthouse CI (advisory)
-        if: github.event_name == 'pull_request' && matrix.node == 24 && matrix.storage == 'stub'
-        continue-on-error: true
-        run: pnpm dlx @lhci/cli@0.13.1 autorun --config=./lighthouserc.ci.json
-      - name: Upload Lighthouse report
-        if: always() && github.event_name == 'pull_request' && matrix.node == 24 && matrix.storage == 'stub'
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && matrix.node == '24'
         with:
-          name: lighthouse-${{ matrix.node }}-${{ matrix.storage }}
-          path: .lighthouseci
+          name: coverage
+          path: coverage
           if-no-files-found: ignore
 
-      - name: Upload coverage artifact
-        uses: actions/upload-artifact@v4
+  browser:
+    name: Browser tests, accessibility and Lighthouse
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services: *mysql
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/setup
+      - run: pnpm prisma migrate deploy && pnpm prisma:seed
+      - run: pnpm build
+      # The browser belongs to the installed version of Playwright, so the two always fit.
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+      - name: Lighthouse
+        run: |
+          CHROME_PATH="$(node --print "require('playwright').chromium.executablePath()")"
+          export CHROME_PATH
+          pnpm dlx @lhci/cli@0.15.1 autorun
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
         with:
-          name: coverage-${{ matrix.node }}-${{ matrix.storage }}
-          path: coverage
+          name: browser
+          path: |
+            playwright-report
+            test-results
+            .lighthouseci
+          if-no-files-found: ignore
 
-      - name: Upload backup artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: db-backup-${{ matrix.node }}-${{ matrix.storage }}
-          path: backups/ci
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: node scripts/docker/smoke-test.mjs --build
+        env:
+          NEXT_PUBLIC_GIT_SHA: ${{ github.sha }}
 
   upload-openapi:
+    name: Send the API description to SwaggerHub
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    needs: build-test
+    needs: [checks, test, browser, docker]
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     env:
       SWAGGERHUB_API_KEY: ${{ secrets.SWAGGERHUB_API_KEY }}
       SWAGGERHUB_OWNER: ${{ secrets.SWAGGERHUB_OWNER }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v3
-        with:
-          version: 9
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Generate OpenAPI schema
-        run: pnpm openapi:generate
-      - name: Upload schema to SwaggerHub
-        if: ${{ env.SWAGGERHUB_API_KEY != '' && env.SWAGGERHUB_OWNER != '' }}
-        env:
-          SWAGGERHUB_API: Devlogia
-          SWAGGERHUB_VERSION: 1.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - if: env.SWAGGERHUB_API_KEY != '' && env.SWAGGERHUB_OWNER != ''
         run: |
-          curl -s -X PUT "https://api.swaggerhub.com/apis/${SWAGGERHUB_OWNER}/${SWAGGERHUB_API}/${SWAGGERHUB_VERSION}" \
-            -H "Authorization: ${SWAGGERHUB_API_KEY}" \
-            -H "Content-Type: application/yaml" \
+          curl --fail-with-body --silent --show-error --request PUT \
+            "https://api.swaggerhub.com/apis/${SWAGGERHUB_OWNER}/Devlogia/1.0.0" \
+            --header "Authorization: ${SWAGGERHUB_API_KEY}" \
+            --header "Content-Type: application/yaml" \
             --data-binary @openapi.yaml
-      - name: Upload OpenAPI artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: openapi
-          path: openapi.yaml

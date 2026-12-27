@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const REFERENCE = ".env.example";
-const TEMPLATES = [".env.test", ".env.ci", ".env.production.example"];
+const TEMPLATES = [".env.test", ".env.production.example"];
 const SOURCES = ["src", "scripts", "prisma", "packages", "tests/e2e"];
 const CODE = /\.(ts|tsx|mjs|cjs|js)$/;
 const SKIPPED = /(^|\/)(node_modules|dist|__tests__|\.next)(\/|$)|\.test\.tsx?$|check-env\.mjs$/;

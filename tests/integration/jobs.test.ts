@@ -15,6 +15,8 @@ import { signIn } from "./helpers/session";
 vi.mock("@/lib/cms/scheduled-publishing", () => ({ publishDueContent: async () => ({ published: 0, failed: 0, effects: [] }) }));
 vi.mock("@/lib/cms/effects", () => ({ applyContentEffects: vi.fn() }));
 vi.mock("@/lib/statistics/rollup", async (original) => ({ ...(await original<typeof import("@/lib/statistics/rollup")>()), updateStatistics: async () => 0 }));
+vi.mock("@/lib/jobs/cleanup", () => ({ cleanUp: async () => ({}) }));
+vi.mock("@/lib/import/run", async (original) => ({ ...(await original<typeof import("@/lib/import/run")>()), continueImports: async () => ({ effects: { paths: [], tags: [] }, continued: 0, removed: 0 }) }));
 vi.mock("@/lib/media/measure", () => ({ measureOldImages: async () => ({ measured: 0, unreadable: 0 }) }));
 vi.mock("@/lib/outbox", () => ({ processOutbox: async () => ({ events: 0, delivered: 0, retrying: 0, dead: 0 }) }));
 vi.mock("@/lib/newsletter/sending", () => ({ advanceAnnouncements: async () => 0, sendDigests: async () => 0, syncSubscribers: async () => 0 }));

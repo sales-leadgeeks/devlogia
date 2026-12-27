@@ -6,8 +6,13 @@ export default defineConfig({
     globals: true,
     setupFiles: ["./vitest.setup.ts"],
     coverage: {
-      reporter: ["text", "lcov"],
+      reporter: ["text-summary", "lcov"],
       reportsDirectory: "./coverage",
+      include: ["src/**/*.{ts,tsx}", "packages/sdk/src/**/*.ts"],
+      thresholds: {
+        "src/lib/**": { lines: 85 },
+        "src/app/api/**": { lines: 90 },
+      },
     },
     projects: [
       {

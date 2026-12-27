@@ -185,7 +185,7 @@ Development MySQL databases that applied the original `20260801200700` fail its 
 Semantics:
 
 - A comma-separated list of module names (case-insensitive), or `all`. Unknown names are ignored.
-- Unset or empty: every module is enabled outside production (`NODE_ENV !== "production"`) and **none** in production. Remember that `pnpm start`, CI e2e, and Vercel previews also run with `NODE_ENV=production`; `.env.test` and `.env.ci` set `BETA_MODULES=all`.
+- Unset or empty: every module is enabled outside production (`NODE_ENV !== "production"`) and **none** in production. Remember that `pnpm start`, CI e2e, and Vercel previews also run with `NODE_ENV=production`; `.env.test` and `.env.test` set `BETA_MODULES=all`.
 - A disabled module's paths return 404 from the proxy (JSON `{ "error": "Not Found" }` for API paths, an empty body for pages), with the usual security headers. The gate is evaluated per request at runtime.
 - Navigation links to disabled modules (admin console nav, public footer, landing page, command palette) are hidden. Public pages are cached: after a restart with another `BETA_MODULES`, their links follow within five minutes, and at once with a new deployment.
 - Every other `/api/ai/*` route (for example writer, outline, SEO) and AI recommendations are not gated.

@@ -1,0 +1,26 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Decided in docs/PRODUCTION_READINESS.md: these majors stay until there is a reason.
+      - { dependency-name: next, update-types: ["version-update:semver-major"] }
+      - { dependency-name: next-auth, update-types: ["version-update:semver-major"] }
+      - { dependency-name: "*prisma*", update-types: ["version-update:semver-major"] }
+      - { dependency-name: tailwindcss, update-types: ["version-update:semver-major"] }
+      - { dependency-name: "@sentry/nextjs", update-types: ["version-update:semver-major"] }
+
+  - package-ecosystem: github-actions
+    directories: ["/", "/.github/actions/setup"]
+    schedule: { interval: weekly }
+    groups:
+      actions: { patterns: ["*"] }
+
+  - package-ecosystem: docker
+    directory: /
+    schedule: { interval: weekly }

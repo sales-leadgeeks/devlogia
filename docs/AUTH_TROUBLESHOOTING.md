@@ -1,6 +1,6 @@
 # NextAuth JWT troubleshooting
 
-Devlogia currently uses **NextAuth 4.24** with credential login and JWT sessions. `NEXTAUTH_SECRET` is the canonical environment key in `.env.example`, `.env.test`, `.env.ci`, and `.env.production.example`.
+Devlogia currently uses **NextAuth 4.24** with credential login and JWT sessions. `NEXTAUTH_SECRET` is the canonical environment key in `.env.example`, `.env.test`, `.env.test`, and `.env.production.example`.
 
 Middleware and the NextAuth configuration also accept `AUTH_SECRET` as a compatibility override:
 
