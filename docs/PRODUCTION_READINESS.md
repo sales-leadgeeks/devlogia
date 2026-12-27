@@ -74,7 +74,7 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 | 6.2  | Jobs | done | `2f82848` (jobs, locks, last run, System page), `jobs.test.ts`, `health.test.ts` (public and detailed answers, scheduler stopped, late and failing jobs, schema check), `measure-images.test.ts`; "Jobs" in docs/OPERATIONS.md for system cron, GitHub Actions and Vercel | /api/_version was documented but never existed (Next.js ignores folders with an underscore); /api/health has the version now |
 | 6.3  | Docker image | done | `Dockerfile`, profile `app` in docker-compose.yml, `scripts/docker/smoke-test.mjs`: 14 checks pass in 27 s (non-root, healthy, login, upload, image optimizer, publishing, restart, every job done) | Runs in CI with 6.4 |
 | 6.4  | CI | done | `ci.yml` (checks, tests on Node 22 and 24, browser with axe and Lighthouse, Docker), `security.yml` (CodeQL, gitleaks, dependency review), `dependabot.yml`; actionlint passes; every step was run here as written: OpenAPI drift, SDK build, audit, coverage thresholds (85% for lib and API), Lighthouse 100/100/96+/100 on three pages, gitleaks | GitHub has not run it yet: Actions is not enabled on the fork |
-| 6.5  | Backup, rollout rehearsal, load test            | todo   |          |       |
+| 6.5  | Backup, rollout rehearsal, load test | done | `test-backup.mjs` (69 tables compared after a restore, half files and wrong passwords refused; in CI); rollout rehearsed with `f830f7d` against the new schema: 107 checks before, during, after and back, results in docs/DEPLOYMENT.md; `migrations-additive.test.ts`; `pnpm load:test` with 10,000 articles: about 420 pages/s, p95 under 70 ms, search p95 242 ms, no errors | Before, a failed mysqldump ended with success and a 35-byte file |
 | 7.1  | OpenAPI coverage and SDK alignment              | todo   |          |       |
 | 7.2  | Handler tests, role matrix, coverage thresholds | todo   |          |       |
 | 7.3  | E2E journeys                                    | todo   |          |       |
@@ -150,6 +150,8 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 - The disabled workflow Process Outbox Events was removed, because Scheduled Publishing now calls /api/cron/run for all jobs. It stays disabled until the owner enables it.
 - CI installs the browser with the installed Playwright instead of using its container image, so the versions cannot drift apart. The Supabase leg was dropped: it never had credentials and tested the same thing twice.
 - Secret scanning looks at commits after f830f7d. Older ones contain credentials that have to be replaced anyway (owner action).
+- Going back means switching the version, never restoring a backup, because migrations only add things. A test refuses migrations that do not.
+- The scripts deploy:staging and deploy:promote were removed: they deployed nothing, repeated the CI, and ran the browser tests against whatever database was configured.
 
 ## Owner actions
 
@@ -169,6 +171,7 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 14. To sell plugins: test keys first, then two endpoints in Stripe for /api/webhooks/stripe with the events in docs/OPERATIONS.md, and both secrets in STRIPE_WEBHOOK_SECRET. Remove the old endpoint /api/billing/webhook. Rows in Payout that the old code marked as paid with made-up transfer IDs were never paid.
 15. If the federation script ever ran with --push, titles and summaries of drafts went to the index. Ask its operator to delete them.
 16. If the developer portal was on in production, DEVPORTAL_SANDBOX_API_KEY was visible to every visitor. It no longer works. Remove it.
+17. Backups made with pnpm db:backup before this release may be empty or cut off although the command reported success. Make a new one before the update, and check that old ones end with "-- Dump completed".
 
 ## Later
 

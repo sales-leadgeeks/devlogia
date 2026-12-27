@@ -1,44 +1,51 @@
-# Deployment Playbook
+# Deployment
 
-## Release Scope
+Devlogia is one Next.js application, a MySQL 8 database, and a place for uploads. It runs the same way on Vercel, in Docker, and on a server with Node.js. This guide covers the first installation, updates, and going back.
 
-The active production release scope is the CMS/blog application:
+## What it needs
 
-- Public landing page and `/blog` article index.
-- Post detail pages, published static pages, RSS, sitemap, and OG image generation.
-- Admin login, dashboard, post/page CRUD, media upload, user/RBAC management, and analytics views.
-- Playwright E2E coverage for auth, publishing, media, public blog discovery, and visual smoke screenshots.
+| Part | Needed | Notes |
+| --- | --- | --- |
+| Node.js 22 or 24 | Unless you use Docker | `.nvmrc` has the version used in development |
+| MySQL 8 | Yes | MariaDB is not the same and is not tested. The database user needs all rights on its database |
+| Uploads | Yes | `STORAGE_DRIVER`: `local` (a folder that survives updates), `s3` (any S3-compatible service) or `supabase` |
+| Scheduler | Yes | Something that calls `/api/cron/run` every five minutes, see [Jobs](OPERATIONS.md#jobs). Without it, scheduled posts do not appear |
+| Redis | With several processes, or on Vercel | See [Redis](#redis) |
+| Email | For invitations by email, password resets, and the newsletter | `EMAIL_PROVIDER=resend`. Without it, links for new accounts can be copied from the console |
 
-Do not treat AI recommendations, marketplace billing, plugins/extensions, tenant workspaces, federation, or developer ecosystem workflows as production release scope yet. Those modules are present as beta/foundation code and need complete UI flows and E2E coverage before promotion. Workspaces, marketplace, federation, extensions, and the developer portal are switched off in production by default; see [Beta Platform Modules](#beta-platform-modules).
+`.env.production.example` lists the settings and says what each one does. In production the server checks them when it starts, and stops with a list of what is missing or wrong. `pnpm env:check` compares the templates with the code.
 
-## Environments
+Keep `NEXTAUTH_SECRET` and `DATA_ENCRYPTION_KEY` somewhere safe, apart from the database. Without the second one, two-factor sign-in and stored emails in a backup cannot be read.
 
-| Environment | URL                            | Notes                                                           |
-| ----------- | ------------------------------ | --------------------------------------------------------------- |
-| Local       | `http://localhost:3001`        | SQLite (`pnpm db:local`) or optional Docker MySQL; stub storage |
-| Staging     | `https://staging.devlogia.app` | Mirrors production topology with managed MySQL + Supabase       |
-| Production  | `https://devlogia.app`         | Customer-facing                                                 |
+## Vercel
 
-Ensure staging and production share the same Prisma schema and Supabase bucket policies. Environment variables are defined in `.env.production.example` and managed via Vercel environment settings.
+1. Import the repository. `vercel.json` has the build settings.
+2. Add the settings from `.env.production.example` for Production. `NEXT_PUBLIC_*`, `IMAGE_HOSTS` and the addresses of the storage are read while building, so deploy again after changing one of them.
+3. Use `STORAGE_DRIVER=s3` or `supabase`: the disk of a function does not keep anything.
+4. Apply the migrations from your computer or from CI, never during the build: `DATABASE_URL=… pnpm prisma migrate deploy`.
+5. Create the first account, see below.
+6. Set up the scheduler, see [Jobs](OPERATIONS.md#jobs).
 
-## Required Environment Variables
+## A server with Node.js
 
-See `.env.example` for the complete list. `deploy:staging` currently requires all of these values to be non-empty:
-
+```bash
+pnpm install --frozen-lockfile
+pnpm prisma migrate deploy
+pnpm build
+pnpm start          # port 3001, behind a proxy with HTTPS
 ```
-DATABASE_URL
-NEXT_PUBLIC_APP_URL
-SUPABASE_URL
-SUPABASE_SECRET_KEY
-SUPABASE_STORAGE_BUCKET
-SENTRY_DSN
-LOGTAIL_TOKEN
-RATE_LIMIT_REDIS_URL
+
+Set `TRUSTED_PROXY_HOPS` to the number of proxies in front, so that limits count visitors and not the proxy.
+
+## The first account
+
+There is no public registration. This creates the owner, who invites everybody else from the console. The password needs at least 16 characters:
+
+```bash
+DATABASE_URL=… SEED_SUPERADMIN_EMAIL=you@example.com SEED_SUPERADMIN_PASSWORD='…' pnpm exec tsx prisma/seed-production.ts
 ```
 
-The application itself also requires `NEXTAUTH_URL` and a strong `NEXTAUTH_SECRET` for authentication and preview tokens. The staging script does not currently validate those two keys, so verify them separately before deployment.
-
-Leave beta platform integrations disabled unless they are explicitly being tested in a non-production environment.
+Never run `pnpm prisma:seed` in production. It creates example content and accounts with known passwords.
 
 ## Docker
 
@@ -69,50 +76,40 @@ What to know:
 - Without compose: `docker build --tag devlogia .` and `docker build --tag devlogia-migrate --target migrate .`. Run the second one before each new version of the first, with the same `DATABASE_URL`.
 - `node scripts/docker/smoke-test.mjs --build` starts everything with empty volumes, signs in, publishes, restarts, and removes it again.
 
-### Redis
+## Redis
 
 `RATE_LIMIT_REDIS_URL` (or `REDIS_URL`) backs rate limiting and webhook replay protection. `REDIS_REQUIRED` defaults to on when `VERCEL_ENV=production`, and the compose file sets it. Other hosts have to set `REDIS_REQUIRED=true` themselves. When required Redis is missing, the app logs an error at startup and `/api/health` reports `redis: error` (overall `degraded`). It keeps serving with per-instance in-memory limits; `/api/ready` does not check Redis. After any Redis connect or command error, a circuit breaker skips Redis for `REDIS_RETRY_COOLDOWN_MS` (default 45000 ms).
 
-## Staging Deployment
+## Updating
 
-```
-pnpm deploy:staging -- --staging https://staging.devlogia.app
-```
+Migrations only add things (`src/__tests__/migrations-additive.test.ts` checks it). So the running version keeps working while they are applied, and afterwards, until the new one takes over.
 
-The script validates its required environment, then performs linting, unit tests, build, OpenAPI validation, a database backup, and Playwright smoke tests. It prepares the package but does not deploy or prompt; run the platform-specific deployment command afterwards.
+1. **Back up**: `pnpm db:backup`, see [Backup](BACKUP_RESTORE.md).
+2. **Look** at what will be applied: `pnpm prisma migrate status`. If `20260801200700_add_page_scheduled_publishing` is still waiting, the database is from before August 2026. Then follow [the update that is not additive](#databases-from-before-20260801200700) instead.
+3. **Build** the new version without sending visitors there. On Vercel: `vercel deploy --prod --skip-domain`. A preview deployment does not work for this, because promoting one builds it again.
+4. **Migrate**: `pnpm prisma migrate deploy`.
+5. **Switch**: `vercel promote <url>`, or restart the server with the new version.
+6. **Check**: `/api/ready` answers 200 (it compares the database with what the build needs), and `/api/health` with `Authorization: Bearer <METRICS_API_KEY>` shows the new commit. Then sign in, publish something, and look at **System** in the console.
 
-After deployment:
+This was rehearsed on 27 December 2026 with the version `f830f7d` and a fresh MySQL 8.4:
 
-1. Ask `/api/health` with `Authorization: Bearer <METRICS_API_KEY>` to confirm the new build (`build.commit`) and schema version (`checks.database.details.schema`).
-2. Run the CMS/blog end-to-end tests locally or in CI with `pnpm test:e2e:full`. The specs create and delete content and always use a fresh local database; never point them at staging or production.
-3. Inspect the Playwright HTML report and all 19 visual smoke captures. Curated examples and the regeneration command are documented in the [root README](../README.md).
-4. Ensure Logtail and Sentry receive sample events.
+- All 13 migrations of this release together took 3.6 seconds on a small database. The old version answered every request meanwhile.
+- With 10,000 articles, building the two full-text indexes takes about 10 seconds. Reading goes on. Whoever saves an article in that time waits.
+- After the migration, signing in, publishing, changing, commenting, adding users and deleting worked in the old version, in the new one, and in the old one again after going back.
+- Everybody has to sign in again after switching in either direction, because the sessions are different.
 
-## Production Promotion
+## Going back
 
-```
-pnpm deploy:promote -- --staging https://staging.devlogia.app
-```
+1. **Switch back** to the previous version: `vercel rollback`, or start the old build or image. Leave the database as it is. The old version ignores what it does not know.
+2. Find out what happened with the [logs](OPERATIONS.md#logs) and the request ID.
 
-This script checks staging readiness, logs version metadata, takes a production snapshot, and prints alias-promotion guidance. It does not change the production alias itself.
+Do **not** restore the backup for that. It would throw away every article, comment and account since then. Restoring is for lost or damaged data, and always goes into a new database, see [Backup](BACKUP_RESTORE.md).
 
-Post-promotion checklist:
+Go back when `/api/ready` fails three times in a row, when more than 1% of the answers are errors for ten minutes, or when people cannot sign in, publish or read.
 
-1. `curl -fsSL https://devlogia.app/api/ready` should return HTTP 200.
-2. Disable `MAINTENANCE_MODE` if it was enabled.
-3. Verify primary CMS/blog flows: login, create/edit post, upload media, publish post, browse `/blog`, RSS, sitemap, and OG image.
-4. Monitor alerts defined in `ALERTS.md` for 24–48 hours.
+## Databases from before `20260801200700`
 
-## Current Release Blockers
-
-- Migrations now cover every model in `schema.prisma`: the backfilled `20260801200700_add_page_scheduled_publishing`, the rewritten `20260802000000_add_platform_beta_tables`, `20261004120000_align_cms_status_enums`, and `20261004121000_add_api_key`. CI runs `scripts/database/verify-migrations.mjs` against its MySQL 8 service: it replays the migrations, checks Page/Post data through the upgrade, and diffs the result against the schema. Its first CI run is the authoritative check; the SQL has not been executed against any other MySQL instance.
-- Full E2E remains the final promotion gate for each target environment, because it validates database reset/seed, browser flows, and visual smoke output against that environment.
-
-The local documentation audit on 14 July 2026 passed lint, typecheck, 44 Vitest files / 133 tests, production build, and the visual Playwright smoke scenario. Those results validate the repository state only; rerun the gate against each release candidate and target environment.
-
-## Production migration runbook
-
-Use this order for the release that ships the migrations above. The ordering is our own reasoning about this schema change, not something Vercel documents.
+This part is only for a database whose list of applied migrations ends before `20260801200700_add_page_scheduled_publishing`. That migration removes a column, so the order below matters.
 
 Why the window matters: `20260801200700` drops `Page.published`. As soon as `prisma migrate deploy` finishes, the app version currently serving production (whose Prisma client still selects `published`) fails on **every** Page query - `/[slug]` static pages, the sitemap, `/api/pages`, and admin pages - until the new deployment is promoted. Keep the time between steps 5 and 6 as short as possible. The reverse also holds: new code serving before `migrate deploy` cannot read the new columns, and the admin API-key routes answer `503` until the `ApiKey` table exists.
 
@@ -143,7 +140,7 @@ Why the window matters: `20260801200700` drops `Page.published`. As soon as `pri
 
 See Vercel's docs for the CLI behaviour above: [`vercel deploy`](https://vercel.com/docs/cli/deploy), [`vercel promote`](https://vercel.com/docs/cli/promote), and [promoting a deployment](https://vercel.com/docs/deployments/promoting-a-deployment).
 
-### Emergency app rollback
+### Going back over that migration
 
 `vercel rollback` (or re-aliasing the previous deployment) does **not** undo database migrations. The previous app version still reads and writes `Page.published`, so after rolling the app back it fails on Page queries until the column exists again.
 
@@ -193,14 +190,3 @@ Semantics:
 Caveats:
 
 - Stripe: `/api/webhooks/stripe` belongs to `marketplace`. While the module is off, deliveries get 404 (Stripe repeats them for some days). Buying happens on `/admin/plugins`, so `marketplace` needs `extensions` as well. See "Payments" in `docs/OPERATIONS.md`.
-
-## Rollback
-
-Follow `ROLLOUT.md` for blue/green rollback instructions. In brief:
-
-1. Re-point the traffic alias to the previous deployment.
-2. Restore the pre-deploy database snapshot via `pnpm db:restore`, or, for the Page `published` change only, apply the compatibility SQL described in [Emergency app rollback](#emergency-app-rollback). Re-pointing the alias alone does not undo migrations.
-3. Re-run smoke tests.
-4. Capture incident notes and update `OPERATIONS.md`.
-
-Keep this playbook updated whenever deployment tooling or infrastructure changes.

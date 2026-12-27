@@ -62,6 +62,9 @@ jobs:
       - name: Migrations lead to the schema, also from an old database
         if: matrix.node == '24'
         run: node scripts/database/verify-migrations.mjs
+      - name: A backup can be restored
+        if: matrix.node == '24'
+        run: node scripts/database/test-backup.mjs --container ${{ job.services.mysql.id }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && matrix.node == '24'
         with:
@@ -88,6 +91,14 @@ jobs:
           CHROME_PATH="$(node --print "require('playwright').chromium.executablePath()")"
           export CHROME_PATH
           pnpm dlx @lhci/cli@0.15.1 autorun
+      - name: A little load
+        env:
+          INTERNAL_REQUEST_SECRET: load-test
+        run: |
+          pnpm start > server.log 2>&1 &
+          curl --silent --retry 30 --retry-connrefused --retry-delay 1 --output /dev/null http://127.0.0.1:3001/api/ready
+          # Shared runners are slow, so this looks for errors and for pages that got much slower.
+          pnpm load:test --seconds 3 --max-p95 3000 || { tail -50 server.log; exit 1; }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:

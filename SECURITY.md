@@ -193,5 +193,5 @@ See [`docs/ROTATION.md`](docs/ROTATION.md) for detailed steps. Key highlights:
 
 1. Enable maintenance mode (`MAINTENANCE_MODE=true`).
 2. Capture logs via Logtail search and Sentry timeline.
-3. Evaluate the rollback plan in [`docs/ROLLOUT.md`](docs/ROLLOUT.md) if customer impact persists > 5 minutes.
+3. Evaluate the rollback plan in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md#going-back) if customer impact persists > 5 minutes.
 4. After mitigation, publish RCA and rotate impacted keys.

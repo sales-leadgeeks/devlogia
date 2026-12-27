@@ -1,53 +1,56 @@
-# 📦 Backup & Restore Runbook
+# Backup and restore
 
-This guide outlines the backup cadence and disaster recovery procedures for Devlogia's MySQL + Supabase deployment.
+A site consists of three things, and a backup needs all of them:
 
-## Automated Backups
+| What | How | Without it |
+| --- | --- | --- |
+| The database | Snapshots of your provider, and `pnpm db:backup` | Everything is gone |
+| Uploads | Versioning or snapshots of the bucket. With `STORAGE_DRIVER=local`: a copy of `LOCAL_UPLOAD_DIR`, or the volume `uploads` | Articles without pictures |
+| `NEXTAUTH_SECRET` and `DATA_ENCRYPTION_KEY` | A password manager, apart from the backups | Everybody signs in again. Two-factor sign-in has to be set up again, and stored emails and AI excerpts stay unreadable |
 
-| Component        | Strategy                                                               | Retention       |
-| ---------------- | ---------------------------------------------------------------------- | --------------- |
-| MySQL            | Managed snapshots (PlanetScale/Aurora/RDS) with point-in-time recovery | 14 days minimum |
-| Supabase Storage | Daily bucket export using Supabase backup jobs                         | 7 days          |
-| Configuration    | Git history + Vercel environment history                               | Infinite        |
+Use the snapshots of a managed database with point-in-time recovery, kept for at least 14 days. The dumps below are for the moment before an update, for moving to another server, and for small installations.
 
-## Pre-deploy Snapshots
+## Backing up
 
-The local `deploy:staging` script takes a logical backup before its smoke test, and `deploy:promote` takes a production backup before printing promotion guidance. Neither script applies migrations or uploads backup files. Local snapshot artifacts are written to `backups/<environment>`; operators must move them to encrypted storage and enforce retention there.
-
-```
-pnpm db:backup -- --out backups/staging
+```bash
+DATABASE_URL=mysql://… pnpm db:backup --out backups/production
 ```
 
-## Manual Backup Checklist
+It needs `mysqldump` of MySQL 8. When the database runs in Docker, let the tools inside the container do it:
 
-1. Ensure `DATABASE_URL` points at the target environment.
-2. Run `pnpm db:backup -- --out backups/manual`.
-3. Verify the `.sql.gz` artifact exists and upload it to the encrypted backup bucket.
-4. Document the backup in the release notes or change ticket.
+```bash
+pnpm db:backup --container devlogia-mysql-1
+```
 
-## Restore Procedure
+The dump is one consistent state and does not lock anybody out. The file gets its name only when the dump is complete, and the command fails otherwise. It contains personal data: encrypt it, and delete it when it is no longer needed. Copies outlive the deletion of an account, so do not keep them longer than your privacy page says.
 
-1. **Quiesce traffic**: enable `MAINTENANCE_MODE=true` and confirm `/api/ready` returns `503`.
-2. **Restore database**:
+A backup every night, for example with cron:
+
+```
+15 2 * * * cd /srv/devlogia && pnpm db:backup --out /var/backups/devlogia && find /var/backups/devlogia -name '*.sql.gz' -mtime +14 -delete
+```
+
+## Restoring
+
+Always into a new, empty database. The command refuses one that has tables: newer tables would stay and break the next migration, and the old data may still be needed to find out what happened.
+
+1. Send visitors to the maintenance page: `MAINTENANCE_MODE=true`. `/api/ready` answers 503 then.
+2. Create an empty database, for example `CREATE DATABASE devlogia_restored`.
+3. Restore, and apply the migrations that are newer than the backup:
+
+   ```bash
+   export DATABASE_URL=mysql://…/devlogia_restored
+   pnpm db:restore --file backups/production/devlogia-backup-….sql.gz
+   pnpm prisma migrate deploy
    ```
-   pnpm db:restore -- --file backups/production/devlogia-backup-YYYY-MM-DD-HH-MM-SS.sql.gz
-   ```
-3. **Reapply migrations**: `pnpm prisma migrate deploy`.
-4. **Run smoke tests**: `pnpm test:e2e`.
-5. **Re-enable traffic**: set `MAINTENANCE_MODE=false`, confirm `/api/ready` returns `200`.
-6. File a post-incident report and attach the restored backup checksum.
 
-## Supabase Storage Recovery
+4. Point `DATABASE_URL` of the site to the new database. Restore the uploads of the same day, if they are lost as well.
+5. Start the site with `MAINTENANCE_MODE=false`. `/api/ready` answers 200. Pages may show the state from before for up to five minutes.
+6. Sign in, open an article with pictures, and look at **System** in the console.
+7. People who deleted their account after the backup are back. Delete them again, using the audit log of the old database (`user:delete`).
 
-- Download the latest Supabase bucket export.
-- Recreate the bucket ACL using the policies in `SECURITY.md`.
-- Use `supabase storage cp` to upload content.
-- Clear stale CDN caches if applicable.
+## Is it any good?
 
-## Verification
+`pnpm db:backup:test` goes through all of it with two databases of its own on a local server: it fills one, backs it up, restores into the other, and compares the columns and the content of every table. It also checks that half a file, a wrong password and a database with tables are refused. CI runs it for every change.
 
-- `/api/health` should report `status: ok` and show the expected schema version under the database check details.
-- `/api/ready` should return HTTP 200 with `status: ok` and zero pending migrations.
-- Application telemetry (Sentry, Logtail) should resume within 5 minutes.
-
-Keep this document updated whenever backup tooling changes.
+Try a real backup twice a year: restore it into a new database on another computer, start the site there, and note how long it took.

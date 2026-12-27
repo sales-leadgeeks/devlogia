@@ -2,7 +2,7 @@
 
 > Historical phase record. Current local setup uses SQLite through `pnpm db:local` (Docker Compose MySQL via `pnpm db:up` / `pnpm db:reset` is optional); use the root README for the maintained quality-gate workflow.
 
-## ✅ Delivered Enhancements
+## Delivered Enhancements
 
 - GitHub Actions workflow provisions MySQL 8, runs Prisma migrations/seeds, and executes lint → typecheck → unit → build → Playwright E2E.
 - Cursor-based pagination on the public home and admin posts pages with preserved search/tag filters.
@@ -13,7 +13,7 @@
 - Seeder upgraded to create 12+ published posts, tags, and richer MDX content for pagination/search testing.
 - New Playwright specs (`media-upload-and-attach`, `search-and-pagination`) alongside existing publish flow coverage.
 
-## 🧪 Running the Full Pipeline Locally
+## Running the Full Pipeline Locally
 
 ```bash
 # 1) Start MySQL (Docker example)
@@ -38,7 +38,7 @@ pnpm test:e2e
 
 > Tip: copy `.env.example` to `.env` or use `.env.ci` when mirroring the CI environment.
 
-## 🔌 Feature Flags & Environment Variables
+## Feature Flags & Environment Variables
 
 | Feature      | Variables                                                                                                                                                               |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -50,7 +50,7 @@ pnpm test:e2e
 
 Leave providers blank to disable the feature—the UI degrades gracefully.
 
-## 📌 Notes
+## Notes
 
 - OG endpoints accept `title`, `tag`, `slug`, and `date` query parameters; use `buildOgImageUrl` helper in metadata.
 - Playwright specs rely on seeded credentials (`SEED_SUPERADMIN_EMAIL` / `SEED_SUPERADMIN_PASSWORD`).

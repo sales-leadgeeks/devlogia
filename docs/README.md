@@ -12,7 +12,7 @@ Last synchronized with the codebase: **4 October 2026**.
 | [`ARCHITECTURE.md`](ARCHITECTURE.md)                 | Components, data flow, data model, and post/page status transitions           |
 | [`AUTHORIZATION.md`](AUTHORIZATION.md)               | Role × action matrix, route-level rules, and API key scopes                   |
 | [`../CHANGELOG.md`](../CHANGELOG.md)                 | Changes since v1.0.1, including migrations and upgrade notes                  |
-| [`DEPLOYMENT.md`](DEPLOYMENT.md)                     | Deployment, production migration runbook, rollback SQL, and beta module flags |
+| [`DEPLOYMENT.md`](DEPLOYMENT.md)                     | Installing, updating and going back; Docker, Vercel, beta modules              |
 | [`OPERATIONS.md`](OPERATIONS.md)                     | Runtime, monitoring, MySQL, storage, and incident operations                  |
 | [`BACKUP_RESTORE.md`](BACKUP_RESTORE.md)             | Backup/restore commands and recovery checks                                   |
 | [`ALERTS.md`](ALERTS.md)                             | SLOs, alert conditions, routing, and runbook links                            |
@@ -27,7 +27,6 @@ These describe code that is partly implemented or intentionally outside the prod
 
 - [`cms-revision-scheduling-audit-plan.md`](cms-revision-scheduling-audit-plan.md) — implementation audit for revisions and scheduled publishing.
 - [`phase-12-ecosystem-launch.md`](phase-12-ecosystem-launch.md) — developer ecosystem backlog and current beta surface.
-- [`ROLLOUT.md`](ROLLOUT.md) — rollout strategy template; adapt provider-specific commands before use.
 
 ## Historical records
 

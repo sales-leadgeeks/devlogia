@@ -1,4 +1,4 @@
-# ♻️ Secret Rotation Procedures
+# Secret Rotation Procedures
 
 ## Supabase Keys
 
@@ -6,8 +6,8 @@
 2. Update the following secrets in CI/CD and hosting provider:
    - `SUPABASE_URL`
    - `SUPABASE_SECRET_KEY`
-3. Redeploy staging with `pnpm deploy:staging` and verify uploads.
-4. Promote to production via `pnpm deploy:promote`.
+3. Deploy to staging and check an upload.
+4. Change it in production and deploy again.
 5. Revoke the old keys in Supabase once both environments confirm `/api/ready`.
 
 ## NextAuth Secret

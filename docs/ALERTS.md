@@ -1,4 +1,4 @@
-# 🚨 Alert Catalogue
+# Alert Catalogue
 
 Monitor the following service level objectives (SLOs) and trigger alerts when breached.
 
@@ -38,7 +38,7 @@ Monitor the following service level objectives (SLOs) and trigger alerts when br
 
 - [`OPERATIONS.md`](OPERATIONS.md) for day-to-day ops
 - [`BACKUP_RESTORE.md`](BACKUP_RESTORE.md) for recovery
-- [`ROLLOUT.md`](ROLLOUT.md) for rollout/rollback
+- [`DEPLOYMENT.md`](DEPLOYMENT.md#going-back) for updates and going back
 - [`../SECURITY.md`](../SECURITY.md) for security incidents
 
 Review alert thresholds quarterly to ensure they align with real-world traffic patterns.

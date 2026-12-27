@@ -1,24 +1,10 @@
 # Devlogia Operations Runbook
 
-This runbook documents the day-two operations for Devlogia's MySQL + Supabase Storage stack. Keep it alongside your infrastructure repo and update it whenever the deployment topology changes.
+How to keep a site running. For installing, updating and going back see [Deployment](DEPLOYMENT.md), for losing data see [Backup and restore](BACKUP_RESTORE.md).
 
-## Release Scope
+At three in the morning, start with **System** in the console, then `/api/health`, then the [incident checklist](#incident-checklist).
 
-The current operational release scope is the CMS/blog product:
-
-- Public landing page, `/blog`, post detail pages, published static pages, RSS, sitemap, and OG images.
-- Admin login, dashboard, post/page CRUD, media uploads, user/RBAC management, and analytics views.
-- MySQL-backed CMS tables, Supabase or stub media storage, and Playwright E2E/visual smoke coverage.
-
-Platform modules for AI recommendations, tenants, workspaces, marketplace billing, plugins/extensions, federation, and developer ecosystem workflows remain beta/foundation areas. Keep them disabled in production unless a separate rollout explicitly promotes them.
-
-Operational caveats from the current audit:
-
-- Lint, TypeScript, unit tests, and production build pass as of 14 July 2026. The build still emits non-blocking notices for stale browser baseline data, database-disabled static rendering, and unavailable Prisma `$use` middleware.
-- Prisma migrations now cover every model in `schema.prisma`, and CI verifies them against MySQL 8 (`scripts/database/verify-migrations.mjs`). Follow the [production migration runbook](DEPLOYMENT.md#production-migration-runbook) for the release that applies them.
-- Beta modules are gated by `BETA_MODULES` (off in production by default); see [Beta Platform Modules](DEPLOYMENT.md#beta-platform-modules).
-
-## 📦 Environment Overview
+## Environment Overview
 
 | Component     | Provider                                            | Notes                                                     |
 | ------------- | --------------------------------------------------- | --------------------------------------------------------- |
@@ -28,7 +14,7 @@ Operational caveats from the current audit:
 | Logging       | `pino` structured logs to stdout                    | Ship to Logtail/DataDog via platform log drains.          |
 | Observability | Sentry (`SENTRY_DSN`)                               | Optional, started in `src/lib/server-start.ts`.          |
 
-## 🔐 Secrets Matrix
+## Secrets Matrix
 
 | Secret                      | Rotation Cadence                                            | Where to Update                                         |
 | --------------------------- | ----------------------------------------------------------- | ------------------------------------------------------- |
@@ -37,23 +23,9 @@ Operational caveats from the current audit:
 | `NEXTAUTH_SECRET`           | Rotate annually or on incident.                             | CI/deployment env.                                      |
 | `SENTRY_DSN`                | On demand.                                                  | Deployment env + CI (optional).                         |
 
-## 🗄️ MySQL Operations
+## MySQL Operations
 
-### Backups
-
-1. **Managed snapshots (recommended):**
-   - Enable automated daily snapshots with 14-day retention (minimum) on your managed MySQL provider (see [BACKUP_RESTORE.md](BACKUP_RESTORE.md)).
-   - For PlanetScale, enable [backup scheduling](https://planetscale.com/docs/concepts/backups). For Aurora/RDS, configure automated backups with PITR.
-2. **Ad-hoc logical backup:**
-   - Run `mysqldump --single-transaction --column-statistics=0 --routines --triggers --databases devlogia > devlogia-$(date +%F).sql`.
-   - Store dumps in an encrypted bucket (e.g. AWS S3 with SSE).
-
-### Restores
-
-1. Provision a new MySQL instance (or temporary clone) with the target backup/snapshot.
-2. Update `DATABASE_URL` in CI/CD and application secrets to point at the restored endpoint.
-3. Run `pnpm prisma migrate deploy` to ensure schema parity, followed by `pnpm prisma db seed` if deterministic data is required.
-4. Validate with `pnpm test:e2e` or the shadow comparison tool (`pnpm shadow:compare`).
+Backups and restoring are described in [BACKUP_RESTORE.md](BACKUP_RESTORE.md).
 
 ### Scaling & Maintenance
 
@@ -61,7 +33,7 @@ Operational caveats from the current audit:
 - Keep connection pooling enabled (PlanetScale handles this automatically; for Aurora use ProxySQL/RDS Proxy if needed).
 - Always run schema changes through Prisma migrations checked into git.
 
-## 🪣 Supabase Storage
+## Supabase Storage
 
 ### Bucket Provisioning
 
@@ -98,7 +70,7 @@ Server-side uploads use a secret key and bypass RLS; client-side previews rely o
 3. Redeploy the application.
 4. Revoke the old key once the rollout is confirmed.
 
-## 🩺 Health & Monitoring
+## Health & Monitoring
 
 - `/api/health` answers 200 while the site works and 503 when the database does not answer. Point an uptime monitor at it. The body names the parts (`database`, `storage`, `redis`, `jobs`) with `ok`, `error` or `disabled`, and `status` is `degraded` when one of them has a problem. With `METRICS_API_KEY`, or signed in as the owner, it also shows versions, migrations and which jobs are late or failing. The answer is kept for five seconds, so that nobody can load the services behind it.
 - `/api/ready` answers 503 during maintenance (`MAINTENANCE_MODE=true`), without a database, and while the database lacks a migration that this build needs. Load balancers and deployments use it. A database that is ahead of the build is fine.
@@ -152,7 +124,7 @@ The server writes JSON lines to standard output. With `LOGTAIL_TOKEN` it sends t
 
 With `SENTRY_DSN`, everything that is logged as an error is also reported, with the request ID as a tag. `NEXT_PUBLIC_SENTRY_DSN` does the same for errors in the browser. It is read while building, and without it no script of Sentry is loaded. Events carry the ID of the account, but no address, name, header, cookie or query string. Traces are off unless `SENTRY_TRACES_SAMPLE_RATE` is above 0.
 
-## 📊 Metrics & Alerting
+## Metrics & Alerting
 
 `/api/metrics` needs `Authorization: Bearer <METRICS_API_KEY>`, or the owner of the site being signed in. It returns JSON, or the format of Prometheus with `?format=prometheus`:
 
@@ -179,7 +151,7 @@ Requests are counted per process, so with several processes add them up. On Verc
 
 `pnpm metrics:sync` reads the endpoint, writes `.reports/metrics-latest.json`, and sends an alert to Slack or Telegram above `METRICS_ERROR_RATE_THRESHOLD` (1%) or `METRICS_P95_THRESHOLD_MS` (800).
 
-## 🌐 Performance Monitoring
+## Performance Monitoring
 
 - `lighthouserc.json` defines Lighthouse thresholds (≥90 for Performance, Accessibility, Best Practices, SEO).
 - `pnpm dlx @lhci/cli@0.13.1 autorun --config=lighthouserc.json` runs inside the Performance Monitor workflow; adjust URLs as new critical pages appear.
@@ -226,13 +198,19 @@ If orders are missing, compare the deliveries of the endpoint in the Stripe dash
 - `/admin/analytics` shows the numbers and exports them as CSV. Writers see the numbers of their own posts.
 - Notes that readers send below an article are private. They are in `ReaderFeedback` and at `/admin/feedback`.
 
-## 🔁 Data Migration Aids
+## Data Migration Aids
 
 - `pnpm etl` — ETL helper for importing legacy data into MySQL. The legacy source must be a MySQL database, not PostgreSQL: legacy pages are read with a raw MySQL `SELECT ... published ... FROM Page`, and each `published` value is mapped to `status`/`publishedAt`.
 - `pnpm shadow:compare` — Compare JSON hashes between the legacy API and the new stack for parity verification.
 - Always run migrations in a staging environment before touching production data.
 
-## 📋 Incident Checklist
+## Load
+
+`pnpm load:test` puts 20 parallel visitors on the main pages and routes of a production build on your computer, and fails on errors or when the slowest 5% take longer than half a second. Set the same `INTERNAL_REQUEST_SECRET` for the server and the test, or the limits per visitor stop it.
+
+Measured on 27 December 2026 with 10,000 articles, one process and four cores: about 420 pages per second from the cache, 95% within 70 ms; 440 answers per second from `/api/posts`; 110 searches per second, 95% within 245 ms.
+
+## Incident Checklist
 
 1. **Service degradation detected** (alerts or `/api/health` non-`ok`):
    - Inspect recent deploys, DB metrics, and Supabase status.
@@ -247,7 +225,7 @@ If orders are missing, compare the deliveries of the endpoint in the Stripe dash
 5. **Post-incident:**
    - Document RCA, update runbooks, and schedule follow-up tasks.
 
-## ✅ Maintenance Cadence
+## Maintenance Cadence
 
 | Task                                  | Frequency |
 | ------------------------------------- | --------- |

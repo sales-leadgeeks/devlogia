@@ -10,7 +10,7 @@ No git tags exist yet, so `[Unreleased]` covers everything committed after v1.0.
 
 ### ⚠️ Upgrade notes
 
-**Read this before deploying.** Production needs a specific order of steps, because the new migrations drop `Page.published` and the app serving production before the upgrade still selects it. Follow the [production migration runbook](docs/DEPLOYMENT.md#production-migration-runbook): back up, run the read-only pre-flight, build a staged deployment, run `pnpm prisma migrate deploy`, then promote immediately.
+**Read this before deploying.** Production needs a specific order of steps, because the new migrations drop `Page.published` and the app serving production before the upgrade still selects it. Follow the [production migration runbook](docs/DEPLOYMENT.md#databases-from-before-20260801200700): back up, run the read-only pre-flight, build a staged deployment, run `pnpm prisma migrate deploy`, then promote immediately.
 
 **Database migrations added since v1.0.1** (eight folders under `prisma/migrations/`, in apply order):
 
@@ -26,7 +26,7 @@ No git tags exist yet, so `[Unreleased]` covers everything committed after v1.0.
 | `20261004121000_add_api_key`                   | Creates `ApiKey` (SHA-256 `keyHash`, unique).                                                                                                             |
 
 - `20260801200700` and `20260802000000` were rewritten in place (af583db). The earlier `20260802000000` failed on MySQL 8 (error 1101, `JSON ... DEFAULT '{}'`) and the earlier `20260801200700` turned every published page into a draft. A database that already attempted either one needs the [recovery procedure](docs/DEPLOYMENT.md#recovery-for-dbs-that-attempted-the-old-beta-migration) first; the runbook pre-flight aborts in that case.
-- **Page status change.** The `Page.published` boolean is replaced by `status` and `publishedAt`. Rolling the app back with `vercel rollback` does not undo the migrations, and the previous app version fails on every Page query. Use the compatibility SQL in [docs/sql/rollback-page-published.sql](docs/sql/rollback-page-published.sql) (Part A after the rollback, Part B before redeploying); see [Emergency app rollback](docs/DEPLOYMENT.md#emergency-app-rollback). The `ApiKey` table, the widened `PostStatus` enum and the beta tables are additive and need no revert.
+- **Page status change.** The `Page.published` boolean is replaced by `status` and `publishedAt`. Rolling the app back with `vercel rollback` does not undo the migrations, and the previous app version fails on every Page query. Use the compatibility SQL in [docs/sql/rollback-page-published.sql](docs/sql/rollback-page-published.sql) (Part A after the rollback, Part B before redeploying); see [Going back over that migration](docs/DEPLOYMENT.md#going-back-over-that-migration). The `ApiKey` table, the widened `PostStatus` enum and the beta tables are additive and need no revert.
 - **Node engine.** `engines.node` is now `22.x || 24.x`. Node 20 is no longer supported, and `.nvmrc` pins 24 for local use (e97a246).
 - **Environment variables.** These are new in the env templates and change runtime behavior (263ee11, 968186a, 4efc048):
   - `BETA_MODULES`: comma list or `all`. When unset, all beta modules are on outside production and **off in production**, so gated pages and APIs return 404, including `/api/webhooks/stripe`. Set it explicitly if you ship workspaces, marketplace, federation, extensions or devportal.

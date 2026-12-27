@@ -14,11 +14,11 @@ Before Phase 12 can be promoted to release scope, complete the following prerequ
 - Add E2E coverage for submission review, plugin installation, extension registration, checkout, webhook delivery, and developer portal playground flows.
 - Document production environment variables and failure modes for DocSearch, webhook signing, plugin scanning, billing, and sandbox credentials.
 
-## 🎯 Objective
+## Objective
 
 Deliver a production-ready developer ecosystem that enables external builders to ship Devlogia plugins and AI extensions end-to-end with clear governance, quality signals, and a delightful onboarding experience.
 
-## 🌐 Developer Portal Rollout (/developers)
+## Developer Portal Rollout (/developers)
 
 - Next.js microsite mounted under `/developers` with doc sidebar, global search (Algolia DocSearch), tabbed code samples, copy buttons, and dark mode parity.
 - Content pillars: Authentication & RBAC, SDK usage (JavaScript/TypeScript), Plugin API, AI Extension API, Webhooks (signing & retries), Marketplace distribution, Monetization.
@@ -27,7 +27,7 @@ Deliver a production-ready developer ecosystem that enables external builders to
 - Cookbook library with runnable recipes (billing integration, entitlement checks, federated queries).
 - Examples directory mirrored to GitHub templates; ensure `pnpm exec docs:examples-build` validates builds.
 
-## 🚀 Submission & Review Workflow
+## Submission & Review Workflow
 
 1. **Partner onboarding** — `/api/partners/register` (superadmin only) seeds Partner, optional webhook subscription, returns partner console access.
 2. **Submission draft** — Partner uploads `manifest.json`, repository URL, semantic version, scope permissions; stored in `Submission` table with `status=draft`.
@@ -36,7 +36,7 @@ Deliver a production-ready developer ecosystem that enables external builders to
 5. **Decision** — Reviewer posts `/api/reviews/:id/decision` with checklist JSON + comments; status transitions to `approved` or `rejected` and quality badges issued.
 6. **Partner visibility** — `/api/submissions/:id/status` streams updates (SSE or polling). Approved assets unlock publish toggle in marketplace & AI Hub.
 
-## 🛡️ Quality & Security Gates
+## Quality & Security Gates
 
 - Static analysis coverage: dependency SBOM (CycloneDX), known CVEs (OSV), secret scan, permission scope diff vs. previous versions.
 - Runtime smoke tests: `submissionFlow.e2e.ts` executes install → handshake → webhook callback (HMAC verified via `WEBHOOK_SIGNING_KEY`).
@@ -44,7 +44,7 @@ Deliver a production-ready developer ecosystem that enables external builders to
 - Webhook tester `/api/webhooks/test` signs payload with partner secret; portal shows signature + delivery log.
 - Automated badge issuance (`QualityBadge` table) for verified partners, security scanned submissions, accessibility & performance compliance.
 
-## 🧩 Versioning, Changelog & Deprecation
+## Versioning, Changelog & Deprecation
 
 - Enforce semver on plugin/extension manifest & SDK packages; reject retrograde versions during submission.
 - Generate `CHANGELOG.md` via `pnpm ecosystem:changelog` pulling merged PR labels (feat/fix/breaking) and attaching compatibility notes.
@@ -52,20 +52,20 @@ Deliver a production-ready developer ecosystem that enables external builders to
 - Deprecation policy: 60-day notice with phased warnings (portal banner, SDK console warning, webhook `deprecation.notice` event).
 - Provide `ecosystem:webhook:test` to validate partner listeners for upcoming deprecations.
 
-## 🧰 Samples, Starters & CLI
+## Samples, Starters & CLI
 
 - Publish TypeScript starter kits: `plugin-ui`, `server-webhook`, `ai-extension`; each with `pnpm lint && pnpm test && pnpm dev` instructions and CI badges.
 - CLI `devlogia create` (packages/cli) scaffolds selected template, injects partner ID + sandbox key, configures `.env` and recommended scripts.
 - Include advanced samples covering billing hooks, entitlement middleware, federated knowledge base queries, and observability integrations (OpenTelemetry exporters).
 
-## 📣 DevRel Ops & Launch Plan
+## DevRel Ops & Launch Plan
 
 - Landing page "Build with Devlogia" + blog announcement + changelog entry; sync marketing launch to `MARKETING_LAUNCH_AT`.
 - Partner Founders cohort (first 10 teams) with SLA: support response < 24h, dedicated Discord channel, office hours, co-marketing kit.
 - Telemetry dashboards: track `sdk_installs`, `submission_created`, `submission_approval_rate (≥60%)`, `avg_review_time_hours (≤72)`, `playground_requests`, `webhook_fail_rate (≤1%)`.
 - Feedback loop: portal banner linking to post-launch survey, triage results during weekly ecosystem standup.
 
-## 🗄️ Data Model & APIs
+## Data Model & APIs
 
 - **Tables:** `Partner`, `Submission`, `Review`, `QualityBadge`, `WebhookSubscription` (see schema changes in migration backlog).
 - **Key API routes:**
@@ -76,7 +76,7 @@ Deliver a production-ready developer ecosystem that enables external builders to
   - `POST /api/webhooks/test` — send signed test event.
   - `GET /api/docs/openapi.json` — canonical schema powering portal explorer & SDK generation.
 
-## 🔐 Environment Variables
+## Environment Variables
 
 Add to platform secrets management and `.env.example` as needed:
 
@@ -85,7 +85,7 @@ Add to platform secrets management and `.env.example` as needed:
 - `PLUGIN_SCAN_TOKEN` — access token for static scan service.
 - `MARKETING_LAUNCH_AT` — ISO timestamp used for launch gating and countdown components.
 
-## ✅ Readiness Checklist
+## Readiness Checklist
 
 - [ ] `/developers` portal deployed, search indexed, and examples verified via CI (`docs_ci` jobs: `links-validate`, `openapi-validate`, `examples-build`).
 - [ ] Submission workflow (draft → in_review → approved/rejected) validated through `submissionFlow.e2e.ts` with quality badges emitted.
