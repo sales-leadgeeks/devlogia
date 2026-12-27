@@ -113,6 +113,52 @@ test("after a deletion the focus stays near", async ({ page }) => {
   await expect.poll(() => page.evaluate(() => document.querySelector("main")!.contains(document.activeElement))).toBe(true);
 });
 
+test("a long list can be worked through without starting again after every decision", async ({ page }) => {
+  await loginAsSuperadmin(page);
+  const post = await createPostViaApi(page, { title: uniquePostName("Queue"), slug: `queue-${Date.now()}`, contentMdx: "Text.", status: "PUBLISHED" });
+  const word = `queue${Date.now()}`;
+  for (const number of [1, 2, 3, 4]) {
+    const response = await page.request.post(`/api/posts/${post.id}/comments`, {
+      data: { authorName: `Reader ${number}`, authorEmail: `reader${number}@devlogia.test`, content: `${word} number ${number}`, parentId: null, notifyReplies: false, website: "", elapsedMs: 60_000 },
+    });
+    expect(response.ok()).toBe(true);
+  }
+  await page.goto(`/admin/comments?q=${word}`);
+  const entries = page.getByRole("main").getByRole("listitem").filter({ hasText: word });
+  await expect(entries).toHaveCount(4);
+  const nameOf = async (index: number) => /Reader \d/.exec((await entries.nth(index).textContent()) ?? "")![0];
+  const [following, before] = [await nameOf(2), await nameOf(0)];
+  await entries.nth(1).getByRole("button", { name: /Approve/ }).focus();
+  await page.keyboard.press("Enter");
+  await expect(entries).toHaveCount(3);
+  await expect(entries.nth(1)).toBeFocused();
+  expect(await nameOf(1)).toBe(following);
+  await page.keyboard.press("Tab");
+  expect(await entries.nth(1).evaluate((entry) => entry.contains(document.activeElement))).toBe(true);
+  expect(before).not.toBe(following);
+});
+
+test("a wide table scrolls on its own and leaves the page alone", async ({ page }) => {
+  await loginAsSuperadmin(page);
+  const cells = (text: string) => `| ${Array.from({ length: 7 }, (_, index) => `${text}${index}`).join(" | ")} |`;
+  const post = await createPostViaApi(page, {
+    title: uniquePostName("Table"),
+    slug: `table-${Date.now()}`,
+    contentMdx: ["## One", "", cells("Column"), cells("--- ").replace(/\d/g, ""), cells("https://example.com/a-long-address/"), "", "## Two", "", "Text"].join("\n"),
+    status: "PUBLISHED",
+  });
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`/blog/${post.slug}`);
+    const table = page.getByRole("region", { name: "Table" });
+    await expect(table).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    await table.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => table.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+  }
+});
+
 test("the palette shows what is selected, and phone menus close behind the focus", async ({ page }) => {
   await loginAsSuperadmin(page);
   await page.setViewportSize({ width: 1280, height: 500 });

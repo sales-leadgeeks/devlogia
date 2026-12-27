@@ -9,7 +9,10 @@ import { statisticsScript } from "@/lib/visit-statistics";
 const script = { service: "Plausible", src: "https://plausible.io/js/script.js", attributes: { "data-domain": "devlogia.test" } };
 const loaded = () => document.getElementById("visit-statistics");
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  localStorage.clear();
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+});
 afterEach(() => {
   loaded()?.remove();
   vi.unstubAllGlobals();
@@ -19,7 +22,10 @@ describe("the consent banner", () => {
   test("loads nothing before a yes, and asks only once", async () => {
     const { unmount } = render(<ConsentBanner script={script} />);
     expect(loaded()).toBeNull();
+    const room = () => document.documentElement.style.getPropertyValue("--bottom-bar");
+    expect(room()).toBe("0px");
     await userEvent.click(screen.getByRole("button", { name: "Allow" }));
+    expect(room()).toBe("");
     expect(loaded()).toHaveAttribute("src", script.src);
     expect(loaded()).toHaveAttribute("data-domain", "devlogia.test");
     expect(screen.queryByRole("region")).not.toBeInTheDocument();
@@ -36,6 +42,8 @@ describe("the consent banner", () => {
     expect(screen.getByRole("status")).toHaveTextContent("You do not allow");
     await userEvent.click(screen.getByRole("button", { name: "Allow" }));
     expect(loaded()).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Allow" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Allow" })).toHaveAttribute("aria-disabled", "true");
   });
 
   test("browsers that ask not to be tracked are not asked", () => {

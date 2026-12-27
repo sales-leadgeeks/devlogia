@@ -90,7 +90,11 @@ export function CommentSection({ postId, canNotify = false }: CommentSectionProp
               {replyTo ? t("comments.replyTo", { name: replyTo.authorName || t("comments.deleted") }) : t("comments.leave")}
             </h3>
             {replyTo ? (
-              <Button type="button" variant="ghost" size="sm" onClick={() => setReplyTo(null)}>
+              <Button type="button" variant="ghost" size="sm" onClick={() => {
+                  setReplyTo(null);
+                  formRef.current?.focus();
+                }}
+              >
                 {t("comments.cancelReply")}
               </Button>
             ) : null}

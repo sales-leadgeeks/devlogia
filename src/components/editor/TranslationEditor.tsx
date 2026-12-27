@@ -176,15 +176,14 @@ export function TranslationEditor({ original, locale, initial, user, aiEnabled }
               key={action}
               type="button"
               variant="outline"
-              isBusy={isPending}
-              disabled={isOvertaken || (!saved && !hasNewText)}
+              isBusy={isPending || isOvertaken || (!saved && !hasNewText)}
               onClick={() => (needsOverride || action === "unpublish" ? setDialog(action) : void save(action))}
             >
               {ACTIONS[action].label}
             </Button>
           ))}
           {lockedReason ? null : (
-            <Button type="button" isBusy={isPending} disabled={isOvertaken || (!hasNewText && !isOutdated)} onClick={() => void save()}>
+            <Button type="button" isBusy={isPending || isOvertaken || (!hasNewText && !isOutdated)} onClick={() => void save()}>
               {status === "PUBLISHED" ? "Update translation" : "Save translation"}
             </Button>
           )}
@@ -243,7 +242,7 @@ export function TranslationEditor({ original, locale, initial, user, aiEnabled }
             </h2>
             {lockedReason ? null : (
               <div className="flex flex-wrap items-start gap-2">
-                <Button type="button" size="sm" variant="outline" disabled={FIELDS.some((name) => text[name])} onClick={() => setText(toText(original))}>
+                <Button type="button" size="sm" variant="outline" isBusy={FIELDS.some((name) => text[name])} onClick={() => setText(toText(original))}>
                   Start with a copy
                 </Button>
                 {aiEnabled ? (
@@ -275,23 +274,24 @@ export function TranslationEditor({ original, locale, initial, user, aiEnabled }
           </div>
         </section>
 
-        <fieldset disabled={lockedReason !== null} lang={locale} className="min-w-0 space-y-5">
+        <fieldset disabled={lockedReason !== null} className="min-w-0 space-y-5">
           <legend className="sr-only">Translation</legend>
           <div className="space-y-2">
             <Label htmlFor="title">Title</Label>
-            <Input id="title" maxLength={180} value={text.title} onChange={(event) => update({ title: event.target.value })} />
+            <Input id="title" lang={locale} maxLength={180} value={text.title} onChange={(event) => update({ title: event.target.value })} />
           </div>
           <div className="space-y-2">
             <Label htmlFor="summary">Summary</Label>
             <Textarea
               id="summary"
+              lang={locale}
               maxLength={320}
               className="min-h-20"
               value={text.summary}
               onChange={(event) => update({ summary: event.target.value })}
             />
           </div>
-          <ContentField value={text.contentMdx} onChange={setContent} field={field} />
+          <ContentField lang={locale} value={text.contentMdx} onChange={setContent} field={field} />
           <details className="rounded-xl border border-border bg-muted/20 p-4">
             <summary className="cursor-pointer text-sm font-semibold">Search and sharing</summary>
             <div className="mt-4 space-y-4">
@@ -299,6 +299,7 @@ export function TranslationEditor({ original, locale, initial, user, aiEnabled }
                 <Label htmlFor="seoTitle">SEO title</Label>
                 <Input
                   id="seoTitle"
+                  lang={locale}
                   maxLength={180}
                   placeholder={text.title || "Same as the title"}
                   value={text.seoTitle}
@@ -309,6 +310,7 @@ export function TranslationEditor({ original, locale, initial, user, aiEnabled }
                 <Label htmlFor="seoDescription">SEO description</Label>
                 <Textarea
                   id="seoDescription"
+                  lang={locale}
                   maxLength={500}
                   className="min-h-20"
                   placeholder={text.summary || "Same as the summary"}

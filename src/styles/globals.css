@@ -89,7 +89,13 @@ body {
 @media (min-height: 30.0625rem) {
   html:has([data-bottom-bar]),
   html:has([data-bottom-bar]) #main-content {
-    scroll-padding-bottom: 11rem;
+    scroll-padding-bottom: calc(var(--bottom-bar, 9.5rem) + 1.5rem);
+  }
+  /* This one lies over the page, so the end of the page needs room below it. */
+  body:has([data-bottom-bar="fixed"]) {
+    height: auto;
+    min-height: 100%;
+    padding-bottom: calc(var(--bottom-bar, 9.5rem) + 1.5rem);
   }
 }
 @media (max-height: 30rem) {

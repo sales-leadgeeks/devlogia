@@ -44,7 +44,7 @@ export async function generateMetadata({ searchParams }: SearchPageProps): Promi
 function Highlighted({ parts }: { readonly parts: readonly TextPart[] }) {
   return parts.map((part, index) =>
     part.isMatch ? (
-      <mark key={index} className="rounded bg-primary/20 text-inherit">
+      <mark key={index} className="rounded bg-primary/20 text-foreground">
         {part.text}
       </mark>
     ) : (

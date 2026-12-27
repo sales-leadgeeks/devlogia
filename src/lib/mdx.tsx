@@ -4,6 +4,7 @@ import rehypeSlug from "rehype-slug";
 import remarkGfm from "remark-gfm";
 
 import type { Cover } from "@/lib/blog/queries";
+import { toLocale } from "@/i18n/config";
 import { toMdx } from "@/lib/markdown/convert";
 import { MAX_RENDER_MS, renderCost } from "@/lib/markdown/cost";
 import { rehypeSanitizeMdx } from "@/lib/mdx-sanitize";
@@ -18,6 +19,8 @@ type RenderOptions = {
   readonly images?: ReadonlyArray<Cover>;
   /** The title shown above the text. Many Markdown files repeat it in their first line. */
   readonly title?: string;
+  /** The language of the text. */
+  readonly locale?: string;
   /** Plain HTML, for places without the scripts of the page. */
   readonly isStatic?: boolean;
 };
@@ -66,6 +69,28 @@ function remarkShowExpressions() {
   return visit;
 }
 
+/** The boxes of a task list say whether something is done, but not what. */
+function rehypeNameTasks() {
+  const isBox = (node: HtmlNode) => node.tagName === "input" && node.properties?.type === "checkbox";
+  const ownText = (node: HtmlNode): string =>
+    node.type === "text" ? (node.value ?? "") : (node.children ?? []).filter(({ tagName }) => tagName !== "ul" && tagName !== "ol").map(ownText).join("");
+  const visit = (node: HtmlNode) => {
+    if (node.tagName === "li") {
+      const box = [node, ...(node.children ?? [])].flatMap(({ children = [] }) => children).find(isBox);
+      if (box?.properties) {
+        box.properties.ariaLabel = ownText(node).trim();
+      }
+    }
+    node.children?.forEach(visit);
+  };
+  return visit;
+}
+
+const FOOTNOTES = {
+  en: {},
+  id: { footnoteLabel: "Catatan kaki", footnoteBackLabel: (index: number, again: number) => `Kembali ke rujukan ${index + 1}${again > 1 ? `-${again}` : ""}` },
+} as const;
+
 type MarkdownNode = { type: string; value?: string; children?: MarkdownNode[] };
 
 /** Lists the headings with the ids they have on the page. Runs after the ids are assigned. */
@@ -83,7 +108,7 @@ function rehypeCollectHeadings(headings: Heading[]) {
   return () => visit;
 }
 
-async function compile(source: string, { images = [], title, isStatic }: RenderOptions) {
+async function compile(source: string, { images = [], title, locale, isStatic }: RenderOptions) {
   const headings: Heading[] = [];
   const { content } = await compileMDX({
     source,
@@ -92,12 +117,15 @@ async function compile(source: string, { images = [], title, isStatic }: RenderO
       parseFrontmatter: false,
       mdxOptions: {
         remarkPlugins: [remarkGfm, remarkShowExpressions],
+        remarkRehypeOptions: FOOTNOTES[toLocale(locale)],
         rehypePlugins: [
           rehypeSanitizeMdx,
           rehypeDemoteTitles(title),
           rehypeSlug,
           rehypeCollectHeadings(headings),
-          [rehypeAutolinkHeadings, { behavior: "wrap" }],
+          rehypeNameTasks,
+          // Nobody sees the heading of the footnotes, so a link in it would be a stop at nothing.
+          [rehypeAutolinkHeadings, { behavior: "wrap", test: (element: HtmlNode) => element.properties?.id !== "footnote-label" }],
         ],
       },
     },

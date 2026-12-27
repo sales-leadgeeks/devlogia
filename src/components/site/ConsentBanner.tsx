@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 import { Button } from "@/components/ui/button";
 import { useTranslator } from "@/i18n/client";
@@ -24,13 +24,33 @@ export function ConsentBanner({ script }: { readonly script: StatisticsScript })
     document.head.append(element);
   }, [consent, script]);
 
-  if (consent !== "unset") {
+  // How much of the window it takes depends on the language, the width and the size of the text.
+  const banner = useRef<HTMLElement>(null);
+  const isShown = consent === "unset";
+  useEffect(() => {
+    if (!isShown || !banner.current) {
+      return;
+    }
+    const { style } = document.documentElement;
+    const element = banner.current;
+    const measure = () => style.setProperty("--bottom-bar", `${element.offsetHeight}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      style.removeProperty("--bottom-bar");
+    };
+  }, [isShown]);
+
+  if (!isShown) {
     return null;
   }
   return (
     <section
+      ref={banner}
       aria-label={t("cookies.title")}
-      data-bottom-bar=""
+      data-bottom-bar="fixed"
       className="fixed inset-x-3 bottom-3 z-40 mx-auto max-w-2xl rounded-2xl border border-border bg-card p-4 shadow-xl sm:p-5"
     >
       <p className="text-sm leading-6">{t("cookies.bannerText", { service: script.service })}</p>

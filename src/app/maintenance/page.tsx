@@ -1,10 +1,14 @@
 import Link from "next/link";
 
+import { buildMetadata } from "@/lib/seo";
+
+export const metadata = { ...buildMetadata({ title: "Scheduled maintenance" }), robots: { index: false, follow: false } };
+
 export const dynamic = "force-dynamic";
 
 export default function MaintenancePage() {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-background px-6 py-16 text-center">
+    <main id="main-content" className="flex min-h-screen flex-col items-center justify-center bg-background px-6 py-16 text-center">
       <div className="mx-auto max-w-2xl space-y-6">
         <p className="text-sm font-semibold uppercase tracking-[0.3em] text-muted-foreground">Scheduled Maintenance</p>
         <h1 className="text-3xl font-bold text-foreground sm:text-4xl">We&rsquo;ll be right back</h1>
@@ -27,6 +31,6 @@ export default function MaintenancePage() {
           </a>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useSonner } from "sonner";
+import { toast, useSonner } from "sonner";
 
 import { cn } from "@/lib/utils";
 
@@ -11,7 +11,8 @@ import { cn } from "@/lib/utils";
  */
 export function DialogMessages() {
   const { toasts } = useSonner();
-  const [earlier] = useState(() => new Set(toasts.map(({ id }) => id)));
+  // `useSonner` starts with an empty list and fills it later.
+  const [earlier] = useState(() => new Set(toast.getToasts().map(({ id }) => id)));
   const messages = toasts.filter(({ id }) => !earlier.has(id));
   return (
     // Always there, because screen readers only announce changes in a region they know.

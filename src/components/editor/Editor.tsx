@@ -231,7 +231,7 @@ export function PostEditor({ kind = "post", initialPost, user, aiEnabled, newsEn
               />
             </div>
           ) : null}
-          <ContentField value={post.contentMdx} onChange={setContent} field={field} />
+          <ContentField lang={post.locale} value={post.contentMdx} onChange={setContent} field={field} />
         </fieldset>
 
         <aside className="min-w-0 space-y-6">

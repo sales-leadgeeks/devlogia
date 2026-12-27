@@ -1,6 +1,7 @@
 import type { ComponentPropsWithoutRef } from "react";
 
 import { CodeFrame, readCode } from "@/mdx-components/CodeFrame";
+import { TableFrame, type TableProps } from "@/mdx-components/Table";
 
 /**
  * Code as plain HTML. The preview in the editor is made on the server without a page around it, where
@@ -16,4 +17,4 @@ function StaticPre({ children, ...props }: ComponentPropsWithoutRef<"pre">) {
 }
 
 /** Pictures need nothing: without a component they are normal `<img>` elements. */
-export const staticComponents = { pre: StaticPre };
+export const staticComponents = { pre: StaticPre, table: (props: TableProps) => <TableFrame label="Table" {...props} /> };

@@ -30,6 +30,22 @@ describe("an article", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Next part" })).toBeInTheDocument();
   });
 
+  test("lets wide tables scroll on their own, and says what is done in task lists", async () => {
+    const { container } = await load("| A | B |\n| - | - |\n| 1 | 2 |\n\n- [x] Write **tests**\n  - [ ] Inner\n- [ ] Rest\n");
+    const region = screen.getByRole("region", { name: "Table" });
+    expect(region).toHaveAttribute("tabindex", "0");
+    expect(region).toContainElement(screen.getByRole("table"));
+    expect(screen.getAllByRole("checkbox").map((box) => box.getAttribute("aria-label"))).toEqual(["Write tests", "Inner", "Rest"]);
+    expect(container.querySelector("table")!.parentElement).toBe(region);
+  });
+
+  test("has footnotes in its own language, and no link in their hidden heading", async () => {
+    await load("Text[^1]\n\n[^1]: Sumber", { locale: "id" });
+    const heading = screen.getByRole("heading", { name: "Catatan kaki" });
+    expect(heading.querySelector("a")).toBeNull();
+    expect(screen.getByRole("link", { name: "Kembali ke rujukan 1" })).toBeInTheDocument();
+  });
+
   test("optimizes images it knows and shows the others as they are", async () => {
     const image = { url: "/uploads/a.png", width: 800, height: 400, blurDataUrl: null };
     await load("![Known](/uploads/a.png)\n\n![Other](https://example.com/b.png)", { images: [image] });

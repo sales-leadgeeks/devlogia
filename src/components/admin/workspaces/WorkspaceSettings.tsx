@@ -45,7 +45,7 @@ export function WorkspaceSettings({ id, name: savedName }: { readonly id: string
         <Label htmlFor="workspace-name">Name</Label>
         <div className="flex max-w-md gap-2">
           <Input id="workspace-name" required minLength={3} maxLength={191} value={name} onChange={(event) => setName(event.target.value)} />
-          <Button type="submit" variant="outline" isBusy={isPending} disabled={name === savedName}>
+          <Button type="submit" variant="outline" isBusy={isPending || name === savedName}>
             Save
           </Button>
         </div>

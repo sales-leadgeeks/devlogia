@@ -3,6 +3,7 @@
 import type { CSSProperties } from "react";
 import { Toaster as Sonner } from "sonner";
 
+import { useTranslator } from "@/i18n/client";
 import { useTheme } from "@/components/theme/theme-provider";
 
 /** The colors of the library stay just below the contrast that small text needs. */
@@ -16,5 +17,16 @@ const DARKER = {
 /** Short messages after an action, in the colors of the chosen theme. */
 export function Toaster() {
   const { theme } = useTheme();
-  return <Sonner richColors closeButton theme={theme} position="top-center" style={theme === "dark" ? undefined : DARKER} toastOptions={{ duration: 5000 }} />;
+  const t = useTranslator();
+  return (
+    <Sonner
+      richColors
+      closeButton
+      theme={theme}
+      position="top-center"
+      containerAriaLabel={t("messages")}
+      style={theme === "dark" ? undefined : DARKER}
+      toastOptions={{ duration: 5000, closeButtonAriaLabel: t("messages.close") }}
+    />
+  );
 }

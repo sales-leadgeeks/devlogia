@@ -54,7 +54,7 @@ export function ProfileSection({ name: savedName, email, isEmailVerified, canSen
               value={name}
               onChange={(event) => setName(event.target.value)}
             />
-            <Button type="submit" variant="outline" isBusy={isPending} disabled={name.trim() === savedName}>
+            <Button type="submit" variant="outline" isBusy={isPending || name.trim() === savedName}>
               Save
             </Button>
           </div>

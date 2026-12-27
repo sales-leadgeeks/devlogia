@@ -15,6 +15,8 @@ import { countWords } from "@/lib/markdown/words";
 import { cn } from "@/lib/utils";
 
 type ContentFieldProps = {
+  /** The language of the text. */
+  readonly lang?: string;
   readonly value: string;
   readonly onChange: (value: string) => void;
   readonly field: MarkdownField;
@@ -34,7 +36,7 @@ const imageFiles = (data: DataTransfer | null) =>
   [...(data?.files ?? [])].filter((file) => file.type.startsWith("image/"));
 
 /** The Markdown field with its toolbar, slash commands, image upload and preview. */
-export function ContentField({ value, onChange, field }: ContentFieldProps) {
+export function ContentField({ lang, value, onChange, field }: ContentFieldProps) {
   const { ref, trackSelection, edit } = field;
   const preview = useEditorPreview();
   const { isUploading, error: uploadError, upload } = useImageUpload();
@@ -162,7 +164,7 @@ export function ContentField({ value, onChange, field }: ContentFieldProps) {
             </p>
           ) : null}
           {preview.html !== null ? (
-            <div className="prose prose-neutral max-w-none break-words dark:prose-invert prose-img:w-full prose-img:rounded-xl" dangerouslySetInnerHTML={{ __html: preview.html }} />
+            <div lang={lang} className="prose prose-neutral max-w-none break-words dark:prose-invert prose-img:w-full prose-img:rounded-xl" dangerouslySetInnerHTML={{ __html: preview.html }} />
           ) : null}
         </div>
       ) : (
@@ -192,6 +194,7 @@ export function ContentField({ value, onChange, field }: ContentFieldProps) {
           <div className="relative">
             <Textarea
               id="content"
+              lang={lang}
               name="content"
               ref={ref}
               value={value}

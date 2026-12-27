@@ -22,10 +22,20 @@ type SwaggerUIBundleType = ((options: {
   presets: unknown[];
   docExpansion: string;
   displayRequestDuration: boolean;
+  onComplete(): void;
   requestInterceptor(request: SwaggerRequest): SwaggerRequest;
 }) => SwaggerUIInstance) & {
   presets: { apis: unknown };
 };
+
+/** The explorer takes itself for a whole page, and its list of servers has no name. */
+function nameParts(explorer: HTMLElement) {
+  const set = (selector: string, attributes: Record<string, string>) =>
+    explorer.querySelectorAll(selector).forEach((element) => Object.entries(attributes).forEach(([name, value]) => element.setAttribute(name, value)));
+  set("select#servers", { "aria-label": "Server" });
+  set("main", { role: "group", "aria-label": "Operations" });
+  set("h1", { role: "heading", "aria-level": "2" });
+}
 
 /** The API explorer. The key stays in this page and is gone after a reload. */
 export function PlaygroundClient({ schemaUrl }: { readonly schemaUrl: string }) {
@@ -48,6 +58,7 @@ export function PlaygroundClient({ schemaUrl }: { readonly schemaUrl: string }) 
           presets: [SwaggerUIBundle.presets.apis, preset],
           docExpansion: "none",
           displayRequestDuration: true,
+          onComplete: () => containerRef.current && nameParts(containerRef.current),
           requestInterceptor: (request) =>
             keyRef.current ? { ...request, headers: { ...request.headers, Authorization: `Bearer ${keyRef.current}` } } : request,
         });

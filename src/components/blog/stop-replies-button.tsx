@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { ResultMessage } from "@/components/ui/result-message";
 import { useTranslator } from "@/i18n/client";
 import { sendJson } from "@/lib/client/fetch-json";
 import { useAction } from "@/lib/hooks/use-action";
@@ -13,7 +14,7 @@ export function StopRepliesButton({ token, email }: { readonly token: string; re
   const { isPending, error, run } = useAction();
 
   if (isDone) {
-    return <p role="status">{t("replies.done", { email })}</p>;
+    return <ResultMessage>{t("replies.done", { email })}</ResultMessage>;
   }
   return (
     <div className="space-y-4">

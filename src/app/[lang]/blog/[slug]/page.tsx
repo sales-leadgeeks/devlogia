@@ -73,7 +73,7 @@ export default async function BlogPostPage({ params }: PageProps) {
   }
 
   const [{ content, headings }, related] = await Promise.all([
-    renderArticle(post.contentMdx, { images: post.images, title: post.title }),
+    renderArticle(post.contentMdx, { images: post.images, title: post.title, locale: post.locale }),
     listRelatedPosts(post.id, 3, t.locale),
   ]);
   const shareUrl = `${siteConfig.url}${localePath(post.locale, postHref(post.slug))}`;

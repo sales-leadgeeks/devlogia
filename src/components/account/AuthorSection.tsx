@@ -111,7 +111,7 @@ export function AuthorSection({ name, profile: saved }: AuthorSectionProps) {
           {profile.avatarUrl ? (
             <Image src={profile.avatarUrl} alt="Your picture" width={56} height={56} unoptimized className="size-14 rounded-full object-cover" />
           ) : null}
-          <Button type="button" size="sm" variant="outline" disabled={picture.isUploading} onClick={() => fileInput.current?.click()}>
+          <Button type="button" size="sm" variant="outline" isBusy={picture.isUploading} onClick={() => fileInput.current?.click()}>
             {picture.isUploading ? "Uploading…" : profile.avatarUrl ? "Change picture" : "Upload a picture"}
           </Button>
           {profile.avatarUrl ? (
@@ -136,7 +136,7 @@ export function AuthorSection({ name, profile: saved }: AuthorSectionProps) {
           />
         </div>
         <FormError>{picture.error ?? error}</FormError>
-        <Button type="submit" variant="outline" isBusy={isPending} disabled={!hasChanges}>
+        <Button type="submit" variant="outline" isBusy={isPending || !hasChanges}>
           Save author page
         </Button>
       </form>

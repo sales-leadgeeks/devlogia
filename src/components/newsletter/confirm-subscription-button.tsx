@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { FormError } from "@/components/account/AuthCard";
 import { Button } from "@/components/ui/button";
+import { ResultMessage } from "@/components/ui/result-message";
 import { useTranslator } from "@/i18n/client";
 import { sendJson } from "@/lib/client/fetch-json";
 import { useAction } from "@/lib/hooks/use-action";
@@ -17,12 +18,12 @@ export function ConfirmSubscriptionButton({ token }: { readonly token: string })
 
   if (isDone) {
     return (
-      <div role="status" className="space-y-4">
+      <ResultMessage className="space-y-4">
         <p>{t("newsletter.confirmed")}</p>
         <Link href={t.href("/blog")} className="font-medium text-primary underline underline-offset-4">
           {t("newsletter.readNow")}
         </Link>
-      </div>
+      </ResultMessage>
     );
   }
   return (

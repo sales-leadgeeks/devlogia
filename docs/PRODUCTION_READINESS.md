@@ -145,6 +145,35 @@ Four independent auditors used a production build with their own database: an at
 | --- | --- | --- | --- |
 | A1 | Owners of a workspace at the same moment | done | one change at a time: `workspaces.test.ts` with three owners at once |
 | A2 | Cost of texts that do not come from the editor | done | imports become drafts, and showing has the same limit as saving; large files leave room for other requests: `readers.test.ts`, `mdx-repair.test.tsx` |
+| T1 | Restoring a local copy (fix of W-items of round 1) | done | copies know what they were based on, and the same question as for two people comes up: `editor-workflow.test.tsx`, `editor-tools.spec.ts` |
+| T2 | What the weekly summary contains | done | stopped, imported and brand-new posts stay out, nothing falls between two summaries, the number is right: `newsletter.test.ts` |
+| T3 | Stopping emails about many posts | done | everything that waits is listed, with one button for all; the bulk dialog says that emails follow: `newsletter.test.ts` |
+| T4 | Webhooks about changes of what is online | done | `post.updated` and `page.updated`, with the old address: `posts.test.ts` |
+| T5 | Messages of the webhook tester | done | same format as real ones, checked with the function of the SDK: `route.test.ts` of the tester |
+| T6 | What survives an export and an import | done | authors, original address, social image and series descriptions come back; the check names taken addresses and leaves them out: `import.test.ts` |
+| T7 | Sales of plugins without an author | done | the price dialog says who gets the money: `PluginActions.test.tsx` |
+| T8 | The installed app without a connection, in Indonesian | done | any stored offline page is better than the error of the browser: `offline.spec.ts` |
+| L1 | Where the focus goes after something was removed (fix of K7) | done | the next entry of the list gets the focus: `keyboard.spec.ts` |
+| L2 | Cookie question over the end of the page (fix of K5) | done | room below the page as high as the question; 0 of 14 combinations of size and language hide anything |
+| L3 | Wide tables in articles | done | tables scroll on their own: `keyboard.spec.ts` |
+| L4 | Old messages in dialogs (fix of K2) | done | `dialog-messages.test.tsx` |
+| L5 | Invisible stop at footnotes | done | `mdx-article.test.tsx` |
+| L6 | Contrast of found words and warnings | done | darker text; axe |
+| L7 | Buttons that end up disabled or gone (fix of K7) | done | buttons keep the focus, answers take it over: `consent.test.tsx` |
+| L8 | Language of parts | done | languages on the fields only; messages and footnotes are translated: `mdx-article.test.tsx` |
+| L9 | Names of checkboxes in task lists | done | `mdx-article.test.tsx` |
+| L10 | Titles of error pages | done | `error-pages.spec.ts` |
+| R1 | Pictures are cached (side effect of O1) | todo | |
+| R2 | Repeated newsletters when the provider answers late | todo | |
+| R3 | What "Send again" sends | todo | |
+| R4 | What people see while the database is down | todo | |
+| R5 | Maintenance mode | todo | |
+| R6 | Large sites: related articles and the cache | todo | |
+| R7 | Passwords in the Docker setup | todo | |
+| R8 | Readiness of an empty database | todo | |
+| R9 | Failed jobs in the scheduler workflow | todo | |
+| R10 | Several processes and pages that were taken offline | todo | |
+| R11 | Settings with a space or a slash too many | todo | |
 
 ## Decisions
 
