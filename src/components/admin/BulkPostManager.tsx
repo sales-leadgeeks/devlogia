@@ -29,6 +29,8 @@ export type AdminPostListItem = {
 type BulkPostManagerProps = {
   readonly posts: readonly AdminPostListItem[];
   readonly user: LifecycleActor;
+  /** Whether subscribers get an email about every new post. */
+  readonly announces: boolean;
 };
 
 type BulkAction = "submit" | "publish" | "draft" | "delete";
@@ -58,7 +60,7 @@ function allows(action: BulkAction, post: AdminPostListItem, user: LifecycleActo
   );
 }
 
-export function BulkPostManager({ posts, user }: BulkPostManagerProps) {
+export function BulkPostManager({ posts, user, announces }: BulkPostManagerProps) {
   const router = useRouter();
   const [selection, setSelection] = useState<readonly string[]>([]);
   const [pending, setPending] = useState<BulkAction | null>(null);
@@ -218,7 +220,11 @@ export function BulkPostManager({ posts, user }: BulkPostManagerProps) {
       {pending === "publish" ? (
         <ConfirmDialog
           title={`Publish ${count(selected.length)}?`}
-          description="Readers can see them right away."
+          description={
+            announces
+              ? "Readers can see them right away. Subscribers get an email about each new one a few minutes later. Until then you can stop that under Newsletter."
+              : "Readers can see them right away."
+          }
           confirmLabel={unreviewed > 0 && can(user, "post:publish_unreviewed") ? "Publish without review" : "Publish now"}
           isBusy={isBusy}
           onConfirm={() => void run("publish")}

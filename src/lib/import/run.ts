@@ -167,6 +167,10 @@ async function createEntry(tx: Tx, job: ImportJob, entry: ImportEntry, options: 
       ...(isPublished && options.keepPublished ? { status: "PUBLISHED" as const, publishedAt: new Date() } : {}),
     })),
   });
+  if (isLive) {
+    // Subscribers do not hear about imported posts, neither one by one nor in the weekly summary.
+    await tx.announcement.create({ data: { postId: id, canceledAt: new Date() } });
+  }
   if (options.importComments) {
     await createComments(tx, id, entry.comments);
   }

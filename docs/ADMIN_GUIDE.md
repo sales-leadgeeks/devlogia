@@ -73,7 +73,7 @@ Draft → In review → Approved → Published
 
 Administrators can publish without a review. The audit log keeps a note of it.
 
-New articles go to newsletter subscribers about ten minutes after they are published, unless this is turned off in the settings. Until then you can stop it under **Newsletter**. **Unpublish** takes an article back to draft. It disappears at once, but emails cannot be taken back.
+New articles go to newsletter subscribers about ten minutes after they are published, unless this is turned off in the settings. Until then you can stop it under **Newsletter**, one by one or all at once. What was stopped is left out of the weekly summary as well. **Unpublish** takes an article back to draft. It disappears at once, but emails cannot be taken back.
 
 Pages such as "About" work the same way under **Pages**. The address of the page decides where it appears. For `about`, `privacy` and `terms` there are texts to start from. They are templates, they say so, and search engines do not see them. Have the legal ones checked before you publish them.
 
@@ -99,7 +99,7 @@ Pages such as "About" work the same way under **Pages**. The address of the page
 
 **API keys** (administrator). A key acts for the person who made it, within the scopes you choose. You see it once. Revoke keys nobody uses any more; the list shows when each was used last.
 
-**Webhooks** (administrator). What was sent to other systems, and what failed. You can send something again. The addresses are set on the server (`WEBHOOKS_OUTBOUND_URLS`).
+**Webhooks** (administrator). What was sent to other systems when something was published, changed or taken offline, and what failed. You can send something again. The addresses are set on the server (`WEBHOOKS_OUTBOUND_URLS`).
 
 **AI usage** (administrator). Who uses how much, and a limit per person.
 

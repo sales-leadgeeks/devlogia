@@ -84,7 +84,9 @@ describe("an import", () => {
       where: { slug },
       include: { tags: { include: { tag: true } }, translations: true, series: true, revisions: true, announcement: true },
     });
-    expect(post).toMatchObject({ status: "PUBLISHED", publishedAt: new Date("2020-05-01"), authorId: admin.id, seriesPosition: 2, announcement: null, wordCount: 2 });
+    expect(post).toMatchObject({ status: "PUBLISHED", publishedAt: new Date("2020-05-01"), authorId: admin.id, seriesPosition: 2, wordCount: 2 });
+    // Subscribers never hear about it.
+    expect(post.announcement).toMatchObject({ canceledAt: expect.any(Date), sentAt: null, recipients: 0 });
     expect(post.series?.title).toBe(`Series ${slug}`);
     expect(post.tags.map(({ tag }) => tag.name)).toEqual([slug]);
     expect(post.translations).toMatchObject([{ locale: "id", title: "Halo", status: "PUBLISHED" }]);

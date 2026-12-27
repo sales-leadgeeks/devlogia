@@ -38,9 +38,27 @@ export function AnnouncementList({ posts, canManage }: { readonly posts: readonl
     }
   }
 
+  const waiting = posts.filter(({ state }) => state === "waiting").length;
+
+  async function stopAll() {
+    const result = await run(() => sendJson<{ stopped: number }>("DELETE", "/api/admin/newsletter/announcements"));
+    if (result) {
+      toast.success(result.stopped === 1 ? "One post will not be sent" : `${result.stopped} posts will not be sent`);
+      router.refresh();
+    }
+  }
+
   return (
     <>
       {chosen ? null : <FormError>{error}</FormError>}
+      {canManage && waiting > 1 ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/50 bg-amber-500/10 px-4 py-3 text-sm">
+          <p>{waiting} posts are waiting. Everybody who wants every article gets an email about each of them.</p>
+          <Button type="button" size="sm" variant="outline" isBusy={isPending} onClick={() => void stopAll()}>
+            Stop all {waiting}
+          </Button>
+        </div>
+      ) : null}
       <ul className="divide-y divide-border rounded-xl border border-border">
         {posts.map((post) => (
           <li key={post.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
@@ -54,7 +72,7 @@ export function AnnouncementList({ posts, canManage }: { readonly posts: readonl
                 ) : post.state === "waiting" ? (
                   "Goes out with the next run of the newsletter job"
                 ) : post.state === "canceled" ? (
-                  `Stopped${post.recipients > 0 ? ` after ${people(post.recipients)}` : ""}`
+                  post.recipients > 0 ? `Stopped after ${people(post.recipients)}` : "Will not be sent"
                 ) : (
                   "Not sent to subscribers"
                 )}
@@ -64,7 +82,7 @@ export function AnnouncementList({ posts, canManage }: { readonly posts: readonl
               {post.state === "waiting" ? <Badge variant="warning">Waiting</Badge> : null}
               {canManage && post.state === "waiting" ? (
                 <Button type="button" size="sm" variant="outline" isBusy={isPending} onClick={() => void change(post, "DELETE", "It will not be sent")}>
-                  Do not send
+                  Do not send<span className="sr-only"> “{post.title}”</span>
                 </Button>
               ) : null}
               {canManage && (post.state === "none" || (post.state === "canceled" && post.recipients === 0)) ? (

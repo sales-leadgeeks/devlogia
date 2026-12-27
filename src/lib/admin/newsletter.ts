@@ -38,15 +38,15 @@ export async function countSubscribers(): Promise<Record<SubscriberStatus, numbe
 
 export type AnnouncementState = "none" | "waiting" | "sent" | "canceled";
 
-/** The newest published posts and whether subscribers got them. */
+/** Everything that waits, so that it can be stopped, then the newest posts and whether subscribers got them. */
 export async function listRecentAnnouncements(limit = 8) {
-  const posts = await prisma.post.findMany({
-    where: publiclyVisible(),
-    orderBy: { publishedAt: "desc" },
-    take: limit,
-    select: { id: true, title: true, publishedAt: true, announcement: true },
-  });
-  return posts.map(({ announcement, ...post }) => ({
+  const query = { orderBy: { publishedAt: "desc" }, select: { id: true, title: true, publishedAt: true, announcement: true } } as const;
+  const isWaiting = { announcement: { sentAt: null, canceledAt: null } } as const;
+  const [waiting, others] = await Promise.all([
+    prisma.post.findMany({ ...query, where: { AND: [publiclyVisible(), isWaiting] }, take: 500 }),
+    prisma.post.findMany({ ...query, where: { AND: [publiclyVisible(), { NOT: isWaiting }] }, take: limit }),
+  ]);
+  return [...waiting, ...others].map(({ announcement, ...post }) => ({
     ...post,
     recipients: announcement?.recipients ?? 0,
     sentAt: announcement?.sentAt ?? null,

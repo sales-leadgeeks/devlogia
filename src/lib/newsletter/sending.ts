@@ -1,3 +1,5 @@
+import type { Prisma } from "@prisma/client";
+
 import { toLocale } from "@/i18n/config";
 import { publiclyVisible } from "@/lib/cms/visibility";
 import { isEmailEnabled, queueBulkEmail } from "@/lib/email";
@@ -12,6 +14,7 @@ const BATCH = 200;
 const TIME_BUDGET_MS = 15_000;
 /** Time to notice a mistake and stop it. Emails cannot be taken back. */
 const DEFAULT_DELAY_MINUTES = 10;
+const delayMs = () => (process.env.NEWSLETTER_DELAY_MINUTES?.trim() ? Number(process.env.NEWSLETTER_DELAY_MINUTES) : DEFAULT_DELAY_MINUTES) * 60_000;
 const WEEK_MS = 7 * 86_400_000;
 const MAX_DIGEST_POSTS = 10;
 
@@ -27,9 +30,8 @@ const listHeaders = (subscriberId: string) => ({
  */
 export async function advanceAnnouncements(now = new Date()) {
   const deadline = Date.now() + TIME_BUDGET_MS;
-  const delay = process.env.NEWSLETTER_DELAY_MINUTES?.trim() ? Number(process.env.NEWSLETTER_DELAY_MINUTES) : DEFAULT_DELAY_MINUTES;
   const pending = await prisma.announcement.findMany({
-    where: { sentAt: null, canceledAt: null, createdAt: { lte: new Date(now.getTime() - delay * 60_000) }, post: publiclyVisible(now) },
+    where: { sentAt: null, canceledAt: null, createdAt: { lte: new Date(now.getTime() - delayMs()) }, post: publiclyVisible(now) },
     orderBy: { createdAt: "asc" },
     include: { post: { select: newsletterPostSelect } },
   });
@@ -86,19 +88,35 @@ export async function advanceAnnouncements(now = new Date()) {
   return queued;
 }
 
+/** Readers can see it, and nobody decided that subscribers should not get it. */
+const isWanted = (now: Date): Prisma.PostWhereInput => ({
+  AND: [publiclyVisible(now), { OR: [{ announcement: null }, { announcement: { canceledAt: null } }] }],
+});
+
+/** Posts became news when they were announced. Without an announcement the date of the post counts. */
+const becameNews = (window: Prisma.DateTimeFilter): Prisma.PostWhereInput => ({
+  OR: [{ announcement: { createdAt: window } }, { announcement: null, publishedAt: window }],
+});
+
 /** Sends what is new to everybody who wants one email a week, and nothing when there is nothing new. */
 export async function sendDigests(now = new Date()) {
-  const newest = await prisma.post.findFirst({
-    where: publiclyVisible(now),
-    orderBy: { publishedAt: "desc" },
-    select: { publishedAt: true },
-  });
-  if (!newest?.publishedAt || !isEmailEnabled()) {
+  if (!isEmailEnabled()) {
+    return 0;
+  }
+  // What is newer can still be stopped. The next summary has it.
+  const delay = delayMs();
+  const until = new Date(now.getTime() - delay);
+  const [announced, others] = await Promise.all([
+    prisma.announcement.aggregate({ _max: { createdAt: true }, where: { canceledAt: null, createdAt: { lte: until }, post: publiclyVisible(now) } }),
+    prisma.post.aggregate({ _max: { publishedAt: true }, where: { AND: [publiclyVisible(now), { announcement: null, publishedAt: { lte: until } }] } }),
+  ]);
+  const newest = Math.max(announced._max.createdAt?.getTime() ?? 0, others._max.publishedAt?.getTime() ?? 0);
+  if (newest === 0) {
     return 0;
   }
   const deadline = Date.now() + TIME_BUDGET_MS;
-  const weekAgo = new Date(now.getTime() - WEEK_MS);
-  const dueBefore = newest.publishedAt < weekAgo ? newest.publishedAt : weekAgo;
+  const weekAgo = now.getTime() - WEEK_MS;
+  const dueBefore = new Date(Math.min(newest + delay, weekAgo));
 
   let queued = 0;
   while (Date.now() < deadline) {
@@ -111,25 +129,33 @@ export async function sendDigests(now = new Date()) {
     if (subscribers.length === 0) {
       break;
     }
-    const since = subscribers[0].lastDigestAt ?? weekAgo;
-    const posts = await prisma.post.findMany({
-      where: { AND: [publiclyVisible(now), { publishedAt: { gt: since } }] },
-      orderBy: { publishedAt: "desc" },
-      take: MAX_DIGEST_POSTS,
-      select: { ...newsletterPostSelect, publishedAt: true },
+    const startOf = (lastDigestAt: Date | null) => (lastDigestAt?.getTime() ?? weekAgo) - delay;
+    const found = await prisma.post.findMany({
+      where: { AND: [isWanted(now), becameNews({ gt: new Date(startOf(subscribers[0].lastDigestAt)), lte: until })] },
+      select: { id: true, publishedAt: true, announcement: { select: { createdAt: true } } },
     });
+    // The newest first. So everybody gets the beginning of the same list.
+    const news = found
+      .map(({ id, publishedAt, announcement }) => ({ id, at: (announcement?.createdAt ?? publishedAt!).getTime() }))
+      .sort((a, b) => b.at - a.at);
+    const shown = await prisma.post.findMany({
+      where: { id: { in: news.slice(0, MAX_DIGEST_POSTS).map(({ id }) => id) } },
+      select: { ...newsletterPostSelect, id: true },
+    });
+    const posts = news.slice(0, MAX_DIGEST_POSTS).flatMap(({ id }) => shown.find((post) => post.id === id) ?? []);
 
     for (const { id, email, locale, lastDigestAt } of subscribers) {
-      const news = posts.filter(({ publishedAt }) => publishedAt! > lastDigestAt!);
+      const count = news.filter(({ at }) => at > startOf(lastDigestAt)).length;
+      const own = posts.slice(0, count);
       await prisma.$transaction(async (tx) => {
-        const { count } = await tx.subscriber.updateMany({ where: { id, lastDigestAt }, data: { lastDigestAt: now } });
-        if (count === 1 && news.length > 0) {
+        const { count: mine } = await tx.subscriber.updateMany({ where: { id, lastDigestAt }, data: { lastDigestAt: now } });
+        if (mine === 1 && own.length > 0) {
           await queueBulkEmail(tx, [
             {
               kind: "newsletter-digest",
               to: email,
               subscriberId: id,
-              message: digestEmail(news, toLocale(locale), unsubscribeUrl(id, toLocale(locale))),
+              message: digestEmail(own, count, toLocale(locale), unsubscribeUrl(id, toLocale(locale))),
               headers: listHeaders(id),
             },
           ]);

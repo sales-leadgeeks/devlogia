@@ -10,9 +10,11 @@ import { POST_STATUSES, STATUS_COPY } from "@/components/workflow/status";
 import { readListParams, type ListSearchParams } from "@/lib/admin/list-params";
 import { listPosts } from "@/lib/admin/posts";
 import { requirePageAccess } from "@/lib/auth/page-guard";
+import { isEmailEnabled } from "@/lib/email/transport";
 import { isDatabaseEnabled } from "@/lib/prisma";
 import { can } from "@/lib/rbac";
 import { buildMetadata } from "@/lib/seo";
+import { readSettings } from "@/lib/settings";
 
 export const metadata: Metadata = buildMetadata({ title: "Posts", description: "Manage blog posts and drafts." });
 
@@ -26,13 +28,10 @@ export default async function PostsPage({ searchParams }: { readonly searchParam
 
   const { search, cursor, readChoice, href } = await readListParams(searchParams, "/admin/posts");
   const status = readChoice("status", POST_STATUSES);
-  const { posts, nextCursor } = await listPosts({
-    status,
-    search,
-    authorId: scope === "own" ? user.id : undefined,
-    cursor,
-    limit: PAGE_SIZE,
-  });
+  const [{ posts, nextCursor }, { announcePosts }] = await Promise.all([
+    listPosts({ status, search, authorId: scope === "own" ? user.id : undefined, cursor, limit: PAGE_SIZE }),
+    readSettings("newsletter"),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -65,6 +64,7 @@ export default async function PostsPage({ searchParams }: { readonly searchParam
       </div>
       <BulkPostManager
         user={{ id: user.id, role: user.role }}
+        announces={announcePosts && isEmailEnabled()}
         posts={posts.map((post) => ({ ...post, updatedAt: post.updatedAt.toISOString() }))}
       />
       <CursorNav cursor={cursor} nextCursor={nextCursor} href={(page) => href({ status, ...page })} />

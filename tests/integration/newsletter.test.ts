@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
+import { DELETE as cancelAllRoute } from "@/app/api/admin/newsletter/announcements/route";
 import { DELETE as cancelRoute, POST as announceRoute } from "@/app/api/admin/newsletter/announcements/[postId]/route";
 import { GET as exportSubscribers } from "@/app/api/admin/newsletter/export/route";
 import { DELETE as deleteSubscriber } from "@/app/api/admin/newsletter/subscribers/[id]/route";
@@ -7,6 +8,7 @@ import { GET as listSubscribers } from "@/app/api/admin/newsletter/subscribers/r
 import { POST as confirm } from "@/app/api/subscribe/confirm/route";
 import { POST as subscribe } from "@/app/api/subscribe/route";
 import { PATCH as changePreferences, POST as unsubscribe } from "@/app/api/unsubscribe/newsletter/route";
+import { listRecentAnnouncements } from "@/lib/admin/newsletter";
 import { posts } from "@/lib/cms/posts";
 import { processBulkEmails } from "@/lib/email";
 import { advanceAnnouncements, sendDigests, syncSubscribers } from "@/lib/newsletter/sending";
@@ -194,6 +196,28 @@ describe("announcing posts", () => {
   });
 });
 
+test("everything that waits is listed and can be stopped at once", async () => {
+  const admin = await createUser("admin");
+  signIn(admin);
+  const posts = [];
+  for (let index = 0; index < 10; index += 1) {
+    const post = await livePost({ publishedAt: new Date(Date.now() - (30 + index) * DAY) });
+    await prisma.announcement.create({ data: { postId: post.id } });
+    posts.push(post);
+  }
+  const listed = (await listRecentAnnouncements()).filter(({ state }) => state === "waiting").map(({ id }) => id);
+  expect(listed).toEqual(expect.arrayContaining(posts.map(({ id }) => id)));
+
+  signIn(await createUser("editor"));
+  expect((await call(cancelAllRoute, { method: "DELETE" })).status).toBe(403);
+  signIn(admin);
+  const { status, body } = await call(cancelAllRoute, { method: "DELETE" });
+  expect(status).toBe(200);
+  expect(body.stopped).toBeGreaterThanOrEqual(10);
+  expect(await prisma.announcement.count({ where: { postId: { in: posts.map(({ id }) => id) }, canceledAt: null } })).toBe(0);
+  expect(await auditActions(posts[0].id)).toEqual(["newsletter:cancel"]);
+});
+
 describe("weekly digest", () => {
   test("collects what is new since the last one and comes at most once a week", async () => {
     const post = await livePost();
@@ -212,6 +236,55 @@ describe("weekly digest", () => {
     for (const { email } of [recent, everyPost]) {
       expect((await emailsTo(email)).filter(({ kind }) => kind === "newsletter-digest")).toEqual([]);
     }
+  });
+
+  test("leaves out what was stopped, imported or is so new that it can still be stopped", async () => {
+    vi.stubEnv("NEWSLETTER_DELAY_MINUTES", "10");
+    // Far away from the posts of the other tests.
+    const now = Date.now() + 90 * DAY;
+    const minutesAgo = (minutes: number) => new Date(now - minutes * 60_000);
+    const announced = async (publishedAt: Date, data: object = {}) => {
+      const post = await livePost({ publishedAt });
+      await prisma.announcement.create({ data: { postId: post.id, createdAt: publishedAt, ...data } });
+      return post;
+    };
+    const fine = await announced(minutesAgo(60));
+    const stopped = await announced(minutesAgo(50), { canceledAt: minutesAgo(49) });
+    const fresh = await announced(minutesAgo(5));
+    const quiet = await livePost({ publishedAt: minutesAgo(40) });
+    const quietAndFresh = await livePost({ publishedAt: minutesAgo(4) });
+    // The scheduler stood still for a while, so this one is older than the last summary.
+    const late = await announced(minutesAgo(30));
+    await prisma.post.update({ where: { id: late.id }, data: { publishedAt: new Date(now - 20 * DAY) } });
+
+    const reader = await createSubscriber({ frequency: "WEEKLY", lastDigestAt: new Date(now - 8 * DAY) });
+    await sendDigests(new Date(now));
+    const digests = async () => (await emailsTo(reader.email)).filter(({ kind }) => kind === "newsletter-digest");
+    const [first] = await digests();
+    const has = (text: string, { slug }: { slug: string }) => text.includes(`/blog/${slug}\n`);
+    expect([fine, quiet, late].map((post) => has(first.text, post))).toEqual([true, true, true]);
+    expect([stopped, fresh, quietAndFresh].map((post) => has(first.text, post))).toEqual([false, false, false]);
+
+    // Nothing falls between two summaries, and nothing comes twice.
+    await sendDigests(new Date(now + 8 * DAY));
+    const second = (await digests()).find(({ text }) => text !== first.text)!;
+    expect([fresh, quietAndFresh].map((post) => has(second.text, post))).toEqual([true, true]);
+    expect([fine, quiet, late, stopped].some((post) => has(second.text, post))).toBe(false);
+  });
+
+  test("says how many there are when they do not all fit", async () => {
+    const now = Date.now() + 30 * DAY;
+    const reader = await createSubscriber({ frequency: "WEEKLY", locale: "id", lastDigestAt: new Date(now - 8 * DAY) });
+    for (let index = 0; index < 12; index += 1) {
+      await livePost({ publishedAt: new Date(now - index * 60_000) });
+    }
+    await sendDigests(new Date(now));
+    const [digest] = (await emailsTo(reader.email)).filter(({ kind }) => kind === "newsletter-digest");
+    expect(digest.text).toContain("12 artikel baru");
+    expect(digest.subject).toMatch(/, dan 11 lainnya$/);
+    expect(digest.text.match(/\/id\/blog\/\S+/g)).toHaveLength(10);
+    expect(digest.text).toMatch(/Lihat semua artikel:\n\S+\/id\/blog\n/);
+    await prisma.post.deleteMany({ where: { publishedAt: { gt: new Date(now - 60 * 60_000) } } });
   });
 });
 

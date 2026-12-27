@@ -27,6 +27,7 @@ const TEXTS = {
     andMore: (title: string, count: number) => `${title}, and ${count} more`,
     newThisWeek: "New this week",
     newArticles: (count: number) => `${count} new articles`,
+    allArticles: "See all articles",
     footer: (url: string) => `You get this because you subscribed to ${site}. Change how often we write, or stop: ${url}`,
   },
   id: {
@@ -39,6 +40,7 @@ const TEXTS = {
     andMore: (title: string, count: number) => `${title}, dan ${count} lainnya`,
     newThisWeek: "Baru minggu ini",
     newArticles: (count: number) => `${count} artikel baru`,
+    allArticles: "Lihat semua artikel",
     footer: (url: string) => `Anda menerima email ini karena berlangganan ${site}. Ubah seberapa sering kami menulis, atau berhenti: ${url}`,
   },
 };
@@ -72,7 +74,8 @@ export function announcementEmail(post: NewsletterPost, locale: Locale, unsubscr
   };
 }
 
-export function digestEmail(posts: readonly NewsletterPost[], locale: Locale, unsubscribeUrl: string): EmailMessage {
+/** `count` is how many there are. The email lists the newest ones. */
+export function digestEmail(posts: readonly NewsletterPost[], count: number, locale: Locale, unsubscribeUrl: string): EmailMessage {
   const text = TEXTS[locale];
   const items = posts.map((post) => {
     const { title, summary } = textFor(post, locale);
@@ -80,10 +83,11 @@ export function digestEmail(posts: readonly NewsletterPost[], locale: Locale, un
   });
   return {
     locale,
-    subject: items.length > 1 ? text.andMore(items[0].title, items.length - 1) : items[0].title,
-    heading: items.length === 1 ? text.newThisWeek : text.newArticles(items.length),
+    subject: count > 1 ? text.andMore(items[0].title, count - 1) : items[0].title,
+    heading: count === 1 ? text.newThisWeek : text.newArticles(count),
     paragraphs: [],
     items,
+    ...(count > items.length ? { action: { label: text.allArticles, url: `${siteConfig.url}${localePath(locale, "/blog")}` } } : {}),
     footer: text.footer(unsubscribeUrl),
   };
 }

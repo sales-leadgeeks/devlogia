@@ -56,6 +56,19 @@ export async function announce(actor: Actor, postId: string) {
   });
 }
 
+/** Stops everything that waits, for example after many posts went live together. */
+export async function cancelAllAnnouncements(actor: Actor) {
+  return prisma.$transaction(async (tx) => {
+    const waiting = await tx.announcement.findMany({ where: { sentAt: null, canceledAt: null }, select: { postId: true } });
+    const { count } = await tx.announcement.updateMany({
+      where: { postId: { in: waiting.map(({ postId }) => postId) }, sentAt: null, canceledAt: null },
+      data: { canceledAt: new Date() },
+    });
+    await tx.auditLog.createMany({ data: waiting.map(({ postId }) => ({ userId: actor.id, action: "newsletter:cancel", targetId: postId })) });
+    return count;
+  });
+}
+
 /** Stops an announcement. Emails that are already on their way arrive. */
 export async function cancelAnnouncement(actor: Actor, postId: string) {
   await prisma.$transaction(async (tx) => {
