@@ -214,15 +214,15 @@ Payments go through Stripe. The site never sees a card.
 
 ## From the button to the money
 
-1. A manager opens the marketplace in the console and buys a plugin for their organization. Stripe shows the payment page.
+1. A manager gives a plugin a price under **Plugins** in the console. The manager of an organization buys it there, and Stripe shows the payment page.
 2. Stripe tells the site about the payment. The order is recorded and the plugin counts as installed.
 3. The author gets their share. With a connected Stripe account it is transferred with the payment. Without one, it waits until they connect.
 
-When a payment is returned, the plugin is no longer installed.
+When a payment is returned completely, the plugin is no longer installed. Orders, shares and refunds are under **Sales**.
 
 ## Setting it up
 
-Set \`BILLING_PROVIDER=stripe\`, \`STRIPE_SECRET_KEY\` and \`STRIPE_WEBHOOK_SECRET\`. In Stripe, register the address \`/api/webhooks/stripe\` for the events the operations guide lists. Try everything with test keys first.
+Selling needs the modules \`marketplace\` and \`extensions\`. Set \`BILLING_PROVIDER=stripe\`, \`STRIPE_SECRET_KEY\` and \`STRIPE_WEBHOOK_SECRET\`. In Stripe, register the address \`/api/webhooks/stripe\` for the events the operations guide lists. Try everything with test keys first.
 `,
   },
 ];

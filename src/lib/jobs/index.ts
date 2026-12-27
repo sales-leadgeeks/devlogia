@@ -1,3 +1,4 @@
+import { transferWaitingPayouts } from "@/lib/billing/payouts";
 import { applyContentEffects } from "@/lib/cms/effects";
 import { publishDueContent } from "@/lib/cms/scheduled-publishing";
 import { processBulkEmails, processEmails } from "@/lib/email";
@@ -62,6 +63,11 @@ export const JOBS = {
     description: "Adds up visits per day",
     everyMinutes: 30,
     run: async () => ({ days: await updateStatistics() }),
+  },
+  payouts: {
+    description: "Transfers the shares of authors who connected their account after a sale",
+    everyMinutes: 60,
+    run: async () => transferWaitingPayouts(),
   },
   federation: {
     description: "Sends public articles to the federation index, when this site takes part in one",

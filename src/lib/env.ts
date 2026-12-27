@@ -80,7 +80,6 @@ export const ENV_SCHEMA = {
   AI_TEMPERATURE: number({ min: 0, max: 2, integer: false }),
   ANALYTICS_PROVIDER: oneOf("plausible", "umami", "none"),
   ANALYTICS_SCRIPT_URL: web,
-  TENANT_MODE: oneOf("single", "multi"),
   BILLING_PROVIDER: oneOf("stripe", "none"),
   PLATFORM_FEE_PCT: number({ min: 0, max: 1, integer: false }),
   FEDERATION_INDEX_URL: web,
@@ -103,6 +102,7 @@ const isLocalUrl = (value: string | undefined) =>
 
 /** Needed in addition when a provider is chosen. */
 const REQUIREMENTS: ReadonlyArray<{ readonly when: readonly [name: string, value: string]; readonly needs: readonly string[] }> = [
+  { when: ["BILLING_PROVIDER", "stripe"], needs: ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"] },
   { when: ["EMAIL_PROVIDER", "resend"], needs: ["RESEND_API_KEY", "EMAIL_FROM"] },
   { when: ["STORAGE_DRIVER", "s3"], needs: ["S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"] },
   { when: ["STORAGE_DRIVER", "supabase"], needs: ["SUPABASE_URL", "SUPABASE_SECRET_KEY", "SUPABASE_STORAGE_BUCKET"] },

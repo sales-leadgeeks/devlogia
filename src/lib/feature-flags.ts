@@ -22,13 +22,7 @@ export const BETA_MODULE_PATHS: Record<BetaModule, readonly string[]> = {
   workspaces: ["/admin/workspaces", "/api/workspaces"],
   marketplace: ["/admin/marketplace", "/api/billing", "/api/webhooks/stripe"],
   federation: ["/admin/federation", "/api/federation"],
-  extensions: [
-    "/admin/ai",
-    "/api/plugins",
-    "/api/extensions",
-    "/api/ai/extensions",
-    "/api/ai/usage",
-  ],
+  extensions: ["/admin/plugins", "/api/plugins"],
   devportal: ["/developers", "/api/devportal", "/admin/submissions"],
 };
 

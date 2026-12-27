@@ -1,7 +1,6 @@
 import { notFound } from "@/lib/api/errors";
 import { prisma } from "@/lib/prisma";
 import { siteConfig } from "@/lib/seo";
-import { tenantConfig } from "@/lib/tenant";
 
 export type Organization = { readonly id: string; readonly name: string; readonly slug: string; readonly plan: string };
 const select = { id: true, name: true, slug: true, plan: true } as const;
@@ -14,7 +13,7 @@ async function defaultOrganization(): Promise<Organization> {
   const slug = process.env.TENANT_SLUG?.trim() || "default";
   return prisma.tenant.upsert({
     where: { slug },
-    create: { slug, name: siteConfig.name, plan: tenantConfig.defaultPlan },
+    create: { slug, name: siteConfig.name },
     update: {},
     select,
   });

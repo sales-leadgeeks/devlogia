@@ -9,6 +9,7 @@ export type ApiErrorCode =
   | "unprocessable"
   | "rate_limited"
   | "budget_exceeded"
+  | "payment_required"
   | "internal_error"
   | "bad_gateway"
   | "unavailable";

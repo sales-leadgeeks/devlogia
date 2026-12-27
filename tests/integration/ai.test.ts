@@ -17,6 +17,17 @@ import { createPost, createUser, prisma } from "./helpers/fixtures";
 import { call } from "./helpers/request";
 import { signIn } from "./helpers/session";
 
+/** The settings of the site, only for this file: other files share the database and run at the same time. */
+const site = vi.hoisted((): { ai: object } => ({ ai: {} }));
+vi.mock("@/lib/settings", async (original) => {
+  const real = await original<typeof import("@/lib/settings")>();
+  return {
+    ...real,
+    readSettings: async (group: "ai") => (group === "ai" ? real.settingsSchema("ai").parse(site.ai) : real.readSettings(group)),
+    writeSettings: async (_group: string, value: object) => void (site.ai = value),
+  };
+});
+
 let writer: SessionUser;
 
 beforeEach(async () => {
@@ -25,10 +36,10 @@ beforeEach(async () => {
   writer = await createUser("writer");
   signIn(writer);
 });
-afterEach(async () => {
+afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
-  await prisma.siteSetting.deleteMany({ where: { key: "ai" } });
+  site.ai = {};
 });
 
 const draft = { action: "draft", title: "A title" };
@@ -182,7 +193,7 @@ describe("writing", () => {
 
 describe("limits", () => {
   test("a person who used up the month is stopped before the provider is asked", async () => {
-    await prisma.siteSetting.create({ data: { key: "ai", value: { monthlyTokens: 100 } } });
+    site.ai = { monthlyTokens: 100 };
     const calls = fakeAIProvider({ text: "Hi", tokens: [80, 20] });
     expect((await call(write, { body: draft })).body.at(-1)).toMatchObject({ budget: { used: 100, limit: 100 } });
     expect(await call(write, { body: draft })).toMatchObject({ status: 402, body: { code: "budget_exceeded" } });

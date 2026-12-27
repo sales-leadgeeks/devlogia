@@ -69,7 +69,7 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 | 5.8  | PWA | done | `37d8f3c`; `src/lib/__tests__/offline.test.ts`, `tests/e2e/offline.spec.ts` (offline page, list, article with picture, removal; manifest and icons); 68/68 E2E | The service worker exists only for readers who save an article |
 | 5.9  | GDPR | done | `6f51505`; `tests/integration/personal-data.test.ts` (looks for traces in every text column of the database), `personal-data.spec.ts`; 1713 tests, verify-migrations pass |  |
 | 5.10 | Landing page claims | doing | `afa5ef0` (texts and claims) | Waits for 5.5 (import), 5.6 (analytics) and 6.3 (Docker image), and for new screenshots |
-| 5.11 | Beta modules | doing |  |  |
+| 5.11 | Beta modules | done | Marketplace: `tests/integration/marketplace.test.ts` (real Stripe library, signed events, repeats, races, refunds, waiting shares), `plugins.test.ts`, `marketplace.spec.ts` (add, sell, pay, use, remove). Workspaces: `workspaces.test.ts`, `workspaces.spec.ts`. Federation: `query.test.ts`, `federation.spec.ts`. Developer portal and SDK: `submissions.test.ts`, `sdk.test.ts`, `developer-portal.spec.ts`. Everything off: `modules-off.spec.ts` against a second instance; 1735 tests, verify-migrations and 77 E2E tests pass | Stripe was only tried against a stand-in: no credentials. Unused tables of the old registry stay until a contract migration |
 | 6.1  | Logs, Sentry context and metrics                | todo   |          |       |
 | 6.2  | Jobs | doing | `2f82848`: one address for all jobs, locks, last run, system page | Still open: retention jobs, health, scheduler documentation |
 | 6.3  | Docker image                                    | todo   |          |       |
@@ -139,6 +139,12 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 - The service worker is registered when a reader saves an article, not for everybody: installing needs none, and nobody else gets something stored.
 - A deleted account stays as an empty row without name, address or password, because articles, revisions and the audit log point to it. Articles and comments stay, without the name.
 - Cleanup deletes visits, emails, webhooks and AI excerpts after 30 to 90 days by default. The audit log is kept until the owner sets a limit, so that an upgrade never deletes it.
+- Plugins stay a catalogue: they run on the servers of their authors and use the API and webhooks. Running foreign code inside the site is not worth its risk.
+- Public pages are rendered on the first visit instead of during the build. A build needs no database, and one build runs with any settings.
+- The registry of AI extensions, their quota page, the registry of plugin extensions and the paid plans were removed: nothing used what was entered there. Real AI limits are on /admin/ai-usage. The tables stay.
+- Presence polls every 15 seconds and lives in Redis, or in memory for one process. The first organization is created on demand.
+- The share of an author is fixed when the payment page opens, and paid with the payment (Connect destination charge) or later by the hourly job payouts.
+- The SDK covers exactly the routes that accept API keys. Keys for the sandbox and the federation index no longer open this site's API.
 
 ## Owner actions
 
@@ -155,9 +161,14 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 11. Complete the texts at `/about`, `/privacy` and `/terms` (console, Pages) and have the legal ones checked. Until then readers see marked templates
 12. Set the address for the contact form in the console settings. Without it there is no form
 13. Check `AI_MODEL` and `GROQ_MODEL` in production: OpenAI shuts down gpt-4o-mini on 14 January 2027, and Groq has retired llama-3.3-70b-versatile. Empty values use the new defaults. Then try one request in the editor with the real key.
+14. To sell plugins: test keys first, then two endpoints in Stripe for /api/webhooks/stripe with the events in docs/OPERATIONS.md, and both secrets in STRIPE_WEBHOOK_SECRET. Remove the old endpoint /api/billing/webhook. Rows in Payout that the old code marked as paid with made-up transfer IDs were never paid.
+15. If the federation script ever ran with --push, titles and summaries of drafts went to the index. Ask its operator to delete them.
+16. If the developer portal was on in production, DEVPORTAL_SANDBOX_API_KEY was visible to every visitor. It no longer works. Remove it.
 
 ## Later
 
 Optional ideas that are deliberately not built.
 - Redirects from the old addresses of imported posts, and versions of translations
 - Export and deletion by address for commenters without an account; today an administrator does it in the comments console.
+- WebSocket or SSE presence instead of a request every 15 seconds.
+- Buying plugins by subscription, and settling refunds with authors who have the money already.

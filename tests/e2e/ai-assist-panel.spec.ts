@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { createPostViaApi, loginAsSuperadmin, uniquePostName } from "./helpers";
 
-// The answers come from tests/e2e/support/ai-server.mjs.
+// The answers come from tests/e2e/support/stand-ins.mjs.
 
 const FIRST = "The cache was invalidated by a release.";
 const TEXT = `${FIRST} Afterwards everything was slow for an hour, because every page had to be built again for the first visitor.`;

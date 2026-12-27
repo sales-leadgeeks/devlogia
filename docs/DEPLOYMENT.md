@@ -147,24 +147,23 @@ Development MySQL databases that applied the original `20260801200700` fail its 
 
 | Module        | Path prefixes                                                                         |
 | ------------- | ------------------------------------------------------------------------------------- |
-| `workspaces`  | `/admin/workspaces`, `/api/workspaces`, `/api/collab`                                 |
+| `workspaces`  | `/admin/workspaces`, `/api/workspaces`                                                 |
 | `marketplace` | `/admin/marketplace`, `/api/billing`, `/api/webhooks/stripe`                          |
 | `federation`  | `/admin/federation`, `/api/federation`                                                |
-| `extensions`  | `/admin/ai`, `/api/plugins`, `/api/extensions`, `/api/ai/extensions`, `/api/ai/usage` |
-| `devportal`   | `/developers`, `/api/devportal`, `/internal`, `/api/internal`                         |
+| `extensions`  | `/admin/plugins`, `/api/plugins`                                                      |
+| `devportal`   | `/developers`, `/api/devportal`, `/admin/submissions`                                 |
 
 Semantics:
 
 - A comma-separated list of module names (case-insensitive), or `all`. Unknown names are ignored.
 - Unset or empty: every module is enabled outside production (`NODE_ENV !== "production"`) and **none** in production. Remember that `pnpm start`, CI e2e, and Vercel previews also run with `NODE_ENV=production`; `.env.test` and `.env.ci` set `BETA_MODULES=all`.
 - A disabled module's paths return 404 from the proxy (JSON `{ "error": "Not Found" }` for API paths, an empty body for pages), with the usual security headers. The gate is evaluated per request at runtime.
-- Navigation links to disabled modules (admin console nav, public footer, landing page, command palette) are hidden. Those links read `BETA_MODULES` when the page renders, so on prerendered pages the value can be fixed at build time. **Set `BETA_MODULES` in Vercel before building** and redeploy after changing it.
+- Navigation links to disabled modules (admin console nav, public footer, landing page, command palette) are hidden. Public pages are cached: after a restart with another `BETA_MODULES`, their links follow within five minutes, and at once with a new deployment.
 - Every other `/api/ai/*` route (for example writer, outline, SEO) and AI recommendations are not gated.
 
 Caveats:
 
-- Stripe: `/api/billing/webhook` and `/api/webhooks/stripe` sit under `marketplace`. With marketplace disabled, Stripe webhook deliveries get 404 (Stripe retries for several days). Enable `marketplace` before turning on Stripe webhooks.
-- Developer portal: the routes that the `pnpm devportal:*` scripts seed or check (`/developers`, the playground, and the webhook tester at `/api/devportal/webhooks/test`) return 404 in production unless `BETA_MODULES` includes `devportal`. The scripts themselves only print configuration and seed in-memory data; they make no HTTP calls.
+- Stripe: `/api/webhooks/stripe` belongs to `marketplace`. While the module is off, deliveries get 404 (Stripe repeats them for some days). Buying happens on `/admin/plugins`, so `marketplace` needs `extensions` as well. See "Payments" in `docs/OPERATIONS.md`.
 
 ## Rollback
 

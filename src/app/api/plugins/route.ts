@@ -1,24 +1,21 @@
 import { z } from "zod";
 
-import { forbidden } from "@/lib/api/errors";
 import { route } from "@/lib/api/handler";
-import { listPlugins, publishPlugin } from "@/lib/plugins/registry";
+import { findOrganization } from "@/lib/organizations";
+import { addPlugin, listCatalogue } from "@/lib/plugins/catalogue";
 import { can } from "@/lib/rbac";
-import { flagSchema, idSchema, pageQuery } from "@/lib/validations/common";
+import { idSchema, pageQuery } from "@/lib/validations/common";
+import { pluginSchema } from "@/lib/validations/plugin";
 
-const querySchema = z.object({ tenantId: idSchema.optional(), includePrivate: flagSchema, ...pageQuery });
+const querySchema = z.object({ tenantId: idSchema.optional(), q: z.string().trim().max(200).optional(), ...pageQuery });
 
-export const GET = route({ access: "session", query: querySchema }, async ({ user, query }) => {
-  if (query.includePrivate && !can(user, "marketplace:manage")) {
-    throw forbidden();
-  }
-  return listPlugins(query);
+/** The catalogue as an organization sees it. Private plugins are only for people who manage plugins. */
+export const GET = route({ access: "session", query: querySchema }, async ({ user, query: { tenantId, q, cursor, limit } }) => {
+  const organization = await findOrganization(tenantId);
+  const { entries, nextCursor } = await listCatalogue({ tenantId: organization.id, withPrivate: can(user, "marketplace:view"), search: q, cursor, limit });
+  return { plugins: entries, nextCursor };
 });
 
-export const POST = route(
-  { access: "marketplace:publish", body: z.looseObject({ publisherTenantId: idSchema.optional() }) },
-  async ({ user, body }) => {
-    const plugin = await publishPlugin(body, { actorId: user.id, publisherTenantId: body.publisherTenantId });
-    return Response.json({ plugin }, { status: 201 });
-  },
+export const POST = route({ access: "marketplace:publish", body: pluginSchema }, async ({ user, body }) =>
+  Response.json({ plugin: await addPlugin(user, body) }, { status: 201 }),
 );

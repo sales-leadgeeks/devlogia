@@ -38,7 +38,7 @@ const PUBLIC_PAGES = [
 const CONSOLE_PAGES = [
   "dashboard", "posts", "posts/new", "reviews", "series", "pages", "pages/new", "comments", "media", "analytics", "ai-usage",
   "feedback", "topics", "newsletter", "system", "import", "users", "audit", "api-keys", "webhooks", "workspaces", "federation", "settings",
-  "account", "ai/extensions", "marketplace/revenue", "no-such-page",
+  "account", "plugins", "marketplace/revenue", "no-such-page",
 ].map((path) => `/admin/${path}`);
 
 const VARIANTS = [

@@ -56,6 +56,11 @@ export async function cleanUp(now = new Date()) {
         prisma.outboxEvent.findMany({ where: { ...old, status: { not: "PENDING" }, deliveries: { none: { status: "PENDING" } } }, select, take }),
       remove: (ids) => prisma.outboxEvent.deleteMany(among(ids)),
     },
+    stripeEvents: {
+      // Stripe repeats an event for three days at most.
+      find: (take) => prisma.stripeEvent.findMany({ where: { receivedAt: { lt: before(messageDays) } }, select, take }),
+      remove: (ids) => prisma.stripeEvent.deleteMany(among(ids)),
+    },
     sessions: {
       find: (take) => prisma.userSession.findMany({ where: { expiresAt: { lt: now } }, select, take }),
       remove: (ids) => prisma.userSession.deleteMany(among(ids)),

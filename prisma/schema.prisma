@@ -953,6 +953,17 @@ model BillingAccount {
   payouts          Payout[]
 }
 
+/// Every event of Stripe that was handled, so that none counts twice.
+model StripeEvent {
+  /// The ID that Stripe gave it.
+  id         String   @id @db.VarChar(191)
+  type       String   @db.VarChar(64)
+  createdAt  DateTime
+  receivedAt DateTime @default(now())
+
+  @@index([receivedAt])
+}
+
 model Product {
   id                  String      @id @default(cuid()) @db.VarChar(191)
   type                ProductType @default(PLUGIN)

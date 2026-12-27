@@ -132,6 +132,28 @@ Server-side uploads use a secret key and bypass RLS; client-side previews rely o
 - Somebody who only commented can ask for deletion. Search the address at `/admin/comments` and delete the comments.
 - Backups still contain what was deleted later. Give them an end date, and say so in the privacy page.
 
+## Payments
+
+Plugins can be sold when the modules `marketplace` and `extensions` are on (`BETA_MODULES`) and `BILLING_PROVIDER=stripe`, `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are set.
+
+1. Start with a test key (`sk_test_…`). The console says so on every page about money.
+2. In the Stripe dashboard, add the address `https://<your site>/api/webhooks/stripe` twice, because Stripe separates your own events from those of the authors:
+   - "Your account": `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `charge.refunded`
+   - "Connected accounts": `account.updated`
+
+   Each endpoint has its own signing secret. `STRIPE_WEBHOOK_SECRET` takes both, separated by a comma. To replace a secret, add the new one first and remove the old one later.
+3. To pay authors, activate Stripe Connect. Each organization connects its account under **Sales**.
+4. `STRIPE_AUTOMATIC_TAX=true` only after Stripe Tax is set up. Otherwise Stripe opens no payment page.
+
+How it behaves:
+
+- Every event counts once. Its ID is stored in the same transaction as its effects (table `StripeEvent`, removed by the job `cleanup` like other delivered messages). When something fails, the site answers 500 and Stripe sends the event again.
+- Shares and the author are fixed when somebody opens the payment page. A new fee or another publisher counts for later sales.
+- An author with a finished account gets the share with the payment. Otherwise it waits, and the hourly job `payouts` transfers it later. The transfer has an idempotency key, so it is made once.
+- A full refund ends the use of the plugin and cancels a waiting share. If the author has the money already, the audit log says so (`billing:refunded`, `authorHasMoney`), and you have to settle that with them: Stripe does not take it back by itself.
+
+If orders are missing, compare the deliveries of the endpoint in the Stripe dashboard with the log lines "Stripe event handled", and send failed ones again from there.
+
 ## Visit statistics
 
 - `VisitCounter` reports every public page view to `/api/visits`, and later how far somebody read and how long the page was visible. No cookie and no address is stored. `PageView.visitor` is a code made with a random secret that is replaced every day.

@@ -1,28 +1,24 @@
 import { badRequest, unavailable } from "@/lib/api/errors";
 import { readBodyBytes, route } from "@/lib/api/handler";
-import { handleStripeEvent, parseStripeWebhook } from "@/lib/billing/stripe";
+import { billingConfig, readStripeEvent } from "@/lib/billing/config";
+import { handleStripeEvent } from "@/lib/billing/events";
 import { logger } from "@/lib/logger";
-import { tenantConfig } from "@/lib/tenant";
 
 /** Stripe's documented payloads stay far below this. */
 const MAX_EVENT_BYTES = 1024 * 1024;
 
-/** The endpoint to register in Stripe. Authenticated by the signature over the raw body. */
+/** The address to register in Stripe. Authenticated by the signature over the raw body. */
 export const POST = route({ access: "public" }, async ({ request }) => {
-  if (tenantConfig.billing.provider !== "stripe" || !tenantConfig.billing.stripeWebhookSecret) {
-    throw unavailable("Stripe billing disabled");
+  const secrets = billingConfig()?.webhookSecrets ?? [];
+  if (secrets.length === 0) {
+    throw unavailable("Payments are not set up on this site.");
   }
-
   const payload = Buffer.from(await readBodyBytes(request, MAX_EVENT_BYTES));
-  let event: Awaited<ReturnType<typeof parseStripeWebhook>>;
-  try {
-    event = await parseStripeWebhook({ payload, signature: request.headers.get("stripe-signature") });
-  } catch (error) {
-    logger.warn({ err: error }, "Rejected a Stripe webhook");
+  const event = readStripeEvent(payload, request.headers.get("stripe-signature") ?? "", secrets);
+  if (!event) {
+    logger.warn("Rejected a Stripe webhook without a valid signature");
     throw badRequest("Invalid webhook");
   }
-
   // Failures past this point answer 500, so Stripe delivers the event again.
-  const result = await handleStripeEvent(event);
-  return "plan" in result ? { status: result.status, plan: result.plan ?? null } : { status: result.status };
+  return { status: await handleStripeEvent(event) };
 });
