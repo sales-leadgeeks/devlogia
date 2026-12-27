@@ -120,39 +120,8 @@ export const s3 = {
     return response.status === 404 ? null : Buffer.from(await (await expectOk(response, "download")).arrayBuffer());
   },
 
-  async head(config: S3Config, key: string) {
-    const response = await send(config, "HEAD", objectUrl(config, key));
-    if (response.status === 404) {
-      return null;
-    }
-    await expectOk(response, "head");
-    return {
-      size: Number(response.headers.get("content-length") ?? 0),
-      updatedAt: response.headers.get("last-modified"),
-    };
-  },
-
   async checkBucket(config: S3Config) {
     await expectOk(await send(config, "HEAD", objectUrl(config)), "bucket check");
-  },
-
-  /** A temporary GET link for a private object. */
-  presign(config: S3Config, key: string, expiresInSeconds: number, now = new Date()) {
-    const amzDate = toAmzDate(now);
-    const url = objectUrl(config, key);
-    const scope = `${amzDate.slice(0, 8)}/${config.region}/s3/aws4_request`;
-    url.searchParams.set("X-Amz-Algorithm", "AWS4-HMAC-SHA256");
-    url.searchParams.set("X-Amz-Credential", `${config.accessKeyId}/${scope}`);
-    url.searchParams.set("X-Amz-Date", amzDate);
-    url.searchParams.set("X-Amz-Expires", String(expiresInSeconds));
-    url.searchParams.set("X-Amz-SignedHeaders", "host");
-    const signed = signature(
-      { method: "GET", url, headers: { host: url.host }, payloadHash: "UNSIGNED-PAYLOAD" },
-      config,
-      amzDate,
-    );
-    url.searchParams.set("X-Amz-Signature", signed.signature);
-    return url.toString();
   },
 
   publicUrl(config: S3Config, key: string) {

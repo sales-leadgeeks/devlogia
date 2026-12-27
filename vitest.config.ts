@@ -18,8 +18,8 @@ export default defineConfig({
       reportsDirectory: "./coverage",
       include: ["src/**/*.{ts,tsx}", "packages/sdk/src/**/*.ts"],
       thresholds: {
-        "src/lib/**": { lines: 85 },
-        "src/app/api/**": { lines: 85 },
+        "src/lib/**": { lines: 92 },
+        "src/app/api/**": { lines: 92 },
       },
     },
     projects: [

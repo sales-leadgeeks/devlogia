@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -235,55 +235,6 @@ export async function removeObject(objectPath: string) {
     }
   } catch (error) {
     logger.warn({ err: error, objectPath }, "Failed to remove stored object");
-  }
-}
-
-export async function createSignedUrl(objectPath: string, expiresInSeconds: number) {
-  if (!objectPath) {
-    throw new Error("Object path is required");
-  }
-
-  const provider = activeStorageProvider();
-  if (provider === "supabase") {
-    const { data, error } = await supabaseBucket().createSignedUrl(objectPath, expiresInSeconds);
-    if (error) {
-      throw error;
-    }
-    return data.signedUrl;
-  }
-  if (provider === "s3") {
-    return s3.presign(getStorageConfig().s3, objectPath, expiresInSeconds);
-  }
-  // Local files are public, so the plain URL is all there is.
-  return localPublicUrl(objectPath);
-}
-
-export async function getObjectMetadata(objectPath: string) {
-  if (!objectPath) {
-    throw new Error("Object path is required");
-  }
-
-  const provider = activeStorageProvider();
-  if (provider === "supabase") {
-    const name = path.posix.basename(objectPath);
-    const { data, error } = await supabaseBucket().list(path.posix.dirname(objectPath), { search: name, limit: 1 });
-    if (error) {
-      throw error;
-    }
-    return data.find((entry) => entry.name === name) ?? null;
-  }
-  if (provider === "s3") {
-    const head = await s3.head(getStorageConfig().s3, objectPath);
-    return head && { name: path.posix.basename(objectPath), size: head.size, updated_at: head.updatedAt };
-  }
-
-  const target = requireLocalUpload(objectPath);
-  try {
-    const fileStat = await stat(target);
-    return { name: path.basename(target), size: fileStat.size, updated_at: fileStat.mtime.toISOString() };
-  } catch (error) {
-    logger.warn({ err: error, objectPath }, "Failed to read local metadata");
-    return null;
   }
 }
 

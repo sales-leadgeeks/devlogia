@@ -38,13 +38,6 @@ describe("signature version 4", () => {
     expect(result.signedHeaders).toBe("host;range;x-amz-content-sha256;x-amz-date");
     expect(result.signature).toBe("f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41");
   });
-
-  test("matches the published presigned URL example", () => {
-    const url = new URL(s3.presign(example, "test.txt", 86400, new Date("2013-05-24T00:00:00Z")));
-    expect(url.searchParams.get("X-Amz-Signature")).toBe(
-      "aeeed9bbccd4d02ee5c0109b86d86835f995330da4c265957d157751f604d404",
-    );
-  });
 });
 
 describe("requests", () => {
@@ -68,7 +61,7 @@ describe("requests", () => {
   test("treats a missing object as already deleted", async () => {
     vi.stubGlobal("fetch", async () => new Response(null, { status: 404 }));
     await expect(s3.remove(config, "gone")).resolves.toBeUndefined();
-    await expect(s3.head(config, "gone")).resolves.toBeNull();
+    await expect(s3.get(config, "gone")).resolves.toBeNull();
     await expect(s3.checkBucket(config)).rejects.toThrow(/404/);
   });
 

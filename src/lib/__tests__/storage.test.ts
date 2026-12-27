@@ -6,10 +6,10 @@ import { afterEach, beforeAll, describe, expect, test } from "vitest";
 
 import {
   configureStorage,
-  createSignedUrl,
-  getObjectMetadata,
   removeObject,
   activeStorageProvider,
+  readObject,
+  storageHealthCheck,
   resolveLocalUpload,
   uploadBuffer,
 } from "@/lib/storage";
@@ -49,13 +49,8 @@ describe("storage", () => {
     const fileContent = await readFile(storedPath, "utf8");
     expect(fileContent).toBe("hello world");
 
-    const metadata = await getObjectMetadata(result.path);
-    expect(metadata?.name).toBe(path.basename(storedPath));
-    expect("size" in (metadata ?? {})).toBe(true);
-    expect((metadata as { size: number }).size).toBe(buffer.byteLength);
-
-    const signedUrl = await createSignedUrl(result.path, 60);
-    expect(signedUrl).toContain("/uploads/");
+    expect(await readObject(result.path)).toEqual(buffer);
+    expect(await storageHealthCheck()).toEqual({ provider: "stub", status: "ok" });
 
     await removeObject(result.path);
     await expect(stat(storedPath)).rejects.toThrow();
