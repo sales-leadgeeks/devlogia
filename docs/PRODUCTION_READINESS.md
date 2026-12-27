@@ -163,17 +163,17 @@ Four independent auditors used a production build with their own database: an at
 | L8 | Language of parts | done | languages on the fields only; messages and footnotes are translated: `mdx-article.test.tsx` |
 | L9 | Names of checkboxes in task lists | done | `mdx-article.test.tsx` |
 | L10 | Titles of error pages | done | `error-pages.spec.ts` |
-| R1 | Pictures are cached (side effect of O1) | todo | |
-| R2 | Repeated newsletters when the provider answers late | todo | |
-| R3 | What "Send again" sends | todo | |
-| R4 | What people see while the database is down | todo | |
-| R5 | Maintenance mode | todo | |
-| R6 | Large sites: related articles and the cache | todo | |
-| R7 | Passwords in the Docker setup | todo | |
-| R8 | Readiness of an empty database | todo | |
-| R9 | Failed jobs in the scheduler workflow | todo | |
-| R10 | Several processes and pages that were taken offline | todo | |
-| R11 | Settings with a space or a slash too many | todo | |
+| R1 | Pictures are cached (side effect of O1) | done | `cache-handler.mjs`: pages in memory, pictures on the disk. Second request 5 ms instead of 387 ms: `caching.spec.ts`, `cache-handler.test.ts` |
+| R2 | Repeated newsletters when the provider answers late | done | a batch stays together and is repeated with the same key: `newsletter.test.ts`; migration `20261227190000_add_email_batches` |
+| R3 | What "Send again" sends | done | nothing goes to people who left: `newsletter.test.ts` |
+| R4 | What people see while the database is down | done | 503 instead of "signed out", cookie kept, the editor goes on by itself. Tried with a database that refuses and one that hangs: `session-outage.test.ts` |
+| R5 | Maintenance mode | done | 503 with `Retry-After` for pages, feeds and the public API; files, console, health and jobs go on: `proxy.test.ts` |
+| R6 | Large sites: related articles and the cache | done | related articles look at titles first: with 8,000 articles the first view takes 110 ms, and ten readers at once get 30 new articles per second |
+| R7 | Passwords in the Docker setup | done | `openssl rand -hex 32` in the guide and the templates, and the check at the start understands the address: `env.test.ts` |
+| R8 | Readiness of an empty database | done | 503 with the reason `schema`: `health.test.ts` |
+| R9 | Failed jobs in the scheduler workflow | done | no repetition, so the workflow fails when a job fails |
+| R10 | Several processes and pages that were taken offline | done | processes tell each other through Redis. Tried with two: gone in both at once: `cache-handler.test.ts` |
+| R11 | Settings with a space or a slash too many | done | spaces are taken away at the start, slashes at the end of the address are ignored: `env.test.ts` |
 
 ## Decisions
 
