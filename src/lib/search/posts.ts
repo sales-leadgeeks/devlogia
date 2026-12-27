@@ -308,9 +308,31 @@ export async function searchPosts(options: SearchOptions): Promise<SearchResult>
 }
 
 /**
- * Posts about the same things: those that share tags, and those that use the words of the title.
- * This is what "related" means when no embeddings are configured.
+ * Posts with any of the words in their title, the best first. Every article asks this when it is
+ * rendered, and looking through all texts as well takes ten times as long.
  */
+async function rankTitles(terms: readonly string[], limit: number): Promise<Array<Pick<Ranked, "id" | "score">>> {
+  if (terms.length === 0) {
+    return [];
+  }
+  if (isSqlite()) {
+    return rankDirectly(terms, "any", { limit, sort: "relevance", locale: DEFAULT_LOCALE });
+  }
+  const indexed = terms.filter(isIndexed);
+  const isMatch =
+    indexed.length > 0
+      ? Prisma.sql`MATCH(p.title) AGAINST (${booleanQuery(indexed, "any")} IN BOOLEAN MODE)`
+      : Prisma.sql`(${Prisma.join(terms.map((term) => Prisma.sql`p.title LIKE ${`%${term.replace(/[\\%_]/g, "\\$&")}%`}`), " OR ")})`;
+  const rows = await prisma.$queryRaw<Array<{ id: string; score: unknown }>>`
+    SELECT p.id, CAST(ROUND(${isMatch}, 4) AS DECIMAL(20, 4)) AS score
+    FROM Post p
+    WHERE p.status = 'PUBLISHED' AND p.publishedAt <= ${new Date()} AND ${isMatch}
+    ORDER BY score DESC, p.id DESC
+    LIMIT ${limit}`;
+  return rows.map(({ id, score }) => ({ id, score: Number(score) }));
+}
+
+/** Posts about the same things: those that share tags, those with the same words in the title, and then in the text. */
 export async function findSimilarPosts(postId: string, limit = 3): Promise<Array<{ id: string; score: number }>> {
   const post = await prisma.post.findUnique({
     where: { id: postId },
@@ -335,10 +357,14 @@ export async function findSimilarPosts(postId: string, limit = 3): Promise<Array
     shared.forEach((row) => add(row.postId, row._count._all / post.tags.length));
   }
   const terms = queryTerms([post.title, ...post.tags.map(({ tag }) => tag.name)].join(" "));
-  const textual = await rank(terms, "any", { limit: 20, sort: "relevance", locale: DEFAULT_LOCALE });
-  const best = Math.max(...textual.filter(({ id }) => id !== postId).map(({ score }) => score), 0);
-  if (best > 0) {
-    textual.forEach(({ id, score }) => add(id, score / best));
+  const addRanked = (ranked: ReadonlyArray<Pick<Ranked, "id" | "score">>) => {
+    const best = Math.max(...ranked.filter(({ id }) => id !== postId).map(({ score }) => score), 0);
+    ranked.forEach(({ id, score }) => add(id, best > 0 ? score / best : 0));
+  };
+  addRanked(await rankTitles(terms, 20));
+  if (scores.size < limit) {
+    // Not many articles are like this one. Then those count as well that only mention the same things.
+    addRanked(await rank(terms, "any", { limit: 20, sort: "relevance", locale: DEFAULT_LOCALE }));
   }
   return [...scores]
     .map(([id, score]) => ({ id, score }))
