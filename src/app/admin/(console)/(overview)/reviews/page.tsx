@@ -6,6 +6,7 @@ import { DatabaseNotice } from "@/components/admin/DatabaseNotice";
 import { EditorialReviewQueue, type ReviewItem } from "@/components/admin/EditorialReviewQueue";
 import { LocalTime } from "@/components/ui/local-time";
 import { LOCALE_NAMES, toLocale } from "@/i18n/config";
+import { accountLabel, accountLabelSelect } from "@/lib/account/personal-data";
 import { isAIEnabled } from "@/lib/ai/task";
 import { requirePageAccess } from "@/lib/auth/page-guard";
 import { latestFeedbackFor } from "@/lib/cms/feedback";
@@ -29,7 +30,7 @@ export default async function EditorialReviewsPage() {
     return <DatabaseNotice title="Editorial queue unavailable" />;
   }
 
-  const author = { select: { email: true } } as const;
+  const author = { select: accountLabelSelect } as const;
   const queue = {
     where: { status: { in: QUEUE_STATUSES } },
     orderBy: { updatedAt: "asc" },
@@ -57,7 +58,7 @@ export default async function EditorialReviewsPage() {
     updatedAt: row.updatedAt.toISOString(),
     publishedAt: row.publishedAt?.toISOString() ?? null,
     authorId: row.authorId,
-    author: row.author?.email ?? null,
+    author: accountLabel(row.author),
     tags: "tags" in row ? row.tags.map(({ tag }) => tag.name) : [],
     feedback: feedback.get(row.id) ?? null,
   });

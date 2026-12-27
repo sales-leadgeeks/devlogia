@@ -12,6 +12,9 @@ import { siteConfig } from "@/lib/seo";
 export { isEmailEnabled };
 export type { EmailMessage } from "@/lib/email/message";
 
+/** Deleted accounts have an address here. RFC 2606 keeps it from ever existing. */
+export const DELETED_DOMAIN = "deleted.invalid";
+
 type Database = Pick<Prisma.TransactionClient, "emailMessage">;
 
 /**
@@ -32,6 +35,10 @@ export async function queueEmail(
 ) {
   if (!isEmailEnabled()) {
     logger.warn({ kind: email.kind }, "Email is not configured, so nothing was sent. Set EMAIL_PROVIDER.");
+    return;
+  }
+  if (email.to.endsWith(`@${DELETED_DOMAIN}`)) {
+    // The account was deleted, and nobody is there to read it.
     return;
   }
   const rendered = { ...renderEmail(email.message, siteConfig.name), ...(email.headers ? { headers: email.headers } : {}) };

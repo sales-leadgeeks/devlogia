@@ -1,9 +1,12 @@
+import { revalidateTag } from "next/cache";
 import { z } from "zod";
 
+import { eraseAccount } from "@/lib/account/personal-data";
 import { signOutEverywhere } from "@/lib/account/sessions";
 import { badRequest, notFound } from "@/lib/api/errors";
 import { authorizeGlobal, route } from "@/lib/api/handler";
 import { recordAuditLog } from "@/lib/audit";
+import { CONTENT_TAG } from "@/lib/cms/cache-tag";
 import { prisma } from "@/lib/prisma";
 import { toRoleName } from "@/lib/roles";
 import { adminUserSelect, assertCanAssign, assertNotLastSuperadmin, roleOf, toAdminUser } from "@/lib/users/admin";
@@ -26,7 +29,7 @@ export const PATCH = route(
     // Serializable, so two concurrent demotions cannot both see "another superadmin remains".
     const { before, after } = await prisma.$transaction(
       async (tx) => {
-        const target = await tx.user.findUnique({ where: { id }, select: adminUserSelect });
+        const target = await tx.user.findUnique({ where: { id, deletedAt: null }, select: adminUserSelect });
         if (!target) {
           throw notFound();
         }
@@ -90,9 +93,9 @@ export const DELETE = route({ access: "user:delete", params: idParams }, async (
     throw badRequest("You cannot delete your own account.");
   }
 
-  const target = await prisma.$transaction(
+  await prisma.$transaction(
     async (tx) => {
-      const existing = await tx.user.findUnique({ where: { id }, select: adminUserSelect });
+      const existing = await tx.user.findUnique({ where: { id, deletedAt: null }, select: adminUserSelect });
       if (!existing) {
         throw notFound();
       }
@@ -103,9 +106,7 @@ export const DELETE = route({ access: "user:delete", params: idParams }, async (
         await assertNotLastSuperadmin(tx, id);
       }
 
-      await tx.userRole.deleteMany({ where: { userId: id } });
-      await tx.user.delete({ where: { id } });
-      return existing;
+      await eraseAccount(tx, id);
     },
     { isolationLevel: "Serializable" },
   );
@@ -114,8 +115,9 @@ export const DELETE = route({ access: "user:delete", params: idParams }, async (
     userId: actor.id,
     action: "user:delete",
     targetId: id,
-    meta: { email: target.email },
   });
+  // Articles no longer show the name.
+  revalidateTag(CONTENT_TAG, { expire: 0 });
 
   return { success: true };
 });

@@ -124,6 +124,14 @@ Server-side uploads use a secret key and bypass RLS; client-side previews rely o
   - API routes default to `s-maxage=60, stale-while-revalidate=300`.
 - Home (`/`) revalidates every 120 s; published posts revalidate every 60 s.
 
+## Personal data
+
+- **Download**: everybody finds a JSON file with everything about their account at `/admin/account`.
+- **Deletion**: people delete their own account there, and owners delete other accounts at `/admin/users`. The row in `User` stays as an empty shell with `deletedAt`, because articles, revisions and the audit log point to it. Articles and comments stay without the name (`src/lib/account/personal-data.ts`).
+- **Retention**: the daily job `cleanup` deletes single visits, sent emails and webhooks, expired sessions and links, newsletter addresses that were not confirmed or have ended, and the texts of AI requests. The times are in the settings. The audit log is kept until somebody sets a limit.
+- Somebody who only commented can ask for deletion. Search the address at `/admin/comments` and delete the comments.
+- Backups still contain what was deleted later. Give them an end date, and say so in the privacy page.
+
 ## Visit statistics
 
 - `VisitCounter` reports every public page view to `/api/visits`, and later how far somebody read and how long the page was visible. No cookie and no address is stored. `PageView.visitor` is a code made with a random secret that is replaced every day.

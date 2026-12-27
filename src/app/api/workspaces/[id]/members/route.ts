@@ -28,7 +28,7 @@ export const POST = route(
   async ({ user, params: { id }, body }) => {
     const [workspace, invitee, existing] = await Promise.all([
       prisma.workspace.findUnique({ where: { id }, select: { id: true } }),
-      prisma.user.findUnique({ where: { id: body.userId }, select: { id: true } }),
+      prisma.user.findUnique({ where: { id: body.userId, deletedAt: null }, select: { id: true } }),
       prisma.workspaceMember.findFirst({ where: { workspaceId: id, userId: body.userId }, select: { id: true } }),
     ]);
     if (!workspace) {

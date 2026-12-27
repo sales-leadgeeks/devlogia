@@ -19,7 +19,7 @@ export const POST = route(
     body: z.object({ action: z.enum(["reset_link", "reset_mfa", "sign_out"]) }),
   },
   async ({ user: actor, params: { id }, body: { action } }) => {
-    const target = await prisma.user.findUnique({ where: { id }, select: adminUserSelect });
+    const target = await prisma.user.findUnique({ where: { id, deletedAt: null }, select: adminUserSelect });
     if (!target) {
       throw notFound();
     }

@@ -11,7 +11,7 @@ import { idParams } from "@/lib/validations/common";
 export const PUT = route(
   { access: "ai:manage", params: idParams, body: z.object({ monthlyTokens: z.number().int().min(0).max(1_000_000_000).nullable() }) },
   async ({ user: actor, params: { id }, body: { monthlyTokens } }) => {
-    const target = await prisma.user.findUnique({ where: { id }, select: adminUserSelect });
+    const target = await prisma.user.findUnique({ where: { id, deletedAt: null }, select: adminUserSelect });
     if (!target) {
       throw notFound();
     }

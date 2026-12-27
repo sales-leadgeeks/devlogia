@@ -60,7 +60,7 @@ const CONFIRMATIONS: Record<UserAction, { title: (email: string) => string; desc
   },
   delete: {
     title: (email) => `Delete ${email}?`,
-    description: "The account is gone for good. People who have written posts cannot be deleted, only deactivated.",
+    description: "Name, address and everything else about this person is deleted for good. Their articles stay without a name. To keep somebody out for a while, deactivate the account instead.",
     label: "Delete account",
     done: "User removed",
   },

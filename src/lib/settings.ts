@@ -34,6 +34,17 @@ const GROUPS = {
     /** Tokens per person and month. Null sets no limit. Accounts can have their own. */
     monthlyTokens: z.number().int().min(0).max(1_000_000_000).nullable().default(500_000),
   }),
+  /** After how many days something is deleted. */
+  retention: z.object({
+    /** Single visits. The numbers per day stay. */
+    visitDays: z.number().int().min(2).max(3650).default(30),
+    /** Sent emails and webhooks, unused links, and newsletter addresses that were not confirmed or ended. */
+    messageDays: z.number().int().min(7).max(3650).default(30),
+    /** The first words of texts that were sent to an AI provider. */
+    aiDays: z.number().int().min(1).max(3650).default(90),
+    /** The audit log. Null keeps it. */
+    auditDays: z.number().int().min(30).max(3650).nullable().default(null),
+  }),
 } as const;
 
 export type SettingsGroup = keyof typeof GROUPS;

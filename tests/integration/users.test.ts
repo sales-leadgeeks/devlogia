@@ -112,13 +112,15 @@ describe("superadmin", () => {
     expect((await call(updateUser, { method: "PATCH", params: { id: "missing" }, body: {} })).status).toBe(400);
   });
 
-  test("deletes a user and records who it was", async () => {
+  test("deletes a user, and the log no longer says who it was", async () => {
     signIn(await createUser("superadmin"));
     const target = await createUser("writer");
 
     expect((await call(deleteUser, { method: "DELETE", params: { id: target.id } })).status).toBe(200);
-    expect(await prisma.user.count({ where: { id: target.id } })).toBe(0);
+    // What a deleted account leaves behind is tested in personal-data.test.ts.
+    expect(await prisma.user.count({ where: { email: target.email } })).toBe(0);
+    expect((await call(deleteUser, { method: "DELETE", params: { id: target.id } })).status).toBe(404);
     const entry = await prisma.auditLog.findFirstOrThrow({ where: { targetId: target.id, action: "user:delete" } });
-    expect(entry.meta).toEqual({ email: target.email });
+    expect(entry.meta).toBeNull();
   });
 });

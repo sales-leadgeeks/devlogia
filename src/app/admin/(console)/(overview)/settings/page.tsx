@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/admin/PageHeader";
 import { ContactSettingsForm } from "@/components/admin/ContactSettingsForm";
 import { AISettingsForm } from "@/components/admin/AISettingsForm";
 import { NewsletterSettingsForm } from "@/components/admin/NewsletterSettingsForm";
+import { RetentionSettingsForm } from "@/components/admin/RetentionSettingsForm";
 import { CommentSettingsForm } from "@/components/admin/CommentSettingsForm";
 import { DatabaseNotice } from "@/components/admin/DatabaseNotice";
 import { Section } from "@/components/account/Section";
@@ -16,7 +17,7 @@ import { readSettings } from "@/lib/settings";
 
 export const metadata: Metadata = buildMetadata({
   title: "Settings",
-  description: "Comments, contact form, newsletter and AI.",
+  description: "Comments, contact form, newsletter, AI and how long data is kept.",
 });
 
 export default async function SettingsPage() {
@@ -24,11 +25,12 @@ export default async function SettingsPage() {
     return <DatabaseNotice title="Settings unavailable" />;
   }
   await requirePageAccess("settings:manage");
-  const [comments, contact, newsletter, ai] = await Promise.all([
+  const [comments, contact, newsletter, ai, retention] = await Promise.all([
     readSettings("comments"),
     readSettings("contact"),
     readSettings("newsletter"),
     readSettings("ai"),
+    readSettings("retention"),
   ]);
 
   return (
@@ -46,6 +48,12 @@ export default async function SettingsPage() {
         </Section>
         <Section id="ai" title="AI tools" description="Who gets help with writing, and how much of it.">
           <AISettingsForm initial={ai} isConfigured={isAIConfigured()} />
+        </Section>
+        <Section
+          title="How long data is kept"
+          description="A daily job deletes what is older. Articles, comments and the statistics per day are never deleted by it. Say the same times in your privacy page."
+        >
+          <RetentionSettingsForm initial={retention} />
         </Section>
       </div>
     </div>

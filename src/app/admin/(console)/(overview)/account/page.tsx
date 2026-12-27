@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { PageHeader } from "@/components/admin/PageHeader";
 import { AuthorSection } from "@/components/account/AuthorSection";
+import { DataSection } from "@/components/account/DataSection";
 import { MfaSection } from "@/components/account/MfaSection";
 import { PasswordSection } from "@/components/account/PasswordSection";
 import { ProfileSection } from "@/components/account/ProfileSection";
@@ -17,7 +18,7 @@ import { buildMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = buildMetadata({
   title: "Your account",
-  description: "Profile, password, two-factor authentication and devices.",
+  description: "Profile, password, two-factor authentication, devices and your data.",
 });
 
 export default async function AccountPage() {
@@ -37,6 +38,7 @@ export default async function AccountPage() {
         bio: true,
         avatarUrl: true,
         websiteUrl: true,
+        _count: { select: { posts: true } },
       },
     }),
     listSessions(user.id),
@@ -76,6 +78,7 @@ export default async function AccountPage() {
             isCurrent: session.id === user.sessionId,
           }))}
         />
+        <DataSection hasMfa={account.mfaEnabledAt !== null} articleCount={account._count.posts} />
       </div>
     </div>
   );

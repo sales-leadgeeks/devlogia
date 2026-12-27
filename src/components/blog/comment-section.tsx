@@ -87,7 +87,7 @@ export function CommentSection({ postId, canNotify = false }: CommentSectionProp
         <div className="space-y-4 border-t border-border pt-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 ref={formRef} tabIndex={-1} className="text-base font-semibold outline-none!">
-              {replyTo ? t("comments.replyTo", { name: replyTo.authorName }) : t("comments.leave")}
+              {replyTo ? t("comments.replyTo", { name: replyTo.authorName || t("comments.deleted") }) : t("comments.leave")}
             </h3>
             {replyTo ? (
               <Button type="button" variant="ghost" size="sm" onClick={() => setReplyTo(null)}>
@@ -116,7 +116,7 @@ function Comment({ comment, onReply }: { readonly comment: CommentItem; readonly
   return (
     <article id={`comment-${comment.id}`} className="scroll-mt-28 space-y-1.5 text-sm">
       <header className="flex flex-wrap items-baseline gap-x-2">
-        <span className="font-semibold">{comment.authorName}</span>
+        <span className={comment.authorName ? "font-semibold" : "text-muted-foreground"}>{comment.authorName || t("comments.deleted")}</span>
         <LocalTime value={comment.createdAt} format="date" className="text-xs text-muted-foreground" />
       </header>
       <p className="whitespace-pre-wrap break-words leading-6">{comment.content}</p>
@@ -124,7 +124,7 @@ function Comment({ comment, onReply }: { readonly comment: CommentItem; readonly
         <button
           type="button"
           onClick={() => onReply(comment)}
-          aria-label={t("comments.replyTo", { name: comment.authorName })}
+          aria-label={t("comments.replyTo", { name: comment.authorName || t("comments.deleted") })}
           className="text-xs font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground"
         >
           {t("comments.reply")}

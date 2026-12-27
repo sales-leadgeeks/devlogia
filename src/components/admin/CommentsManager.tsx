@@ -77,14 +77,14 @@ export function CommentsManager({ comments, canDelete }: CommentsManagerProps) {
             <input
               type="checkbox"
               className="mt-1 size-4 shrink-0"
-              aria-label={`Select the comment by ${comment.authorName}`}
+              aria-label={`Select the comment by ${comment.authorName || "a deleted account"}`}
               checked={selection.includes(comment.id)}
               onChange={() => toggle(comment.id)}
             />
             <div className="min-w-0 flex-1 space-y-2">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                 <Badge variant={STATUS[comment.status].variant}>{STATUS[comment.status].label}</Badge>
-                <span className="font-semibold text-foreground">{comment.authorName}</span>
+                <span className="font-semibold text-foreground">{comment.authorName || "Deleted account"}</span>
                 <span className="break-all">{comment.authorEmail}</span>
                 <LocalTime value={comment.createdAt} />
               </div>

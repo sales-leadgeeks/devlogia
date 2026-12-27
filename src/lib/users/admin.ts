@@ -38,7 +38,10 @@ type ListOptions = { readonly search?: string; readonly cursor?: string | null; 
 
 /** Accounts, the newest first. */
 export async function listUsers({ search, cursor, limit }: ListOptions) {
-  const filter: Prisma.UserWhereInput = search ? { OR: [{ email: { contains: search } }, { name: { contains: search } }] } : {};
+  const filter: Prisma.UserWhereInput = {
+    deletedAt: null,
+    ...(search ? { OR: [{ email: { contains: search } }, { name: { contains: search } }] } : {}),
+  };
   const { items, nextCursor } = await findPage({
     cursor,
     limit,

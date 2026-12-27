@@ -180,6 +180,7 @@ export const id: Messages = {
   "comments.reply": "Balas",
   "comments.cancelReply": "Batalkan balasan",
   "comments.name": "Nama",
+  "comments.deleted": "Akun yang dihapus",
   "comments.email": "Email",
   "comments.emailHint": "Tidak pernah ditampilkan kepada pembaca.",
   "comments.comment": "Komentar",

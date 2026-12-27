@@ -80,7 +80,7 @@ export default async function AIUsagePage() {
           <div className="grid gap-8 lg:grid-cols-2">
             {[
               { id: "tasks", title: "What for", rows: tasks.map((row) => ({ ...row, label: TASKS[row.name] ?? row.name })) },
-              { id: "models", title: "Which model", rows: models.map((row) => ({ ...row, label: row.name })) },
+              { id: "models", title: "Which model", rows: models.map((row) => ({ ...row, label: row.name === "null" ? "None (earlier versions)" : row.name })) },
             ].map(({ id, title, rows }) => (
               <section key={id} aria-labelledby={id} className="min-w-0 space-y-4">
                 <h2 id={id} className="text-lg font-semibold">

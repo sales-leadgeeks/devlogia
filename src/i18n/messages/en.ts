@@ -189,6 +189,7 @@ export const en = {
   "comments.reply": "Reply",
   "comments.cancelReply": "Cancel reply",
   "comments.name": "Name",
+  "comments.deleted": "Deleted account",
   "comments.email": "Email",
   "comments.emailHint": "Never shown to readers.",
   "comments.comment": "Comment",

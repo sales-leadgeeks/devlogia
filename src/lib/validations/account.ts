@@ -29,6 +29,7 @@ export const profileSchema = z
     websiteUrl: optionalText(z.url({ protocol: /^https?$/, error: "Enter a full address that starts with https://" }).max(512)),
   })
   .partial();
+export const deleteAccountSchema = z.object({ password: currentPasswordSchema, code: codeSchema.optional() });
 export const changePasswordSchema = z.object({ currentPassword: currentPasswordSchema, password: newPasswordSchema });
 export const changeEmailSchema = z.object({ email: emailSchema, password: currentPasswordSchema });
 export const resetRequestSchema = z.object({ email: emailSchema });

@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 
+import { accountLabel, accountLabelSelect } from "@/lib/account/personal-data";
 import { findPage } from "@/lib/pagination";
 import { prisma } from "@/lib/prisma";
 
@@ -44,10 +45,10 @@ export async function listAuditLog({ area, search, cursor, limit }: ListOptions)
     limit,
     sortBy: "createdAt",
     find: ({ where, ...page }) =>
-      prisma.auditLog.findMany({ ...page, where: { AND: [where, filter] }, include: { user: { select: { email: true } } } }),
+      prisma.auditLog.findMany({ ...page, where: { AND: [where, filter] }, include: { user: { select: accountLabelSelect } } }),
   });
   return {
-    entries: items.map(({ user, createdAt, ...entry }) => ({ ...entry, actor: user?.email ?? null, createdAt: createdAt.toISOString() })),
+    entries: items.map(({ user, createdAt, ...entry }) => ({ ...entry, actor: accountLabel(user), createdAt: createdAt.toISOString() })),
     nextCursor,
   };
 }

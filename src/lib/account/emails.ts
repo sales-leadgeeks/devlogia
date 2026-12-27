@@ -66,3 +66,13 @@ export const mfaChangedEmail = (isOn: boolean): EmailMessage => ({
   ],
   footer: NOT_YOU,
 });
+
+export const accountDeletedEmail = (): EmailMessage => ({
+  subject: `Your ${siteConfig.name} account was deleted`,
+  heading: "Your account was deleted",
+  paragraphs: [
+    "Your name, address, profile and devices are gone. Articles and comments you wrote stay on the site without your name.",
+    "This is the last email about your account.",
+  ],
+  footer: "If this was not you, somebody knew your password. Change it wherever you used the same one, and tell the people who run the site.",
+});

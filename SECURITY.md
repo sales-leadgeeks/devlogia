@@ -135,7 +135,7 @@ What the application stores about people, from `prisma/schema.prisma` and the ro
 
 Billing, tenant and marketplace tables (`Order`, `Payout`, `BillingAccount`, and others) exist in the schema but were not reviewed for personal data.
 
-**Retention.** There is no automated retention or purge policy in code for any of the tables above; rows stay until someone deletes them. The only retention figures in the repository are for backups: managed MySQL snapshots with point-in-time recovery for at least 14 days, and Supabase Storage bucket exports for 7 days (`docs/BACKUP_RESTORE.md`). Deleted data therefore remains in backups for at least that long, and operators must enforce retention on backup copies themselves.
+**Retention.** The daily job `cleanup` deletes visits, sent emails, webhooks, expired sessions and links, ended newsletter subscriptions and AI excerpts. The times are in the settings; the audit log is kept until the owner sets a limit. See "Personal data" in [`docs/OPERATIONS.md`](docs/OPERATIONS.md).
 
 **Deletion and export.**
 
@@ -162,7 +162,7 @@ Not recorded: sign-ins and failed sign-ins, API key issue or revoke (not verifie
 
 **AI audit field encryption.** `promptExcerpt` is encrypted with AES-256-GCM by the client extension in `src/lib/prisma.ts`, with `DATA_ENCRYPTION_KEY`. Rows from before that stay readable.
 
-**Tamper-protection limits.** The audit tables are ordinary mutable MySQL tables. There is no hash chaining, signing, append-only constraint or external log shipping for them in code, and anyone with database write access can alter or delete rows. Audit writes are best effort (see above). No retention policy applies to either table. Use database permissions, backups and the log drains (Logtail, Sentry) for stronger guarantees.
+**Tamper-protection limits.** The audit tables are ordinary mutable MySQL tables. There is no hash chaining, signing, append-only constraint or external log shipping for them in code, and anyone with database write access can alter or delete rows. Audit writes are best effort (see above). The daily job `cleanup` deletes `AIAuditLog` rows after 90 days by default, and `AuditLog` rows only when the owner sets a limit in the settings. Use database permissions, backups and the log drains (Logtail, Sentry) for stronger guarantees.
 
 ## Secret Rotation
 

@@ -1,6 +1,7 @@
 import type { Prisma, RoleName } from "@prisma/client";
 
 import { inviteEmail } from "@/lib/account/emails";
+import { accountLabel, accountLabelSelect } from "@/lib/account/personal-data";
 import { hashPassword } from "@/lib/account/password";
 import { passwordProblem } from "@/lib/account/password-policy";
 import { consumeAccountToken, createAccountToken } from "@/lib/account/tokens";
@@ -47,12 +48,12 @@ export async function listInvites() {
     where: { type: "INVITE", usedAt: null, expiresAt: { gt: new Date() } },
     orderBy: { createdAt: "desc" },
     take: 100,
-    select: { id: true, email: true, role: true, createdAt: true, expiresAt: true, invitedBy: { select: { email: true } } },
+    select: { id: true, email: true, role: true, createdAt: true, expiresAt: true, invitedBy: { select: accountLabelSelect } },
   });
   return invites.map(({ role, invitedBy, createdAt, expiresAt, ...invite }) => ({
     ...invite,
     role: fromRoleName(role ?? "VIEWER"),
-    invitedBy: invitedBy?.email ?? null,
+    invitedBy: accountLabel(invitedBy),
     createdAt: createdAt.toISOString(),
     expiresAt: expiresAt.toISOString(),
   }));

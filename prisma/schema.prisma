@@ -132,6 +132,8 @@ model User {
   mfaLastStep          Int?
   /// Tokens this person may use for AI per month. Null uses the limit in the settings, 0 means none.
   aiMonthlyTokens      Int?
+  /// The person is gone and nothing here leads back to them. The row stays for articles and logs.
+  deletedAt            DateTime?
   sessions             UserSession[]
   accountTokens        AccountToken[]    @relation("AccountTokenUser")
   invitesSent          AccountToken[]    @relation("AccountTokenInviter")

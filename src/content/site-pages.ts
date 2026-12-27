@@ -62,7 +62,11 @@ We use what you write only to answer you.
 
 ## When you have an account
 
-We store your name, email address, a scrambled form of your password, your settings, and when and with which browser you signed in. The articles you write show your name. You can download your data and delete your account in your account settings.
+We store your name, email address, a scrambled form of your password, your settings, and when and with which browser you signed in. The articles you write show your name. You can download your data and delete your account in your account settings. Your articles and comments then stay without your name.
+
+## How long we keep it
+
+Single visits are deleted after [30] days; the numbers per day stay. Sent emails, unused links, and newsletter addresses that were not confirmed or have ended are deleted after [30] days. Sessions end after 30 days. The log of what was changed in the console is kept [for one year]. Articles and comments stay until somebody deletes them.
 
 ## In your browser
 
@@ -144,7 +148,11 @@ Kami memakai tulisan Anda hanya untuk menjawab Anda.
 
 ## Saat Anda memiliki akun
 
-Kami menyimpan nama, alamat email, bentuk teracak dari kata sandi, pengaturan Anda, serta kapan dan dengan peramban apa Anda masuk. Artikel yang Anda tulis menampilkan nama Anda. Anda dapat mengunduh data dan menghapus akun di pengaturan akun.
+Kami menyimpan nama, alamat email, bentuk teracak dari kata sandi, pengaturan Anda, serta kapan dan dengan peramban apa Anda masuk. Artikel yang Anda tulis menampilkan nama Anda. Anda dapat mengunduh data dan menghapus akun di pengaturan akun. Artikel dan komentar Anda kemudian tetap ada tanpa nama Anda.
+
+## Berapa lama kami menyimpannya
+
+Kunjungan satu per satu dihapus setelah [30] hari; angka per hari tetap disimpan. Email terkirim, tautan yang tidak dipakai, serta alamat buletin yang tidak dikonfirmasi atau sudah berhenti dihapus setelah [30] hari. Sesi berakhir setelah 30 hari. Catatan perubahan di konsol disimpan [selama satu tahun]. Artikel dan komentar tetap ada sampai seseorang menghapusnya.
 
 ## Di peramban Anda
 
