@@ -21,10 +21,15 @@ export async function announceIfWanted(
   wasScheduled: boolean,
   now = new Date(),
 ) {
+  // It was taken offline before anybody got it. Now it is new again, with time to stop it.
+  await tx.announcement.updateMany({
+    where: { postId: post.id, sentAt: null, canceledAt: null, recipients: 0 },
+    data: { createdAt: now, digestAt: null },
+  });
   const { announcePosts } = await readSettings("newsletter");
   const isNew = wasScheduled || (post.publishedAt !== null && now.getTime() - post.publishedAt.getTime() < DAY_MS);
   if (announcePosts && isNew && isEmailEnabled()) {
-    await tx.announcement.upsert({ where: { postId: post.id }, create: { postId: post.id }, update: {} });
+    await tx.announcement.upsert({ where: { postId: post.id }, create: { postId: post.id, createdAt: now }, update: {} });
   }
 }
 
@@ -37,7 +42,7 @@ export async function announce(actor: Actor, postId: string) {
   }
   const post = await prisma.post.findFirst({
     where: { id: postId, ...publiclyVisible() },
-    select: { id: true, announcement: { select: { canceledAt: true, recipients: true } } },
+    select: { id: true, publishedAt: true, announcement: { select: { canceledAt: true, recipients: true } } },
   });
   if (!post) {
     throw notFound("There is no published post with this ID");
@@ -48,8 +53,9 @@ export async function announce(actor: Actor, postId: string) {
   return prisma.$transaction(async (tx) => {
     const announcement = await tx.announcement.upsert({
       where: { postId },
-      create: { postId },
-      update: { canceledAt: null, createdAt: new Date() },
+      // Weekly readers have heard about it already, when it was published.
+      create: { postId, digestAt: post.publishedAt },
+      update: { canceledAt: null, createdAt: new Date(), digestAt: null },
     });
     await tx.auditLog.create({ data: { userId: actor.id, action: "newsletter:announce", targetId: postId } });
     return announcement;

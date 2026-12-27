@@ -95,7 +95,7 @@ const isWanted = (now: Date): Prisma.PostWhereInput => ({
 
 /** Posts became news when they were announced. Without an announcement the date of the post counts. */
 const becameNews = (window: Prisma.DateTimeFilter): Prisma.PostWhereInput => ({
-  OR: [{ announcement: { createdAt: window } }, { announcement: null, publishedAt: window }],
+  OR: [{ announcement: { digestAt: null, createdAt: window } }, { announcement: { digestAt: window } }, { announcement: null, publishedAt: window }],
 });
 
 /** Sends what is new to everybody who wants one email a week, and nothing when there is nothing new. */
@@ -106,11 +106,13 @@ export async function sendDigests(now = new Date()) {
   // What is newer can still be stopped. The next summary has it.
   const delay = delayMs();
   const until = new Date(now.getTime() - delay);
-  const [announced, others] = await Promise.all([
-    prisma.announcement.aggregate({ _max: { createdAt: true }, where: { canceledAt: null, createdAt: { lte: until }, post: publiclyVisible(now) } }),
+  const wanted = { canceledAt: null, post: publiclyVisible(now) };
+  const [announced, byHand, others] = await Promise.all([
+    prisma.announcement.aggregate({ _max: { createdAt: true }, where: { ...wanted, digestAt: null, createdAt: { lte: until } } }),
+    prisma.announcement.aggregate({ _max: { digestAt: true }, where: { ...wanted, digestAt: { lte: until } } }),
     prisma.post.aggregate({ _max: { publishedAt: true }, where: { AND: [publiclyVisible(now), { announcement: null, publishedAt: { lte: until } }] } }),
   ]);
-  const newest = Math.max(announced._max.createdAt?.getTime() ?? 0, others._max.publishedAt?.getTime() ?? 0);
+  const newest = Math.max(...[announced._max.createdAt, byHand._max.digestAt, others._max.publishedAt].map((date) => date?.getTime() ?? 0));
   if (newest === 0) {
     return 0;
   }
@@ -132,11 +134,11 @@ export async function sendDigests(now = new Date()) {
     const startOf = (lastDigestAt: Date | null) => (lastDigestAt?.getTime() ?? weekAgo) - delay;
     const found = await prisma.post.findMany({
       where: { AND: [isWanted(now), becameNews({ gt: new Date(startOf(subscribers[0].lastDigestAt)), lte: until })] },
-      select: { id: true, publishedAt: true, announcement: { select: { createdAt: true } } },
+      select: { id: true, publishedAt: true, announcement: { select: { createdAt: true, digestAt: true } } },
     });
     // The newest first. So everybody gets the beginning of the same list.
     const news = found
-      .map(({ id, publishedAt, announcement }) => ({ id, at: (announcement?.createdAt ?? publishedAt!).getTime() }))
+      .map(({ id, publishedAt, announcement }) => ({ id, at: (announcement?.digestAt ?? announcement?.createdAt ?? publishedAt!).getTime() }))
       .sort((a, b) => b.at - a.at);
     const shown = await prisma.post.findMany({
       where: { id: { in: news.slice(0, MAX_DIGEST_POSTS).map(({ id }) => id) } },

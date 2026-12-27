@@ -302,6 +302,8 @@ model Announcement {
   sentAt           DateTime?
   canceledAt       DateTime?
   createdAt        DateTime  @default(now())
+  /// Since when weekly readers count the post as new, if that is not `createdAt`.
+  digestAt         DateTime?
 
   @@index([sentAt, canceledAt])
 }

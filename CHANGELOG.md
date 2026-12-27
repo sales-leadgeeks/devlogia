@@ -58,7 +58,7 @@ Read these before you deploy. The order of the steps is in [Updating](docs/DEPLO
 - Removed: `/api/_version`, `/api/admin/privacy`, `/api/ai/export`, `/api/ai/extensions`, `/api/ai/headlines`, `/api/ai/tone`, `/api/ai/usage`, `/api/auth/self-test`, `/api/collab`, `/api/devportal/playground/token`, `/api/draft`, `/api/extensions`, `/api/feed/personal`, `/api/insights`, `/api/internal/reviews`, `/api/posts/translate`, `/api/recommend`, `/api/summary`, `/api/telemetry`, `/api/tts`. `/api/billing/webhook` is `/api/webhooks/stripe` now, and `/api/docs` is `/api-docs`.
 - The SDK is version 2 and different in several places, see its [guide](docs/SDK_GUIDE.md#changes-in-200).
 
-**The database** gets fourteen migrations, `20261226100000` to `20261227190000`. They only add, so the version before keeps running on it, and going back needs no restore. Two full-text indexes take about ten seconds per 10,000 articles. If `20260801200700_add_page_scheduled_publishing` has not been applied yet, read [Databases from before](docs/DEPLOYMENT.md#databases-from-before-20260801200700) first: that one does remove something.
+**The database** gets fifteen migrations, `20261226100000` to `20261227200000`. They only add, so the version before keeps running on it, and going back needs no restore. Two full-text indexes take about ten seconds per 10,000 articles. If `20260801200700_add_page_scheduled_publishing` has not been applied yet, read [Databases from before](docs/DEPLOYMENT.md#databases-from-before-20260801200700) first: that one does remove something.
 
 ### Added
 

@@ -273,6 +273,33 @@ describe("weekly digest", () => {
     expect([fine, quiet, late, stopped].some((post) => has(second.text, post))).toBe(false);
   });
 
+  test("has a post once, whether it was sent by hand or taken offline in between", async () => {
+    vi.stubEnv("NEWSLETTER_DELAY_MINUTES", "10");
+    const admin = await createUser("admin");
+    const now = Date.now();
+    const reader = await createSubscriber({ frequency: "WEEKLY", lastDigestAt: new Date(now - 8 * DAY) });
+    const digestsWith = async ({ slug }: { slug: string }) =>
+      (await emailsTo(reader.email)).filter(({ kind, text }) => kind === "newsletter-digest" && text.includes(`/blog/${slug}\n`)).length;
+
+    // Not announced by itself. The weekly summary has it, and then somebody sends it by hand.
+    const quiet = await livePost({ publishedAt: new Date(now - 60 * 60_000) });
+    // Taken offline before anybody got it.
+    const waiting = await livePost({ publishedAt: new Date(now - 60 * 60_000), status: "DRAFT" });
+    await prisma.announcement.create({ data: { postId: waiting.id, createdAt: new Date(now - 60 * 60_000) } });
+    await sendDigests(new Date(now));
+    expect([await digestsWith(quiet), await digestsWith(waiting)]).toEqual([1, 0]);
+
+    signIn(admin);
+    expect((await call(announceRoute, { method: "POST", params: { postId: quiet.id } })).status).toBe(200);
+    await posts.save({ actor: admin, id: waiting.id, transition: { action: "publish", override: true }, content: {}, reason: "manual" } as never);
+    const { createdAt } = await prisma.announcement.findUniqueOrThrow({ where: { postId: waiting.id } });
+    expect(createdAt.getTime()).toBeGreaterThanOrEqual(now);
+
+    await prisma.subscriber.update({ where: { id: reader.id }, data: { lastDigestAt: new Date(now) } });
+    await sendDigests(new Date(now + 8 * DAY));
+    expect(await digestsWith(quiet)).toBe(1);
+  });
+
   test("says how many there are when they do not all fit", async () => {
     const now = Date.now() + 30 * DAY;
     const reader = await createSubscriber({ frequency: "WEEKLY", locale: "id", lastDigestAt: new Date(now - 8 * DAY) });
