@@ -50,12 +50,9 @@ test("admin can upload media and publish with OG", async ({
   await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
   await expect(page.getByRole("heading", { name: title })).toBeVisible({ timeout: 45_000 });
 
-  const ogResponse = await request.get(
-    `/api/og?slug=${slug}&title=${encodeURIComponent(title)}`,
-    {
-      timeout: 60_000,
-    },
-  );
+  const preview = new URL((await page.locator('meta[property="og:image"]').getAttribute("content"))!);
+  expect(preview.pathname).toBe("/api/og");
+  const ogResponse = await request.get(preview.pathname + preview.search, { timeout: 60_000 });
   expect(ogResponse.status()).toBe(200);
   expect(ogResponse.headers()["content-type"]).toContain("image/png");
 });

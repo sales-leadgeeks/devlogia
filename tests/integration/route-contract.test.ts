@@ -56,7 +56,7 @@ afterEach(() => {
 test("nearly all routes are made with route()", () => {
   const plain = Object.entries(modules).filter(([, module]) => !Object.values(module).some((value) => typeof value === "function" && "spec" in value));
   // Generated files without access rules, and NextAuth.
-  expect(plain.map(([file]) => file.replace(/^.*\/app\/api\//, "").replace(/\/route\.tsx?$/, "")).sort()).toEqual(["auth/[...nextauth]", "og", "openapi.json"]);
+  expect(plain.map(([file]) => file.replace(/^.*\/app\/api\//, "").replace(/\/route\.tsx?$/, "")).sort()).toEqual(["auth/[...nextauth]", "openapi.json"]);
   expect(routes.length).toBeGreaterThan(120);
 });
 

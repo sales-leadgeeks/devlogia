@@ -1180,7 +1180,7 @@
           "Content"
         ],
         "summary": "Preview image for social networks",
-        "description": "Takes `title`, `tag`, `slug` and `date`.",
+        "description": "Only for addresses that the site has signed itself, such as the one in `og:image` of an article. Others lead to the standard picture.",
         "security": [],
         "responses": {
           "200": {

@@ -92,6 +92,52 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 | 5 | 2026-12-27: the same checks pass with 1745 tests (89.7% lines in src/lib) and 79/79 E2E, now including payments, federation, a report to Sentry, and a second instance with every module off. |
 | 6 | 2026-12-27: 1748 tests, 79/79 E2E, Docker smoke test (14 checks), backup cycle, load test, Lighthouse and actionlint pass locally. No CI run: Actions is not enabled on the fork. |
 
+## Final audit
+
+Four independent auditors used a production build with their own database: an attacker (twice), a first-time writer (W), a person with keyboard and screen reader (K), and an engineer on call (O). The first attacker found no hole. That viewers read drafts was reported and is how the role is meant (see Decisions).
+
+### Round 1
+
+| ID | Finding | Status | Evidence |
+| --- | --- | --- | --- |
+| W1 | Local copy of unsaved text | done | every visit writes its own copy, only Restore and Discard remove one: `editor-workflow.test.tsx`, `editor-edge-cases.spec.ts` (two reloads) |
+| W2 | Preview of code and pictures | done | plain server version of code blocks: `editor-tools.spec.ts` compares preview and article |
+| W3 | Import with unreadable front matter | done | becomes a draft and says why: `readers.test.ts` |
+| W4 | Tags and series that differ by a sign | done | C, C# and C++ are three; an old address no longer decides: `posts.test.ts`, `series.test.ts` |
+| W5 | Unsaved translations | done | kept in the browser like posts: `editor-tools.spec.ts` |
+| W6 | Repair of text that MDX does not understand | done | changes only the sign that does not parse: `repair.test.ts` |
+| W7 | The same article in two tabs | done | see W1 |
+| W8 | Use of pictures in translations | done | translations are searched too: `media-library.test.ts` |
+| W9 | Session that ends while writing | done | says what happened, stays in view, leads back: `editor-tools.spec.ts` |
+| W10 | What restoring a version changes | done | the dialog lists changed fields; a live address stays: `revisions.test.ts` |
+| W11 | Time to stop a newsletter | done | ten minutes, `NEWSLETTER_DELAY_MINUTES`: `newsletter.test.ts` |
+| W12 | Long words in lists on phones | done | words break in lists |
+| W13 | Addresses, review notes, Ghost addresses, publication dates, preview pictures | done | address follows a late title; the note appears at once; Ghost asks for the address first; future dates are refused; the field says which day readers see; no emoji from other servers |
+| S1 | Cost of rendering a text | done | the cost of a text is estimated before it is read, and texts that would block the server are refused: `cost.test.ts`; previews have a limit per person |
+| S2 | Cost of preview pictures | done | only addresses signed by the site are drawn, the last ones are kept, and there is a limit per address: `og/__tests__/route.test.ts` |
+| O1 | Disk use of pages that do not exist | todo | |
+| O2 | Recovery after the database hung | todo | |
+| O3 | Emails during a long outage of the provider | todo | |
+| O4 | One unreadable email in the newsletter queue | todo | |
+| O5 | Health check while a service hangs | todo | |
+| O6 | Reasons of failed uploads in the log | todo | |
+| O7 | Jobs that hang or are killed | todo | |
+| O8 | Newsletter for posts that were published late | done | a planned post is new however late the scheduler comes: `newsletter.test.ts` |
+| O9 | Limits without Redis | todo | |
+| O10 | Number of database connections | todo | |
+| K1 | Role changes with the keyboard | todo | |
+| K2 | Messages while a dialog is open | todo | |
+| K3 | Bulk bar over the focus | todo | |
+| K4 | Skip link under the header | todo | |
+| K5 | Cookie question over the focus | todo | |
+| K6 | Selection in the command palette | todo | |
+| K7 | Focus after actions | todo | |
+| K8 | Phone menus and the focus | todo | |
+| K9 | Messages of the webhook tester | todo | |
+| K10 | Titles of the developer pages | todo | |
+| K11 | Contrast of toasts, buttons and fields | todo | |
+| K12 | Toast focus, names of buttons, deleting notes, high contrast, text spacing | todo | |
+
 ## Decisions
 
 - Work happens on the environment-assigned branch instead of `feat/production-ready`, as the mission allows.

@@ -63,7 +63,7 @@ export const OPERATIONS: readonly Operation[] = [
   { method: "GET", path: "/feed.xml", tag: "Content", summary: "Atom feed", description: "The Indonesian one is at /id/feed.xml.", answer: "application/atom+xml" },
   { method: "GET", path: "/rss.xml", tag: "Content", summary: "RSS feed", description: "The Indonesian one is at /id/rss.xml.", answer: "application/rss+xml" },
   { method: "GET", path: "/sitemap.xml", tag: "Content", summary: "Sitemap", answer: "application/xml" },
-  { method: "GET", path: "/api/og", tag: "Content", summary: "Preview image for social networks", description: "Takes `title`, `tag`, `slug` and `date`.", answer: "image/png" },
+  { method: "GET", path: "/api/og", tag: "Content", summary: "Preview image for social networks", description: "Only for addresses that the site has signed itself, such as the one in `og:image` of an article. Others lead to the standard picture.", answer: "image/png" },
 
   { method: "GET", path: "/api/posts/{id}/comments", tag: "Readers", summary: "List approved comments", answer: answers.commentListSchema, load: () => import("@/app/api/posts/[id]/comments/route") },
   {

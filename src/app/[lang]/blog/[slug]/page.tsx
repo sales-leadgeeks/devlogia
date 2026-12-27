@@ -21,7 +21,8 @@ import { authorHref, postHref, tagHref } from "@/lib/blog/links";
 import { getPost, listRelatedPosts } from "@/lib/blog/queries";
 import { isEmailEnabled } from "@/lib/email/transport";
 import { renderArticle } from "@/lib/mdx";
-import { buildAlternates, buildBlogPostingJsonLd, buildMetadata, buildOgImageUrl, siteConfig } from "@/lib/seo";
+import { buildOgImageUrl } from "@/lib/og";
+import { buildAlternates, buildBlogPostingJsonLd, buildMetadata, siteConfig } from "@/lib/seo";
 
 export const revalidate = 300;
 

@@ -5,67 +5,16 @@ import { DEFAULT_LOCALE, localePath, LOCALES, type Locale } from "@/i18n/config"
 const defaultUrl =
   process.env.NEXT_PUBLIC_APP_URL ?? process.env.NEXTAUTH_URL ?? "http://localhost:3001";
 
-type OgImageOptions =
-  | string
-  | {
-      title?: string;
-      slug?: string;
-      tags?: string[];
-      publishedAt?: Date | string | null;
-    };
-
-function createOgUrl(options?: OgImageOptions) {
-  const ogUrl = new URL("/api/og", defaultUrl);
-  ogUrl.searchParams.set("fallback", "brand");
-  if (!options) {
-    ogUrl.searchParams.set("title", siteConfig.name);
-    return ogUrl.toString();
-  }
-
-  if (typeof options === "string") {
-    if (options) {
-      ogUrl.searchParams.set("title", options);
-    }
-    return ogUrl.toString();
-  }
-
-  const { title, slug, tags, publishedAt } = options;
-  if (title) {
-    ogUrl.searchParams.set("title", title);
-  }
-  if (slug) {
-    ogUrl.searchParams.set("slug", slug);
-  }
-  const primaryTag = tags?.[0];
-  if (primaryTag) {
-    ogUrl.searchParams.set("tag", primaryTag);
-  }
-  if (publishedAt) {
-    const iso = typeof publishedAt === "string" ? publishedAt : publishedAt.toISOString();
-    ogUrl.searchParams.set("date", iso);
-  }
-
-  return ogUrl.toString();
-}
-
 export const siteConfig = {
   name: "Devlogia",
   description:
     "Devlogia is a developer-first personal blog CMS with MDX, autosave, and production-ready workflows.",
   url: defaultUrl,
   author: "Devlogia",
-  ogImage: createOgUrl({ title: "Devlogia" }),
-  twitter: "@devlogia",
+  /** For pages without a picture of their own. */
+  ogImage: new URL("/og-default.png", defaultUrl).toString(),
   logo: "/og-default.png",
-  organization: {
-    legalName: "Devlogia Labs",
-    foundingDate: "2023-01-01",
-  },
 };
-
-export function buildOgImageUrl(options?: OgImageOptions) {
-  return createOgUrl(options);
-}
 
 export function buildMetadata(overrides: Metadata = {}): Metadata {
   const metadata: Metadata = {
@@ -94,8 +43,6 @@ export function buildMetadata(overrides: Metadata = {}): Metadata {
     },
     twitter: {
       card: "summary_large_image",
-      site: siteConfig.twitter,
-      creator: siteConfig.twitter,
       images: [siteConfig.ogImage],
     },
     alternates: {
@@ -125,12 +72,8 @@ export function buildOrganizationJsonLd() {
     "@context": "https://schema.org",
     "@type": "Organization",
     name: siteConfig.name,
-    legalName: siteConfig.organization.legalName,
     url: siteConfig.url,
     logo: new URL(siteConfig.logo, siteConfig.url).toString(),
-    sameAs: [
-      `https://twitter.com/${siteConfig.twitter.replace(/^@/, "")}`,
-    ],
   };
 }
 
