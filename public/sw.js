@@ -32,7 +32,9 @@ async function findStored(request) {
 async function offlinePage(request) {
   const isIndonesian = /^\/id(\/|$)/.test(new URL(request.url).pathname);
   const cache = await caches.open(CACHE);
-  return cache.match(isIndonesian ? "/id/offline" : "/offline", { ignoreVary: true });
+  // The app starts in English, whatever language its reader saved an article in.
+  const [first, second] = isIndonesian ? ["/id/offline", "/offline"] : ["/offline", "/id/offline"];
+  return (await cache.match(first, { ignoreVary: true })) ?? cache.match(second, { ignoreVary: true });
 }
 
 async function answerPage(request) {

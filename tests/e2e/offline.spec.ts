@@ -65,6 +65,25 @@ test("a saved article can be read without a connection", async ({ page, browser 
   await context.close();
 });
 
+test("the installed app opens without a connection, whatever language somebody reads in", async ({ page, browser }) => {
+  await loginAsSuperadmin(page);
+  const title = uniquePostName("Luring");
+  const post = await createPostViaApi(page, { title, slug: `luring-${Date.now()}`, contentMdx: "Text.", status: "PUBLISHED" });
+  const context = await browser.newContext();
+  const reader = await context.newPage();
+  await reader.goto(`/id/blog/${post.slug}`);
+  await expect(async () => {
+    await reader.getByRole("button", { name: "Simpan artikel" }).click({ timeout: 1_000 });
+    await expect(reader.getByRole("button", { name: /^Tersimpan/ })).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
+  await expect.poll(async () => (await stored(reader)).workers).toBe(1);
+  await reader.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+  await context.setOffline(true);
+  await reader.goto("/blog");
+  await expect(reader.getByRole("link", { name: title })).toBeVisible();
+  await context.close();
+});
+
 test("the site can be installed", async ({ page, request }) => {
   await page.goto("/id/blog");
   const href = await page.locator('link[rel="manifest"]').getAttribute("href");
