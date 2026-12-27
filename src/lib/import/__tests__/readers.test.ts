@@ -291,11 +291,11 @@ describe("texts that no program would write", () => {
   test("become drafts with their bare text, and the others are read as always", async () => {
     const started = performance.now();
     const { entries } = await readWordPress(
-      file(post("1", "<p>Fine</p>"), post("2", `${"<a>".repeat(5_000)}Lost link`), post("3", `${"<div>".repeat(20_000)}Deep${"</div>".repeat(20_000)}`), post("4", `<p>${"*a".repeat(20_000)}</p>`)),
+      file(post("1", "<p>Fine</p>"), post("2", `${"<a>".repeat(5_000)}Lost link in C:\\*new*`), post("3", `${"<div>".repeat(20_000)}Deep${"</div>".repeat(20_000)}`), post("4", `<p>${"*a".repeat(20_000)}</p>`)),
     );
     expect(performance.now() - started).toBeLessThan(5_000);
     expect(entries.map(({ isPublished }) => isPublished)).toEqual([true, false, false, false]);
-    expect(entries[1].contentMdx).toBe("Lost link");
+    expect(entries[1].contentMdx).toBe("Lost link in C:\\\\\\*new\\*");
     expect(entries[2].contentMdx).toBe("Deep");
     expect(entries.slice(1, 3).every(({ notes }) => notes[0].startsWith("Its elements are nested"))).toBe(true);
     expect(entries[3].notes[0]).toMatch(/too long or too complicated/);

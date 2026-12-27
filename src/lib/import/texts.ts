@@ -25,7 +25,7 @@ type ConvertedText = {
 const count = (text: string, pattern: RegExp) => text.match(pattern)?.length ?? 0;
 /** More elements that are never closed than any program writes. Sorting them out takes minutes. */
 const isTangled = (html: string) => count(html, /<(?:a|b|i|u|s|em|strong|font|span|div|table|ul|ol|blockquote)\b/gi) - count(html, /<\/[a-z]/gi) > 200;
-const withoutTags = (html: string) => html.replace(/<(?:"[^"]*"|'[^']*'|[^'">])*>/g, " ").replace(/[<{}*_[\]`]/g, "\\$&").trim();
+const withoutTags = (html: string) => html.replace(/<(?:"[^"]*"|'[^']*'|[^'">])*>/g, " ").replace(/[\\<{}*_[\]`]/g, "\\$&").trim();
 
 const LOST_FORMAT = "Its elements are nested in a way that nobody can read, so only the text was kept. It becomes a draft.";
 const TOO_COMPLICATED = "It is too long or too complicated, so readers would see the bare text. It becomes a draft: split it, or simplify it.";
