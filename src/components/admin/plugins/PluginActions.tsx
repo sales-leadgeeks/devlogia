@@ -81,6 +81,7 @@ export function PluginActions({ plugin, tenantId, organizations, canSell }: Plug
         <PriceDialog
           name={name}
           price={price}
+          hasPublisher={plugin.publisherTenantId !== null}
           isPending={isPending}
           error={error}
           onClose={() => setOpen(null)}
@@ -107,13 +108,14 @@ export function PluginActions({ plugin, tenantId, organizations, canSell }: Plug
 type PriceDialogProps = {
   readonly name: string;
   readonly price: Price | null;
+  readonly hasPublisher: boolean;
   readonly isPending: boolean;
   readonly error: string | null;
   readonly onClose: () => void;
   readonly onSave: (price: Price | null) => void;
 };
 
-function PriceDialog({ name, price, isPending, error, onClose, onSave }: PriceDialogProps) {
+function PriceDialog({ name, price, hasPublisher, isPending, error, onClose, onSave }: PriceDialogProps) {
   const [currency, setCurrency] = useState(price?.currency ?? "usd");
   const [amount, setAmount] = useState(price ? toDecimal(price.cents, price.currency) : "");
   const [problem, setProblem] = useState<string | null>(null);
@@ -146,6 +148,11 @@ function PriceDialog({ name, price, isPending, error, onClose, onSave }: PriceDi
             <Input id="price-currency" maxLength={3} value={currency} onChange={(event) => setCurrency(event.target.value)} />
           </div>
         </div>
+        {hasPublisher ? null : (
+          <p className="rounded-xl border border-amber-500/50 bg-amber-500/10 p-3 text-sm">
+            Nobody is named as its publisher, so this site keeps everything it sells for. To pay its author, first choose their organization under Edit.
+          </p>
+        )}
         <FormError>{problem ?? error}</FormError>
         <div className="flex justify-end gap-2">
           <Button type="button" variant="outline" onClick={onClose}>

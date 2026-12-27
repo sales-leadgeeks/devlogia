@@ -96,3 +96,13 @@ test("changes the details", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
   await waitFor(() => expect(sent()).toEqual([["PATCH", "/api/plugins/p1", { name: "Charts", version: "1.0.0", summary: null, websiteUrl: null, repositoryUrl: null, visibility: "PRIVATE", publisherTenantId: "t1" }]]));
 });
+
+test("says who gets the money when nobody is named as the publisher", async () => {
+  const { unmount } = show();
+  await userEvent.click(screen.getByRole("button", { name: "Price of Charts" }));
+  expect(screen.getByRole("dialog")).toHaveTextContent("this site keeps everything");
+  unmount();
+  render(<PluginActions plugin={{ ...plugin, publisherTenantId: "t1" }} tenantId="t1" organizations={[{ id: "t1", name: "Acme" }]} canSell />);
+  await userEvent.click(screen.getByRole("button", { name: "Price of Charts" }));
+  expect(screen.getByRole("dialog")).not.toHaveTextContent("this site keeps everything");
+});
