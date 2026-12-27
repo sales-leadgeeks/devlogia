@@ -1,3 +1,4 @@
+import type { Viewport } from "next";
 import type { ReactNode } from "react";
 
 import { ThemeProvider } from "@/components/theme/theme-provider";
@@ -8,6 +9,14 @@ import { I18nProvider } from "@/i18n/client";
 import { DEFAULT_LOCALE, type Locale } from "@/i18n/config";
 import { messagesFor, translatorFor } from "@/i18n/translators";
 import "@/styles/globals.css";
+
+/** The bar of the browser gets the color of the page. */
+export const VIEWPORT: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f8fafb" },
+    { media: "(prefers-color-scheme: dark)", color: "#080b17" },
+  ],
+};
 
 type RootDocumentProps = { readonly locale?: Locale; readonly children: ReactNode };
 

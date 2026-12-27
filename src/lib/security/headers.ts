@@ -87,6 +87,8 @@ export function contentSecurityPolicy(pathname: string, nonce?: string) {
     "img-src 'self' https: data: blob:",
     "media-src 'self' https: blob:",
     `connect-src ${connections.join(" ")}`,
+    "worker-src 'self'",
+    "manifest-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { GET as listRoute } from "@/app/api/admin/posts/[id]/translations/route";
 import { DELETE as deleteRoute, GET as getRoute, PUT as putRoute } from "@/app/api/admin/posts/[id]/translations/[locale]/route";
 import { PATCH as patchPost } from "@/app/api/admin/posts/[id]/route";
+import { GET as readBookmarks } from "@/app/api/bookmarks/route";
 import { originalHash } from "@/lib/cms/translations";
 
 import { auditActions, createPost, createUser, prisma } from "./helpers/fixtures";
@@ -128,4 +129,22 @@ describe("a translation", () => {
     signIn(editor);
     expect((await call(getRoute, { params: { id: "nope", locale: "id" } })).status).toBe(404);
   });
+});
+
+test("the reading list shows the titles in the language of the reader", async () => {
+  const writer = await createUser("writer");
+  const post = await createPost(writer, { title: "Good morning", status: "PUBLISHED", publishedAt: new Date(Date.now() - 60_000) });
+  await prisma.postTranslation.create({
+    data: { postId: post.id, locale: "id", title: "Selamat pagi", summary: "Ringkas", contentMdx: "Teks", status: "PUBLISHED", sourceHash: "x" },
+  });
+  const titles = async (path: string) => (await call(readBookmarks, { path })).body.bookmarks.map((entry: { post: { title: string } }) => entry.post.title);
+
+  signOut();
+  expect(await titles(`/api/bookmarks?ids=${post.id}&locale=id`)).toEqual(["Selamat pagi"]);
+  expect(await titles(`/api/bookmarks?ids=${post.id}`)).toEqual(["Good morning"]);
+  signIn(writer);
+  await prisma.bookmark.create({ data: { userId: writer.id, postId: post.id } });
+  const [bookmark] = (await call(readBookmarks, { path: "/api/bookmarks?locale=id" })).body.bookmarks;
+  expect(bookmark.post).toMatchObject({ title: "Selamat pagi", summary: "Ringkas" });
+  expect(bookmark.post).not.toHaveProperty("translations");
 });

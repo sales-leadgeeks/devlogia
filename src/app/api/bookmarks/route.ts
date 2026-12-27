@@ -1,20 +1,32 @@
+import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 
+import { DEFAULT_LOCALE, LOCALES, type Locale } from "@/i18n/config";
 import { notFound } from "@/lib/api/errors";
 import { route } from "@/lib/api/handler";
 import { publiclyVisible } from "@/lib/cms/visibility";
 import { isDatabaseEnabled, prisma } from "@/lib/prisma";
 import { idSchema } from "@/lib/validations/common";
 
-const postSelect = {
-  id: true,
-  slug: true,
-  title: true,
-  summary: true,
-  coverUrl: true,
-  publishedAt: true,
-  tags: { select: { tag: { select: { name: true, slug: true } } } },
-} as const;
+const postSelect = (locale: Locale) =>
+  ({
+    id: true,
+    slug: true,
+    title: true,
+    summary: true,
+    coverUrl: true,
+    publishedAt: true,
+    locale: true,
+    tags: { select: { tag: { select: { name: true, slug: true } } } },
+    translations: { where: { locale, status: "PUBLISHED" }, select: { title: true, summary: true } },
+  }) satisfies Prisma.PostSelect;
+
+type PostRow = Prisma.PostGetPayload<{ select: ReturnType<typeof postSelect> }>;
+
+/** With the title and summary in the language of the reader, when there is a translation. */
+function toPost({ translations = [], locale: ownLocale, ...post }: PostRow, locale: Locale) {
+  return ownLocale === locale ? post : { ...post, ...translations[0] };
+}
 
 const MAX_BOOKMARKS = 200;
 
@@ -26,17 +38,18 @@ const querySchema = z.object({
     .transform((value) => value.split(",").filter(Boolean).slice(0, MAX_BOOKMARKS))
     .pipe(z.array(idSchema))
     .default([]),
+  locale: z.enum(LOCALES).default(DEFAULT_LOCALE),
 });
 
 /** The reading list of the signed-in user, or for guests the posts their browser asks for. */
-export const GET = route({ access: "optional", query: querySchema, requiresDatabase: false }, async ({ user, query: { ids } }) => {
+export const GET = route({ access: "optional", query: querySchema, requiresDatabase: false }, async ({ user, query: { ids, locale } }) => {
   if (!isDatabaseEnabled) {
     return { bookmarks: [] };
   }
   if (!user) {
     const posts =
-      ids.length > 0 ? await prisma.post.findMany({ where: { id: { in: ids }, ...publiclyVisible() }, select: postSelect }) : [];
-    const byId = new Map(posts.map((post) => [post.id, post]));
+      ids.length > 0 ? await prisma.post.findMany({ where: { id: { in: ids }, ...publiclyVisible() }, select: postSelect(locale) }) : [];
+    const byId = new Map(posts.map((post) => [post.id, toPost(post, locale)]));
     return { bookmarks: ids.flatMap((postId) => (byId.has(postId) ? [{ postId, post: byId.get(postId) }] : [])) };
   }
 
@@ -44,9 +57,9 @@ export const GET = route({ access: "optional", query: querySchema, requiresDatab
     where: { userId: user.id, post: publiclyVisible() },
     orderBy: { createdAt: "desc" },
     take: MAX_BOOKMARKS,
-    select: { id: true, postId: true, createdAt: true, post: { select: postSelect } },
+    select: { id: true, postId: true, createdAt: true, post: { select: postSelect(locale) } },
   });
-  return { bookmarks };
+  return { bookmarks: bookmarks.map(({ post, ...bookmark }) => ({ ...bookmark, post: toPost(post, locale) })) };
 });
 
 /** Toggles a bookmark. Guests keep their list in the browser, so there is nothing to store. */

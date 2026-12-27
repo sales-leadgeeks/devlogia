@@ -27,6 +27,7 @@ The production release scope is the CMS/blog experience:
 - **API Key & Access Token Manager**: Environment API key loading (`DEVPORTAL_SANDBOX_API_KEY`, `FEDERATION_API_KEY`, `DEVLOGIA_SDK_TOKEN`, `API_KEYS`), cryptographically secure scoped token issuance (`devlogia_sk_...`), scope validation, and Admin Console UI (`/admin/api-keys` & `/api/admin/api-keys`). Managed keys are stored in MySQL as SHA-256 hashes; the plaintext secret is shown once at issue time.
 - Admin authentication, dashboard, RBAC, posts, pages, revisions, scheduled publishing, media, users, audit log, settings, and analytics from real visits (no cookies, no stored addresses).
 - MDX editing with autosave, local recovery, preview, AI-assist controls, cover media, and tags.
+- Saved articles can be read without a connection, and the site can be installed as an app.
 - RSS, sitemap, Open Graph images, structured data, health/readiness endpoints, rate limiting, and webhook revalidation.
 - OpenAPI output and a beta developer portal/SDK foundation.
 

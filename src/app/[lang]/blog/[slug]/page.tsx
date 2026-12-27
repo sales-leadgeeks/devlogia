@@ -173,7 +173,7 @@ export default async function BlogPostPage({ params }: PageProps) {
           </div>
           <div className="mt-12 border-t border-border/70 pt-10">
             <PostShareSection t={t} url={shareUrl} title={post.title}>
-              <BookmarkButton postId={post.id} postTitle={post.title} />
+              <BookmarkButton postId={post.id} postTitle={post.title} slug={post.slug} />
             </PostShareSection>
           </div>
           {post.author.name && post.authorBio ? (

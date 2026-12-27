@@ -192,12 +192,17 @@ export const id: Messages = {
 
   "saved.eyebrow": "Daftar bacaan Anda",
   "saved.title": "Artikel tersimpan",
-  "saved.intro": "Artikel yang Anda simpan untuk nanti. Tanpa akun, daftar ini tetap di peramban ini.",
+  "saved.intro": "Artikel yang Anda simpan untuk nanti. Anda juga dapat membacanya tanpa koneksi. Tanpa akun, daftar ini tetap di peramban ini.",
   "saved.loading": "Memuat artikel tersimpan",
   "saved.failed": "Artikel tersimpan tidak dapat dimuat.",
   "saved.empty": "Belum ada yang disimpan",
   "saved.emptyHint": "Pilih “Simpan artikel” di bawah artikel mana pun untuk menemukannya lagi di sini.",
   "saved.browse": "Jelajahi artikel",
+  "offline.title": "Anda sedang luring",
+  "offline.intro": "Halaman ini tidak tersimpan di perangkat Anda. Artikel yang Anda simpan dapat dibaca tanpa koneksi.",
+  "offline.articles": "Tersimpan di perangkat ini",
+  "offline.none": "Belum ada artikel yang tersimpan di perangkat ini. Artikel yang Anda simpan akan muncul di sini.",
+  "offline.listFailed": "Daftar Anda tidak dapat dimuat. Artikel berikut tersimpan di perangkat ini:",
 
   "newsletter.title": "Buletin",
   "newsletter.description": "Artikel baru lewat email, begitu terbit atau seminggu sekali.",

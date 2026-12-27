@@ -65,7 +65,7 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 | 5.4  | Languages | done | `afa5ef0`, `translations.test.ts` (7), `feeds.test.ts`, `languages.spec.ts` | The console and the developer pages are in English only. Emails about comment replies are in English |
 | 5.5  | Import and export | done | `readers.test.ts` (16), `import.test.ts` (11), `import-export.spec.ts` | Ghost exports leave out the address of the site, so the form asks for it. Users are matched by email, not created |
 | 5.6  | Analytics | done | `5d65459`; `tests/integration/statistics.test.ts`, `visits.test.ts`, `time-chart.test.tsx`, `admin-analytics.spec.ts`; 1641 tests, verify-migrations pass | Old numbers were formulas; statistics start at the upgrade |
-| 5.7  | AI                                              | todo   |          |       |
+| 5.7  | AI | done | `1a61951`; `src/lib/ai/__tests__/*`, `tests/integration/ai.test.ts`, `ai-panels.test.tsx`, `ai-assist-panel.spec.ts`; 1692 unit and integration tests, 66/66 E2E | Not tried against a real provider: no credentials |
 | 5.8  | PWA                                             | todo   |          |       |
 | 5.9  | GDPR                                            | todo   |          |       |
 | 5.10 | Landing page claims | doing | `afa5ef0` (texts and claims) | Waits for 5.5 (import), 5.6 (analytics) and 6.3 (Docker image), and for new screenshots |
@@ -133,6 +133,9 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 - The personalization engine, engagement scores and AI predictions are removed: they were formulas, or read events that nothing recorded. Their tables stay until a contract step.
 - Visits are counted by the site itself with a visitor code whose secret changes every day; no cookie, no address, DNT and GPC respected. Daily sums stay, single visits are deleted by retention (5.9).
 - Editors and admins may see analytics; before, only the owner could. One small SVG chart replaces recharts.
+- AI limits are counted in tokens, not dollars: providers report tokens and never a price, so the old budget stopped nobody. Default 500,000 per person and month.
+- All AI providers are called with the chat completions protocol, which OpenAI, Groq, Hugging Face and self-hosted servers share. Default models: gpt-6-luna (OpenAI's replacement for gpt-4o-mini) and openai/gpt-oss-120b.
+- The AI summary for readers is removed: nobody had read it before it was public. Writers get suggestions for the summary field instead.
 
 ## Owner actions
 
@@ -148,6 +151,7 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 10. Newsletter: if you use `NEWSLETTER_PROVIDER=buttondown`, subscribe one test address and check that it appears there. Its API documentation was not reachable while this was built
 11. Complete the texts at `/about`, `/privacy` and `/terms` (console, Pages) and have the legal ones checked. Until then readers see marked templates
 12. Set the address for the contact form in the console settings. Without it there is no form
+13. Check `AI_MODEL` and `GROQ_MODEL` in production: OpenAI shuts down gpt-4o-mini on 14 January 2027, and Groq has retired llama-3.3-70b-versatile. Empty values use the new defaults. Then try one request in the editor with the real key.
 
 ## Later
 

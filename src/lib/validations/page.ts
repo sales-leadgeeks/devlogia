@@ -20,10 +20,11 @@ export const RESERVED_SLUGS = [
   // The languages of the site.
   "en",
   "id",
-  "icon",
+  "icons",
   "internal",
   "landing",
   "maintenance",
+  "offline",
   "preview",
   "sandbox",
   "search",

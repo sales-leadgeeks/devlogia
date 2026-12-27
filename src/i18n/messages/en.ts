@@ -202,12 +202,17 @@ export const en = {
   // Saved articles
   "saved.eyebrow": "Your reading list",
   "saved.title": "Saved articles",
-  "saved.intro": "Articles you saved for later. Without an account the list stays in this browser.",
+  "saved.intro": "Articles you saved for later. You can read them without a connection, too. Without an account the list stays in this browser.",
   "saved.loading": "Loading your saved articles",
   "saved.failed": "Your saved articles could not be loaded.",
   "saved.empty": "Nothing saved yet",
   "saved.emptyHint": "Choose “Save article” below any article to find it here again.",
   "saved.browse": "Browse articles",
+  "offline.title": "You are offline",
+  "offline.intro": "This page is not stored on your device. Articles you saved can be read without a connection.",
+  "offline.articles": "Stored on this device",
+  "offline.none": "No articles are stored on this device yet. When you save one, it is kept here for later.",
+  "offline.listFailed": "Your list could not be loaded. These articles are stored on this device:",
 
   // Newsletter
   "newsletter.title": "Newsletter",

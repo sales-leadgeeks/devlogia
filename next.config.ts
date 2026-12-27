@@ -112,6 +112,11 @@ const nextConfig: NextConfig = {
         headers: [{ key: "Cache-Control", value: "public, max-age=3600, stale-while-revalidate=86400" }],
       },
       {
+        // The browser has to notice a new version at once.
+        source: "/sw.js",
+        headers: [{ key: "Cache-Control", value: "no-cache" }],
+      },
+      {
         // Must stay last: the last matching rule wins.
         source: privateApiSource(),
         headers: [{ key: "Cache-Control", value: PRIVATE_CACHE_CONTROL }],

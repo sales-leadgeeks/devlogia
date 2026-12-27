@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 
+import { OfflineArticles } from "@/components/blog/offline-articles";
 import { BookmarkButton } from "@/components/blog/bookmark-button";
 import { Button } from "@/components/ui/button";
 import { useTranslator } from "@/i18n/client";
@@ -10,6 +11,7 @@ import { postHref } from "@/lib/blog/links";
 import { fetchJson } from "@/lib/client/fetch-json";
 import { useAsyncData } from "@/lib/hooks/use-async-data";
 import { useIsHydrated } from "@/lib/hooks/use-is-hydrated";
+import { listOffline, forgetOffline } from "@/lib/offline";
 import { useSavedPosts } from "@/lib/hooks/use-saved-posts";
 
 type SavedPost = {
@@ -38,8 +40,18 @@ export function SavedPosts() {
   );
   const { data, error, reload } = useAsyncData(load);
 
+  useEffect(() => {
+    if (data) {
+      // What is no longer on the list, or no longer public, does not stay on this device either.
+      const shown = new Set(data.map(({ postId }) => postId));
+      forgetOffline((id) => !shown.has(id)).catch(() => undefined);
+    }
+  }, [data]);
+
   if (error && !data) {
-    return (
+    return listOffline().length > 0 ? (
+      <OfflineArticles />
+    ) : (
       <div role="alert" className="space-y-4 rounded-2xl border border-border p-8 text-center text-sm">
         <p>{t("saved.failed")}</p>
         <Button type="button" variant="outline" onClick={reload}>
@@ -81,7 +93,7 @@ export function SavedPosts() {
             {post.summary ? <p className="line-clamp-2 text-sm leading-6 text-muted-foreground">{post.summary}</p> : null}
             {post.publishedAt ? <p className="text-xs text-muted-foreground">{t.date(post.publishedAt)}</p> : null}
           </div>
-          <BookmarkButton postId={postId} postTitle={post.title} className="shrink-0" />
+          <BookmarkButton postId={postId} postTitle={post.title} slug={post.slug} className="shrink-0" />
         </li>
       ))}
     </ul>
