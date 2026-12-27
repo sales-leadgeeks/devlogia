@@ -11,6 +11,7 @@ import remarkParse from "remark-parse";
 import remarkStringify from "remark-stringify";
 import { unified, type Processor } from "unified";
 
+import { ALLOWED_ELEMENTS } from "@/lib/mdx-sanitize";
 import { mdxComponents } from "@/mdx-components";
 
 type HtmlNode = {
@@ -62,6 +63,8 @@ function looseMdx(this: Processor) {
 
 const looseParser = unified().use(remarkParse).use(remarkGfm).use(looseMdx).freeze();
 const htmlParser = unified().use(rehypeParse, { fragment: true }).freeze();
+/** Markdown the way other programs read it. */
+const plainParser = unified().use(remarkParse).use(remarkGfm).freeze();
 const mdxParser = unified().use(remarkParse).use(remarkGfm).use(remarkMdx).freeze();
 
 export const htmlToMarkdown = (html: string) => String(fromHtml.processSync(html)).trim();
@@ -86,9 +89,25 @@ type MdxNode = {
   readonly type: string;
   readonly name?: string | null;
   readonly value?: string;
+  readonly url?: string;
   readonly children?: readonly MdxNode[];
   readonly position?: { readonly start: { readonly offset?: number }; readonly end: { readonly offset?: number } };
 };
+
+type Change = { readonly start: number; readonly end: number; readonly text: string };
+
+const applyChanges = (source: string, changes: readonly Change[]) =>
+  [...changes]
+    .sort((a, b) => b.start - a.start)
+    .reduce((result, change) => result.slice(0, change.start) + change.text + result.slice(change.end), source);
+
+/** MDX has no code by indentation. It would become normal text. */
+const isIndentedCode = (node: MdxNode, slice: string) => node.type === "code" && !/^[ \t]*(?:```|~~~)/.test(slice);
+
+function toFence(source: string, start: number, code = "") {
+  const lineStart = source.slice(source.lastIndexOf("\n", start - 1) + 1, start).replace(/[^>\s]/g, " ");
+  return ["```", ...code.split("\n"), "```"].join(`\n${lineStart}`);
+}
 
 /** What the articles of this site can show. Other components would vanish. */
 const KNOWN_COMPONENTS = new Set(Object.keys(mdxComponents ?? {}).filter((name) => /^[A-Z]/.test(name)));
@@ -98,7 +117,7 @@ const KNOWN_COMPONENTS = new Set(Object.keys(mdxComponents ?? {}).filter((name) 
  * These become visible text. Imports of components mean nothing here and go.
  */
 function keepExpressions(source: string, tree: MdxNode) {
-  const changes: Array<{ start: number; end: number; text: string }> = [];
+  const changes: Change[] = [];
   const components = new Set<string>();
   const visit = (node: MdxNode) => {
     const [start, end] = [node.position?.start.offset ?? 0, node.position?.end.offset ?? 0];
@@ -110,16 +129,116 @@ function keepExpressions(source: string, tree: MdxNode) {
       changes.push({ start, end, text: source.slice(start, end).replace(/[\\{}<]/g, "\\$&") });
       return;
     }
+    if (isIndentedCode(node, source.slice(start, end))) {
+      changes.push({ start, end, text: toFence(source, start, node.value) });
+      return;
+    }
     if (node.type.startsWith("mdxJsx") && /^[A-Z]/.test(node.name ?? "") && !KNOWN_COMPONENTS.has(node.name!)) {
       components.add(node.name!);
     }
     node.children?.forEach(visit);
   };
   visit(tree);
-  const text = changes
-    .sort((a, b) => b.start - a.start)
-    .reduce((result, change) => result.slice(0, change.start) + change.text + result.slice(change.end), source);
-  return { text, components: [...components], isChanged: changes.length > 0 };
+  return { text: applyChanges(source, changes), components: [...components], isChanged: changes.length > 0 };
+}
+
+const VOID_ELEMENTS = new Set(["area", "br", "col", "embed", "hr", "img", "input", "source", "track", "wbr"]);
+/** Old or interactive elements. The page leaves them out and keeps the text in them. */
+const IGNORED_ELEMENTS = new Set(["area", "big", "button", "center", "embed", "font", "form", "iframe", "label", "main", "nav", "strike", "tt"]);
+/** Their content is no Markdown, so they are converted as a whole. */
+const RAW_ELEMENTS = /^<(?:pre|script|style|textarea|iframe|object|embed|svg|math)\b/i;
+const HTML_PARTS = /<!--[\s\S]*?(?:-->|$)|<[!?][^>]*>|<\/?[A-Za-z][\w.:-]*(?:"[^"]*"|'[^']*'|[^'">])*>|\\[\s\S]|[<{}]/g;
+
+/** HTML knows `<BR>` and `<img width=20>`, MDX wants `<br />` and `<img width="20" />`. */
+function toJsxTag(tag: string) {
+  const [, slash, rawName, rest] = /^<(\/?)([\w.:-]+)([\s\S]*)>$/.exec(tag) ?? [];
+  const name = KNOWN_COMPONENTS.has(rawName) ? rawName : rawName.toLowerCase();
+  if (!KNOWN_COMPONENTS.has(name) && !ALLOWED_ELEMENTS.has(name) && !IGNORED_ELEMENTS.has(name)) {
+    // Not an element at all, such as the type in "Array<string>".
+    return `\\${tag}`;
+  }
+  const isVoid = VOID_ELEMENTS.has(name);
+  if (slash) {
+    return isVoid ? "" : `</${name}>`;
+  }
+  if (rest.includes("{")) {
+    return tag;
+  }
+  const attributes = [...rest.replace(/\/\s*$/, "").matchAll(/([A-Za-z_][\w:.-]*)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+))?/g)].map(([, key, value]) =>
+    value === undefined ? key : `${key}=${/^["']/.test(value) ? value : `"${value}"`}`,
+  );
+  return `<${[name, ...attributes].join(" ")}${isVoid || /\/\s*$/.test(rest) ? " /" : ""}>`;
+}
+
+const repairHtml = (html: string) =>
+  html.replace(HTML_PARTS, (part) => {
+    if (part.startsWith("\\")) {
+      return part;
+    }
+    if (/^<[!?]/.test(part)) {
+      return "";
+    }
+    return part.length === 1 ? `\\${part}` : toJsxTag(part);
+  });
+
+const escapeSigns = (text: string) => text.replace(/\\[\s\S]|[<{}]/g, (part) => (part.length === 1 ? `\\${part}` : part));
+
+/** Changes only what MDX reads differently from Markdown. Everything else stays letter for letter. */
+function repair(source: string) {
+  const changes: Change[] = [];
+  const visit = (node: MdxNode) => {
+    const [start, end] = [node.position?.start.offset ?? 0, node.position?.end.offset ?? 0];
+    const slice = source.slice(start, end);
+    const replaceWith = (text: string) => text !== slice && changes.push({ start, end, text });
+    if (node.type === "html") {
+      replaceWith(RAW_ELEMENTS.test(slice) && !/^<[^>]*>$/.test(slice) ? htmlToMarkdown(slice) : repairHtml(slice));
+    } else if (node.type === "text") {
+      replaceWith(escapeSigns(slice));
+    } else if (node.type === "image" || node.type === "imageReference") {
+      const altEnd = Math.max(slice.lastIndexOf("]("), slice.lastIndexOf("]["));
+      replaceWith(escapeSigns(slice.slice(0, altEnd)) + slice.slice(altEnd));
+    } else if (node.type === "link" && slice.startsWith("<")) {
+      const address = slice.slice(1, -1);
+      replaceWith(`[${address}](${node.url ?? address})`);
+    } else if (isIndentedCode(node, slice)) {
+      replaceWith(toFence(source, start, node.value));
+    } else {
+      node.children?.forEach(visit);
+    }
+  };
+  visit(plainParser.parse(source));
+  return applyChanges(source, changes);
+}
+
+/** Where MDX gave up, or null when it does not say. */
+function findProblem(source: string, error: unknown) {
+  const { message = "", place } = error as { message?: string; place?: { start?: { offset?: number }; offset?: number } };
+  const [, line, column] = /^Expected a closing tag for .*?\((\d+):(\d+)/.exec(message) ?? [];
+  const offset = line
+    ? source.split("\n").slice(0, Number(line) - 1).join("\n").length + (line === "1" ? 0 : 1) + Number(column) - 1
+    : (place?.start?.offset ?? place?.offset);
+  return offset === undefined ? null : source.lastIndexOf("<", offset);
+}
+
+const MAX_REPAIR_MS = 300;
+
+/** Elements that are never closed, or closed without having been opened, become visible text. */
+function escapeUnbalanced(source: string) {
+  const started = performance.now();
+  let text = source;
+  while (performance.now() - started < MAX_REPAIR_MS) {
+    try {
+      mdxParser.parse(text);
+      return text;
+    } catch (error) {
+      const position = findProblem(text, error);
+      if (position === null || position < 0 || text[position - 1] === "\\") {
+        return null;
+      }
+      text = `${text.slice(0, position)}\\${text.slice(position)}`;
+    }
+  }
+  return null;
 }
 
 type Converted = { readonly contentMdx: string; readonly notes: readonly string[] };
@@ -136,6 +255,14 @@ export function toMdx(markdown: string): Converted {
     result = keepExpressions(markdown, looseParser.parse(markdown));
     mdxParser.parse(result.text);
   } catch {
+    const repaired = escapeUnbalanced(repair(markdown));
+    if (repaired !== null) {
+      return { contentMdx: repaired.trim(), notes: [COMPARE] };
+    }
+    // Reading many elements that were never closed takes minutes.
+    if ((markdown.match(/<[a-z]/gi)?.length ?? 0) > 300) {
+      return { contentMdx: escapeSigns(markdown).trim(), notes: [COMPARE] };
+    }
     const html = micromark(markdown, { allowDangerousHtml: true, extensions: [gfm()], htmlExtensions: [gfmHtml()] });
     return { contentMdx: htmlToMarkdown(html), notes: [COMPARE] };
   }

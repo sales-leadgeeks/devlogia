@@ -10,7 +10,7 @@ describe("texts with something MDX does not understand", () => {
     ["Hello {name} there", "Hello {name} there"],
     ["Hello {{ user.name }} there", "Hello {{ user.name }} there"],
     ["{% raw %} liquid", "{% raw %} liquid"],
-    ["one <br> two", "one<br/>"],
+    ["one <br> two", "one <br/> two"],
     ["An <div> that is never closed", "that is never closed"],
     ["a < b and 1 <2", "a &lt; b and 1 &lt;2"],
     ["Write to <mail@example.com>", "mail@example.com"],

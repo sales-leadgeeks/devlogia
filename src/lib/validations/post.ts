@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { LOCALES } from "@/i18n/config";
 import { LIFECYCLE_ACTIONS } from "@/lib/cms/lifecycle";
-import { idSchema } from "@/lib/validations/common";
+import { contentSchema, idSchema } from "@/lib/validations/common";
 
 export const postStatusValues = [
   "DRAFT",
@@ -66,7 +66,7 @@ const contentFields = {
 /** The fields of a translation. Everything else, such as the address and the cover, belongs to the post. */
 export const translationContentSchema = z.object({
   title: z.string().trim().min(3, "Title is required").max(180),
-  contentMdx: z.string().max(1_000_000),
+  contentMdx: contentSchema,
   summary: z.preprocess(emptyToNull, z.string().trim().max(320).nullable()),
   seoTitle: z.preprocess(emptyToNull, z.string().trim().max(180).nullable()),
   seoDescription: z.preprocess(emptyToNull, z.string().trim().max(500).nullable()),
@@ -84,7 +84,7 @@ const transitionFields = {
 export const upsertPostSchema = z.object({
   title: z.string().trim().min(3, "Title is required").max(180),
   slug: slugSchema,
-  contentMdx: z.string().max(1_000_000),
+  contentMdx: contentSchema,
   ...contentFields,
   ...transitionFields,
   /** The `updatedAt` of the version that was edited. Required, so nobody's changes get lost. */
@@ -96,7 +96,7 @@ export const upsertPostSchema = z.object({
 export const createPostSchema = z.object({
   title: z.string().trim().min(1).max(180).optional(),
   slug: slugSchema.optional(),
-  contentMdx: z.string().max(1_000_000).optional(),
+  contentMdx: contentSchema.optional(),
   ...contentFields,
   ...transitionFields,
 });

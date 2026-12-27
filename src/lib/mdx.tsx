@@ -8,6 +8,7 @@ import { toMdx } from "@/lib/markdown/convert";
 import { rehypeSanitizeMdx } from "@/lib/mdx-sanitize";
 import { mdxComponents } from "@/mdx-components";
 import { createArticleImage } from "@/mdx-components/ArticleImage";
+import { staticComponents } from "@/mdx-components/static";
 
 export type Heading = { readonly id: string; readonly text: string; readonly level: 2 | 3 };
 
@@ -16,6 +17,8 @@ type RenderOptions = {
   readonly images?: ReadonlyArray<Cover>;
   /** The title shown above the text. Many Markdown files repeat it in their first line. */
   readonly title?: string;
+  /** Plain HTML, for places without the scripts of the page. */
+  readonly isStatic?: boolean;
 };
 
 type HtmlNode = {
@@ -79,11 +82,11 @@ function rehypeCollectHeadings(headings: Heading[]) {
   return () => visit;
 }
 
-async function compile(source: string, { images = [], title }: RenderOptions) {
+async function compile(source: string, { images = [], title, isStatic }: RenderOptions) {
   const headings: Heading[] = [];
   const { content } = await compileMDX({
     source,
-    components: { ...mdxComponents, img: createArticleImage(images) },
+    components: { ...mdxComponents, ...(isStatic ? staticComponents : { img: createArticleImage(images) }) },
     options: {
       parseFrontmatter: false,
       mdxOptions: {

@@ -5,7 +5,7 @@ import { mdxComponents } from "@/mdx-components";
  * not run what a writer puts there. Only the elements and attributes below survive. JavaScript
  * expressions never get this far: next-mdx-remote removes them before anything is compiled.
  */
-const ALLOWED_ELEMENTS = new Set([
+export const ALLOWED_ELEMENTS: ReadonlySet<string> = new Set([
   "a", "abbr", "article", "aside", "audio", "b", "blockquote", "br", "caption", "cite", "code", "col", "colgroup",
   "dd", "del", "details", "dfn", "div", "dl", "dt", "em", "figcaption", "figure", "footer", "h1", "h2", "h3", "h4",
   "h5", "h6", "header", "hr", "i", "img", "input", "ins", "kbd", "li", "mark", "ol", "p", "picture", "pre", "q", "s",

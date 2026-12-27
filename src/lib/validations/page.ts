@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { LIFECYCLE_ACTIONS } from "@/lib/cms/lifecycle";
+import { contentSchema } from "@/lib/validations/common";
 import { postStatusValues } from "@/lib/validations/post";
 
 const isoDate = z.iso
@@ -54,14 +55,14 @@ const statusFields = {
 export const createPageSchema = z.object({
   title: z.string().trim().min(3).max(180).optional(),
   slug: slugSchema.optional(),
-  contentMdx: z.string().max(1_000_000).optional(),
+  contentMdx: contentSchema.optional(),
   ...statusFields,
 });
 
 export const updatePageSchema = z.object({
   title: z.string().trim().min(3).max(180),
   slug: slugSchema,
-  contentMdx: z.string().max(1_000_000),
+  contentMdx: contentSchema,
   ...statusFields,
   expectedUpdatedAt: z.iso
     .datetime({ message: "Send the updatedAt value of the version you edited" })

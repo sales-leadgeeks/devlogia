@@ -1,6 +1,6 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 
-import { expectSaved, loginAsWriter, uniquePostName } from "./helpers";
+import { createPostViaApi, expectSaved, fillLogin, loginAsSuperadmin, loginAsWriter, uniquePostName } from "./helpers";
 
 // A real 1x1 PNG.
 const PNG =
@@ -59,4 +59,58 @@ test("images can be pasted and picked from the library", async ({ page }) => {
   await picker.getByRole("button", { name: "Insert image" }).click();
   await expect(content).toHaveValue(/!\[Steps from commit to deploy\]\(\/uploads\//);
   await expect(content).toBeFocused();
+});
+
+test("the preview shows code, pictures and boxes the way readers see them", async ({ page }) => {
+  await loginAsSuperadmin(page);
+  const post = await createPostViaApi(page, {
+    title: uniquePostName("Preview"),
+    slug: `preview-${Date.now()}`,
+    contentMdx:
+      'One<br>two, and `Array<string>`.\n\n```js\nconsole.log("hello from the sample");\n```\n\n![A <small> picture](/og-default.png)\n\n<Callout type="warning" title="Careful">\nThis stays.\n</Callout>\n\n```\nno language\n```',
+    status: "PUBLISHED",
+  });
+  const check = async (place: Locator) => {
+    await expect(place.getByRole("region", { name: "Code, js" })).toContainText("hello from the sample");
+    await expect(place.getByRole("img", { name: "A <small> picture" })).toBeVisible();
+    await expect(place.getByRole("note")).toContainText("Careful");
+    await expect(place.getByRole("note")).toContainText("This stays.");
+  };
+  await page.goto(`/admin/posts/${post.id}`);
+  await page.getByRole("tab", { name: "Preview" }).click();
+  await check(page.getByRole("main"));
+
+  await page.goto(`/blog/${post.slug}`);
+  await check(page.getByRole("article").first());
+});
+
+test("text survives a lost session, and the notice leads back to it", async ({ page, context }) => {
+  await loginAsSuperadmin(page);
+  const post = await createPostViaApi(page, { title: uniquePostName("Session"), slug: `session-${Date.now()}`, contentMdx: "Before.", status: "PUBLISHED" });
+  await page.goto(`/admin/posts/${post.id}`);
+  const content = page.getByLabel("Content", { exact: true });
+  await content.fill("Before.\n\nWritten while the session ended.");
+  await context.clearCookies();
+  await page.getByRole("button", { name: "Update post" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "You were signed out. Your changes are kept in this browser." })).toBeVisible();
+  await page.getByRole("link", { name: "Sign in again" }).click();
+  await fillLogin(page);
+  await expect(page).toHaveURL(new RegExp(`/admin/posts/${post.id}$`));
+  await page.getByRole("button", { name: "Restore changes" }).click();
+  await expect(content).toHaveValue(/Written while the session ended/);
+});
+
+test("a translation that was not saved comes back", async ({ page }) => {
+  await loginAsSuperadmin(page);
+  const post = await createPostViaApi(page, { title: uniquePostName("Translated"), slug: `translated-${Date.now()}`, contentMdx: "Text.", status: "PUBLISHED" });
+  const address = `/admin/posts/${post.id}/translations/id`;
+  await page.goto(address);
+  await page.getByLabel("Title", { exact: true }).fill("Judul yang belum disimpan");
+  await expect(page.getByText("You have unsaved changes.")).toBeVisible();
+  // A link inside the console asks no question.
+  await page.getByRole("main").getByRole("link", { name: post.title }).click();
+  await expect(page).toHaveURL(new RegExp(`/admin/posts/${post.id}$`));
+  await page.goto(address);
+  await page.getByRole("button", { name: "Restore changes" }).click();
+  await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Judul yang belum disimpan");
 });

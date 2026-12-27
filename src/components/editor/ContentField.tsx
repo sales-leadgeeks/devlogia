@@ -162,7 +162,7 @@ export function ContentField({ value, onChange, field }: ContentFieldProps) {
             </p>
           ) : null}
           {preview.html !== null ? (
-            <div className="prose prose-neutral max-w-none dark:prose-invert" dangerouslySetInnerHTML={{ __html: preview.html }} />
+            <div className="prose prose-neutral max-w-none break-words dark:prose-invert prose-img:w-full prose-img:rounded-xl" dangerouslySetInnerHTML={{ __html: preview.html }} />
           ) : null}
         </div>
       ) : (
