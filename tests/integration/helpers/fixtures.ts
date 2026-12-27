@@ -68,8 +68,9 @@ export async function createMedia(ownerId: string | null) {
   });
 }
 
+/** In the order they were written. Several fit into one millisecond, and the IDs contain a counter. */
 export const auditActions = async (targetId: string) =>
-  (await prisma.auditLog.findMany({ where: { targetId }, orderBy: { createdAt: "asc" } })).map((entry) => entry.action);
+  (await prisma.auditLog.findMany({ where: { targetId }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] })).map((entry) => entry.action);
 
 /** Keeps test files apart that change the same rows on purpose. All files share one database. */
 export async function withLock<T>(name: string, work: () => Promise<T>) {
