@@ -67,9 +67,9 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 | 5.6  | Analytics | done | `5d65459`; `tests/integration/statistics.test.ts`, `visits.test.ts`, `time-chart.test.tsx`, `admin-analytics.spec.ts`; 1641 tests, verify-migrations pass | Old numbers were formulas; statistics start at the upgrade |
 | 5.7  | AI | done | `1a61951`; `src/lib/ai/__tests__/*`, `tests/integration/ai.test.ts`, `ai-panels.test.tsx`, `ai-assist-panel.spec.ts`; 1692 unit and integration tests, 66/66 E2E | Not tried against a real provider: no credentials |
 | 5.8  | PWA | done | `37d8f3c`; `src/lib/__tests__/offline.test.ts`, `tests/e2e/offline.spec.ts` (offline page, list, article with picture, removal; manifest and icons); 68/68 E2E | The service worker exists only for readers who save an article |
-| 5.9  | GDPR                                            | todo   |          |       |
+| 5.9  | GDPR | done | `6f51505`; `tests/integration/personal-data.test.ts` (looks for traces in every text column of the database), `personal-data.spec.ts`; 1713 tests, verify-migrations pass |  |
 | 5.10 | Landing page claims | doing | `afa5ef0` (texts and claims) | Waits for 5.5 (import), 5.6 (analytics) and 6.3 (Docker image), and for new screenshots |
-| 5.11 | Beta modules                                    | todo   |          |       |
+| 5.11 | Beta modules | doing |  |  |
 | 6.1  | Logs, Sentry context and metrics                | todo   |          |       |
 | 6.2  | Jobs | doing | `2f82848`: one address for all jobs, locks, last run, system page | Still open: retention jobs, health, scheduler documentation |
 | 6.3  | Docker image                                    | todo   |          |       |

@@ -1,21 +1,27 @@
 {
   "name": "@devlogia/sdk",
-  "version": "1.0.0-beta",
-  "description": "Official Devlogia SDK for accessing feed, insights, and federation APIs",
+  "version": "2.0.0-beta.0",
+  "description": "Client for the API of a Devlogia site: articles, search, analytics, AI tools and webhooks",
   "type": "module",
   "main": "dist/index.cjs",
-  "module": "dist/index.mjs",
+  "module": "dist/index.js",
   "types": "dist/index.d.ts",
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
-    "build": "tsup src/index.ts --format cjs,esm --dts --out-dir dist",
+    "build": "tsup src/index.ts --format cjs,esm --dts --clean --out-dir dist",
     "prepublishOnly": "pnpm build"
-  },
-  "peerDependencies": {
-    "@types/node": ">=18"
   },
   "devDependencies": {
     "tsup": "8.3.0",
     "typescript": "5.9.3"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
   }
 }

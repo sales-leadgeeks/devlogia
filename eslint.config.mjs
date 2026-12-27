@@ -16,6 +16,7 @@ const eslintConfig = defineConfig([
     "node_modules/**",
     ".verify-migrations/**",
     "packages/*/node_modules/**",
+    "packages/*/dist/**",
     "coverage/**",
     "playwright-report/**",
     "test-results/**",

@@ -65,3 +65,6 @@ prisma/sqlite/
 
 # local email log
 .mail/
+
+# Built by pnpm sdk:build
+packages/sdk/dist/

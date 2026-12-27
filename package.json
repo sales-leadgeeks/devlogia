@@ -64,12 +64,11 @@
     "ai:purge-cache": "tsx scripts/ai/ai-purge-cache.ts",
     "ai:audit-export": "tsx scripts/ai/ai-audit-export.ts",
     "security:audit": "tsx scripts/utils/security-audit.ts",
-    "sdk:build": "tsup packages/sdk/src/index.ts --format cjs,esm --dts --out-dir packages/sdk/dist",
+    "sdk:build": "cd packages/sdk && tsup src/index.ts --format cjs,esm --dts --clean --out-dir dist",
     "sdk:publish": "pnpm --filter @devlogia/sdk publish --access public",
     "deploy:staging": "node scripts/deploy/deploy-staging.mjs",
     "deploy:promote": "node scripts/deploy/deploy-promote.mjs",
     "devportal:openapi": "pnpm openapi:generate && pnpm openapi:validate",
-    "devportal:links": "tsx scripts/devportal/docs-links-validate.ts",
     "devportal:webhook:test": "tsx scripts/devportal/webhook-test.ts"
   },
   "dependencies": {
