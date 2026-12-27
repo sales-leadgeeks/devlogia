@@ -13,7 +13,7 @@ An account has one role. If the database has several, the strongest counts.
 | `tenantAdmin` | `TENANTADMIN` | Manages accounts up to editors, workspaces and payments, and edits content |
 | `editor` | `EDITOR` | Edits and reviews all content |
 | `writer` | `WRITER` | Writes, and changes only their own content |
-| `viewer` | `VIEWER` | Reads content and statistics in the console |
+| `viewer` | `VIEWER` | Reads all content in the console, drafts included, and the statistics |
 
 Nobody can hand out a role with permissions they do not have. `superadmin` can assign every role, `tenantAdmin` can assign `editor`, `writer` and `viewer`, and the others none. The last active owner cannot be removed, deactivated or changed.
 

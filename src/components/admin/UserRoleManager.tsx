@@ -27,6 +27,15 @@ const ROLE_LABELS: Record<Role, string> = {
   viewer: "Viewer",
 };
 
+const ROLE_HINTS: Record<Role, string> = {
+  superadmin: "Can do everything, including accounts and settings.",
+  tenantAdmin: "Manages accounts up to editors, workspaces and payments, and edits all content.",
+  admin: "Runs the site and all content, but not accounts and settings.",
+  editor: "Edits, reviews and publishes everything that is written.",
+  writer: "Writes, and sees only their own drafts.",
+  viewer: "Reads all content, drafts included, and the statistics. Changes nothing.",
+};
+
 type UserSummary = {
   readonly id: string;
   readonly email: string;
@@ -309,7 +318,7 @@ function InviteForm({ roles, onInvited }: { readonly roles: readonly Role[]; rea
         </div>
         <div className="space-y-2">
           <Label htmlFor="invite-role">Role</Label>
-          <Select id="invite-role" value={role} onChange={(event) => setRole(event.target.value as Role)}>
+          <Select id="invite-role" aria-describedby="invite-role-hint" value={role} onChange={(event) => setRole(event.target.value as Role)}>
             {roles.map((option) => (
               <option key={option} value={option}>
                 {ROLE_LABELS[option]}
@@ -320,6 +329,9 @@ function InviteForm({ roles, onInvited }: { readonly roles: readonly Role[]; rea
         <Button type="submit" disabled={isPending}>
           {isPending ? "Sending…" : "Send invite"}
         </Button>
+        <p id="invite-role-hint" aria-live="polite" className="text-xs text-muted-foreground sm:col-span-3">
+          {ROLE_LABELS[role]}: {ROLE_HINTS[role]}
+        </p>
       </form>
       <FormError>{error}</FormError>
     </section>

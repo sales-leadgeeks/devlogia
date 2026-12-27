@@ -8,7 +8,7 @@ How to write, review, publish and run a site with Devlogia. The console is at `/
 | Editor | Changes everything that is written, reviews it, and decides what goes live |
 | Administrator | Runs the site: settings of jobs, newsletter, imports, API keys. Can publish without a review |
 | Owner | Everything, including accounts and settings |
-| Viewer | Reads content and statistics, changes nothing |
+| Viewer | Reads all content, drafts included, and the statistics. Changes nothing |
 
 There is also the tenant administrator, who manages accounts, workspaces and payments.
 
