@@ -84,7 +84,7 @@ export function ImportRun({ initial }: { readonly initial: ImportProgress }) {
         <p role="status">
           {status === "READY"
             ? `${total} ${total === 1 ? "entry" : "entries"} found. Nothing has been created yet.`
-            : `${counts.DONE} created, ${counts.SKIPPED} here already, ${counts.FAILED} failed${isRunning ? `, ${counts.PENDING} to go` : ""}.`}
+            : `${counts.DONE} created, ${counts.SKIPPED} left out, ${counts.FAILED} failed${isRunning ? `, ${counts.PENDING} to go` : ""}.`}
         </p>
       </div>
       {state.notes ? <p className="whitespace-pre-line text-sm text-muted-foreground">{state.notes}</p> : null}
@@ -93,11 +93,13 @@ export function ImportRun({ initial }: { readonly initial: ImportProgress }) {
         <form onSubmit={(event) => void handleStart(event)} className="space-y-4">
           {state.taken > 0 ? (
             <label className="flex items-start gap-3 rounded-xl border border-amber-500/50 bg-amber-500/10 p-4 text-sm">
-              <input type="checkbox" name="skipTaken" defaultChecked className="mt-0.5 size-4" />
+              <input type="checkbox" name="skipTaken" defaultChecked={state.isOwnExport} className="mt-0.5 size-4" />
               <span>
                 <span className="block font-medium">Leave out what has an address that is taken here ({state.taken})</span>
                 <span className="block text-xs leading-5 text-muted-foreground">
-                  Keep this on for an export of this site. Otherwise everything is here twice, and the copies get a number at the end of their address.
+                  {state.isOwnExport
+                    ? "Keep this on if the file is an export of this site. Otherwise everything is here twice, and the copies get a number at the end of their address."
+                    : "Turn this on only if these are the same articles. Otherwise they get a number at the end of their address."}
                 </span>
               </span>
             </label>

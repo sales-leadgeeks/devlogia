@@ -48,6 +48,8 @@ export type ImportedFile = { readonly path: string; readonly bytes: Uint8Array }
 /** Everything a file contains. */
 export type ImportContent = {
   readonly siteUrl: string | null;
+  /** Written by this program, maybe by this very site. */
+  readonly isOwnExport?: boolean;
   readonly entries: readonly ImportEntry[];
   /** Pictures that came along in the archive. Texts refer to them as `import:<path>`. */
   readonly files: readonly ImportedFile[];

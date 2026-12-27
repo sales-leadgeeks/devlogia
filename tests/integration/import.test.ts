@@ -184,7 +184,7 @@ describe("an import", () => {
       [`pages/${existing.slug}.md`]: `---\ntitle: A page\nslug: ${existing.slug}\n---\nText`,
     };
     const id = await upload(zip(files));
-    expect((await send(id, "read")).body.import).toMatchObject({ taken: 1, counts: { PENDING: 2 } });
+    expect((await send(id, "read")).body.import).toMatchObject({ taken: 1, isOwnExport: false, counts: { PENDING: 2 } });
     expect((await rows(id, "hasNotes=1")).items).toMatchObject([{ kind: "POST", notes: ["Its address is taken here already."], isExisting: false }]);
     await send(id, "start", { skipTaken: true });
     expect((await send(id, "run")).body.import).toMatchObject({ status: "DONE", counts: { DONE: 1, SKIPPED: 1 } });

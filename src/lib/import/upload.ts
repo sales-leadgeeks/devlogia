@@ -116,7 +116,7 @@ export async function readImport(jobId: string) {
   // One request at a time may do this; a second one finds another status.
   const { count } = await prisma.importJob.updateMany({
     where: { id: jobId, status: "UPLOADING" },
-    data: { status: "READY", siteUrl: content.siteUrl?.slice(0, 512), notes: content.notes.join("\n") || null, options: {} },
+    data: { status: "READY", siteUrl: content.siteUrl?.slice(0, 512), notes: content.notes.join("\n") || null, options: { isOwnExport: content.isOwnExport === true } },
   });
   if (count === 0) {
     throw conflict("This file was read already");

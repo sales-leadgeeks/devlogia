@@ -32,16 +32,20 @@ export type ImportSummary = Awaited<ReturnType<typeof listImports>>[number];
 export type ImportProgress = ImportSummary & {
   /** How many entries have the address of something else that is here. Only known before the start. */
   readonly taken: number;
+  readonly isOwnExport: boolean;
 };
 
 export async function loadProgress(jobId: string): Promise<ImportProgress> {
-  const job = await prisma.importJob.findUnique({ where: { id: jobId }, select: summarySelect });
-  if (!job) {
+  const found = await prisma.importJob.findUnique({ where: { id: jobId }, select: { ...summarySelect, options: true } });
+  if (!found) {
     throw notFound("There is no such import");
   }
+  const { options, ...job } = found;
+  // Before the start, only this is stored there.
+  const isOwnExport = (options as { isOwnExport?: boolean } | null)?.isOwnExport === true;
   const counts = (await countItems([jobId])).get(jobId)!;
   const taken = job.status === "READY" ? await prisma.importItem.count({ where: { jobId, notes: { contains: TAKEN_NOTE } } }) : 0;
-  return { ...job, createdAt: job.createdAt.toISOString(), finishedAt: job.finishedAt?.toISOString() ?? null, counts, taken };
+  return { ...job, createdAt: job.createdAt.toISOString(), finishedAt: job.finishedAt?.toISOString() ?? null, counts, taken, isOwnExport };
 }
 
 const PAGE_SIZE = 50;

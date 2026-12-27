@@ -240,5 +240,5 @@ export async function readMarkdown(bytes: Uint8Array, fileName: string): Promise
   }
   const entries = groupTranslations(read);
   const pictures: ImportedFile[] = [...used].map((name) => ({ path: name, bytes: files[name] }));
-  return { siteUrl: null, entries: relinkEntries(entries), files: pictures, notes: [] };
+  return { siteUrl: null, isOwnExport: AUTHORS_FILE in files, entries: relinkEntries(entries), files: pictures, notes: [] };
 }

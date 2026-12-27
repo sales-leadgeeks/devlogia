@@ -27,7 +27,7 @@ function ItemBadge({ item }: { readonly item: ImportItemRow }) {
     return <Badge variant="danger">Failed</Badge>;
   }
   if (item.isExisting) {
-    return <Badge>Here already</Badge>;
+    return <Badge>{item.status === "SKIPPED" ? "Left out" : "Here already"}</Badge>;
   }
   return item.status === "DONE" ? <Badge variant="success">Created</Badge> : <Badge variant="info">New</Badge>;
 }
