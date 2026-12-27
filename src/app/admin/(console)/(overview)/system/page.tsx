@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { DatabaseNotice } from "@/components/admin/DatabaseNotice";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { RunJobButton } from "@/components/admin/RunJobButton";
+import { SendAgainButton } from "@/components/admin/SendAgainButton";
 import { Badge } from "@/components/ui/badge";
 import { LocalTime } from "@/components/ui/local-time";
 import { readQueues } from "@/lib/admin/system";
@@ -28,6 +29,8 @@ const interval = (minutes: number) =>
 
 const uptime = (seconds: number) =>
   seconds < 7_200 ? `${Math.round(seconds / 60)} minutes` : seconds < 172_800 ? `${Math.round(seconds / 3_600)} hours` : `${Math.round(seconds / 86_400)} days`;
+
+const wait = (minutes: number) => (minutes < 120 ? `${minutes} min` : `${Math.round(minutes / 60)} hours`);
 
 /** "published: 2, failed: 0" */
 const describe = (summary: unknown) =>
@@ -93,11 +96,18 @@ export default async function SystemPage() {
           {queues.map((queue) => (
             <li key={queue.name} className="bg-card p-5">
               <p className="text-3xl font-semibold tabular-nums tracking-tight">{queue.waiting}</p>
-              <p className="mt-1 text-sm">{queue.name} due</p>
+              <p className="mt-1 text-sm">{queue.name} waiting</p>
               <p className="mt-1 text-xs text-muted-foreground">
-                {queue.oldestMinutes === null ? "Nothing waits" : `The oldest waits ${queue.oldestMinutes} min`}
+                {queue.oldestMinutes === null ? "Nothing waits" : `The oldest waits ${wait(queue.oldestMinutes)}`}
+                {queue.failing > 0 ? `, ${queue.failing} failed before` : ""}
                 {queue.dead > 0 ? `, ${queue.dead} given up` : ""}
               </p>
+              {queue.lastError && queue.failing + queue.dead > 0 ? <p className="mt-2 text-xs wrap-anywhere text-destructive">{queue.lastError}</p> : null}
+              {queue.repeatable > 0 && can(user, "system:manage") ? (
+                <div className="mt-3">
+                  <SendAgainButton queue={queue.name === "Newsletters" ? "newsletters" : "emails"} count={queue.repeatable} />
+                </div>
+              ) : null}
             </li>
           ))}
         </ul>

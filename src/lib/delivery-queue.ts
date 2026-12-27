@@ -9,7 +9,8 @@ import { DeliveryStatus } from "@prisma/client";
  * a worker that dies between sending and recording the result leads to a second send.
  */
 
-export const MAX_ATTEMPTS = 8;
+/** The last one comes a good day after the first, so an outage over a night loses nothing. */
+export const MAX_ATTEMPTS = 14;
 /** Longer than any send timeout, so a lease only runs out when a worker died. */
 const LEASE_MS = 60_000;
 const BASE_DELAY_MS = 30_000;

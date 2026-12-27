@@ -68,6 +68,17 @@ export async function queueBulkEmail(db: Database, emails: readonly BulkEmail[])
   });
 }
 
+/** One email that was encrypted with a key nobody has any more must not hold up the others. */
+const UNREADABLE = { ok: false, error: "The content cannot be read with the configured keys", isPermanent: true } as const;
+
+function readContent(content: string | null): RenderedEmail | null {
+  try {
+    return JSON.parse(decrypt("email", content ?? "")) as RenderedEmail;
+  } catch {
+    return null;
+  }
+}
+
 /** Leaves time for the rest of the job. What is left goes out with the next run. */
 const BULK_BUDGET_MS = 20_000;
 
@@ -85,17 +96,13 @@ export async function processBulkEmails(): Promise<QueueSummary> {
         findDue: ({ where, ...query }) => prisma.emailMessage.findMany({ ...query, where: { ...where, isBulk: true } }),
         updateMany: (query) => prisma.emailMessage.updateMany(query),
         async sendAll(rows) {
-          const results = await transport.sendBatch(
-            rows.map(({ id, recipient, content }) => ({
-              ...(JSON.parse(decrypt("email", content ?? "")) as RenderedEmail),
-              id,
-              to: recipient,
-            })),
-          );
-          return results.map((result) => ({
-            ...result,
-            columns: result.ok || result.isPermanent ? { content: null, ...(result.ok ? { sentAt: new Date() } : {}) } : {},
-          }));
+          const emails = rows.map(({ content }) => readContent(content));
+          const readable = rows.flatMap(({ id, recipient }, index) => (emails[index] ? [{ ...emails[index], id, to: recipient }] : []));
+          const results = readable.length > 0 ? [...(await transport.sendBatch(readable))] : [];
+          return emails.map((email) => {
+            const result = email ? results.shift()! : UNREADABLE;
+            return { ...result, columns: result.ok || result.isPermanent ? { content: null, ...(result.ok ? { sentAt: new Date() } : {}) } : {} };
+          });
         },
         onFailure: ({ id, kind }, failure) => logger.warn({ emailId: id, kind, ...failure }, "Email delivery failed"),
       },
@@ -111,6 +118,18 @@ export async function processBulkEmails(): Promise<QueueSummary> {
   }
 }
 
+/** Some links end before the provider is back. Then the email would only confuse people. */
+const USEFUL_FOR_MS: Readonly<Record<string, number>> = { "password-reset": 30 * 60_000 };
+
+/** Queues what was given up once more, after the reason is gone. What cannot be read any more stays. */
+export async function sendAgain(isBulk: boolean) {
+  const { count } = await prisma.emailMessage.updateMany({
+    where: { status: "DEAD", isBulk, content: { not: null } },
+    data: { status: "PENDING", attempts: 0, nextAttemptAt: new Date(), lockedUntil: null },
+  });
+  return count;
+}
+
 /** Sends due emails and repeats failed ones. */
 export async function processEmails(batchSize = 50): Promise<QueueSummary> {
   const transport = emailTransport();
@@ -122,12 +141,13 @@ export async function processEmails(batchSize = 50): Promise<QueueSummary> {
     {
       findDue: ({ where, ...query }) => prisma.emailMessage.findMany({ ...query, where: { ...where, isBulk: false } }),
       updateMany: (query) => prisma.emailMessage.updateMany(query),
-      async send({ id, recipient, content }) {
-        let rendered: RenderedEmail;
-        try {
-          rendered = JSON.parse(decrypt("email", content ?? "")) as RenderedEmail;
-        } catch {
-          return { ok: false, error: "The content cannot be read any more", isPermanent: true };
+      async send({ id, kind, recipient, content, createdAt }) {
+        if (Date.now() - createdAt.getTime() > (USEFUL_FOR_MS[kind] ?? Infinity)) {
+          return { ok: false, error: "The link in it had ended before it could be sent", isPermanent: true, columns: { content: null } };
+        }
+        const rendered = readContent(content);
+        if (!rendered) {
+          return { ...UNREADABLE, columns: { content: null } };
         }
         const result = await transport.send({ ...rendered, id, to: recipient });
         // The content is only needed until it is sent, and it may contain a sign-in link.
