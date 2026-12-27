@@ -120,6 +120,73 @@ describe("copies in the browser", () => {
     await waitFor(() => expect(copies()).toEqual([other]));
   });
 
+  describe("restored after somebody else saved", () => {
+    const newer = { ...live, summary: "Their summary", contentMdx: "Their correction\nSecond line", updatedAt: "2026-07-11T12:00:00.000Z" };
+    const reopen = (post: EditorPost, copied: (copy: Record<string, unknown>) => Record<string, unknown> = (copy) => copy) => {
+      const [key] = Object.keys(window.localStorage);
+      const copy = JSON.parse(window.localStorage.getItem(key)!);
+      window.localStorage.setItem(key, JSON.stringify({ ...copy, snapshot: copied(copy.snapshot) }));
+      serve(post);
+      const view = render(<PostEditor user={editor} aiEnabled={false} initialPost={post} />);
+      fireEvent.click(screen.getByRole("button", { name: "Restore changes" }));
+      return view;
+    };
+    const write = async () => {
+      serve(live);
+      const visit = open();
+      type("Title", "My title");
+      type("Content", "First line\nMy second line");
+      await pause(100);
+      visit.unmount();
+    };
+
+    it("asks before their text is replaced, and knows whose change is whose", async () => {
+      await write();
+      reopen(newer);
+      expect(screen.getByText("Somebody else changed this post")).toBeVisible();
+      expect(screen.getByRole("button", { name: "Update post" })).toBeDisabled();
+      expect(field("Title")).toHaveValue("My title");
+      fireEvent.click(screen.getByRole("button", { name: "Compare and combine" }));
+      const dialog = within(screen.getByRole("dialog"));
+      expect(within(dialog.getByRole("group", { name: "Title" })).getByLabelText("My version")).toBeChecked();
+      expect(within(dialog.getByRole("group", { name: "Summary" })).getByLabelText("Their version")).toBeChecked();
+      expect(dialog.getByRole("group", { name: "Content" })).toHaveTextContent("Their correction");
+      fireEvent.click(dialog.getByRole("button", { name: "Continue with this version" }));
+      fireEvent.click(screen.getByRole("button", { name: "Update post" }));
+      await waitFor(() => expect(sent).toHaveLength(1));
+      expect(sent[0].body).toMatchObject({ title: "My title", summary: "Their summary", expectedUpdatedAt: newer.updatedAt });
+    });
+
+    it("asks again when the page is loaded again before a decision", async () => {
+      await write();
+      const second = reopen(newer);
+      await pause(100);
+      second.unmount();
+      reopen(newer);
+      expect(screen.getByText("Somebody else changed this post")).toBeVisible();
+      expect(sent).toEqual([]);
+    });
+
+    it("asks as well when the copy does not know what it was based on", async () => {
+      await write();
+      const second = reopen(newer, (copy) => ({ ...copy, before: undefined }));
+      expect(screen.getByText("Somebody else changed this post")).toBeVisible();
+      await pause(100);
+      second.unmount();
+      reopen(newer);
+      expect(screen.getByText("Somebody else changed this post")).toBeVisible();
+    });
+
+    it("goes on without a question when only the status moved on", async () => {
+      await write();
+      reopen({ ...live, updatedAt: newer.updatedAt });
+      expect(screen.queryByText("Somebody else changed this post")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Update post" }));
+      await waitFor(() => expect(sent).toHaveLength(1));
+      expect(sent[0].body).toMatchObject({ title: "My title", expectedUpdatedAt: newer.updatedAt });
+    });
+  });
+
   it("are only offered to the person who wrote them", async () => {
     serve(live);
     const first = open();

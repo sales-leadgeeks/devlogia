@@ -114,3 +114,43 @@ test("a translation that was not saved comes back", async ({ page }) => {
   await page.getByRole("button", { name: "Restore changes" }).click();
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Judul yang belum disimpan");
 });
+
+test("a translation that somebody saved meanwhile is not overwritten without a question", async ({ page }) => {
+  await loginAsSuperadmin(page);
+  const post = await createPostViaApi(page, { title: uniquePostName("Shared"), slug: `shared-${Date.now()}`, contentMdx: "Text.", status: "PUBLISHED" });
+  const address = `/admin/posts/${post.id}/translations/id`;
+  await page.goto(address);
+  const title = page.getByLabel("Title", { exact: true });
+  const content = page.getByLabel("Content", { exact: true });
+  await title.fill("Judul saya");
+  await content.fill("Teks saya");
+  await expect(page.getByText("You have unsaved changes.")).toBeVisible();
+
+  const other = await page.context().newPage();
+  await other.goto(address);
+  await other.getByLabel("Title", { exact: true }).fill("Judul rekan");
+  await other.getByLabel("Content", { exact: true }).fill("Teks rekan");
+  await other.getByRole("button", { name: "Save translation" }).click();
+  await expect(other.getByText("Translation saved")).toBeVisible();
+
+  await page.getByRole("button", { name: "Save translation" }).click();
+  await expect(page.getByText("Load the page again to see it.")).toBeVisible();
+  await page.reload();
+  await expect(title).toHaveValue("Judul rekan");
+  await page.getByRole("button", { name: "Restore changes" }).click();
+  await expect(title).toHaveValue("Judul saya");
+  const question = page.getByRole("alert").filter({ hasText: "This translation was changed after you wrote this" });
+  await expect(question).toContainText("Teks rekan");
+  await expect(page.getByRole("button", { name: "Save translation" })).toBeDisabled();
+
+  // The answer is still open after a reload.
+  await page.reload();
+  await page.getByRole("button", { name: "Restore changes" }).click();
+  await expect(question).toBeVisible();
+  await question.getByRole("button", { name: "Go on with my version" }).click();
+  await expect(question).toBeHidden();
+  await page.getByRole("button", { name: "Save translation" }).click();
+  await expect(page.getByText("Translation saved")).toBeVisible();
+  await page.reload();
+  await expect(title).toHaveValue("Judul saya");
+});

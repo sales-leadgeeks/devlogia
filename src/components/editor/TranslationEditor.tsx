@@ -3,7 +3,7 @@
 import type { TranslationStatus } from "@prisma/client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { FormError } from "@/components/account/AuthCard";
@@ -18,6 +18,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { LineDiffView } from "@/components/workflow/line-diff-view";
 import { LOCALE_NAMES, type Locale } from "@/i18n/config";
 import { sendJson } from "@/lib/client/fetch-json";
 import type { LifecycleActor } from "@/lib/cms/lifecycle";
@@ -49,8 +50,19 @@ type TranslationEditorProps = {
   readonly aiEnabled: boolean;
 };
 
+/** Unsaved work, with the version it was based on. */
+type Copy = Text & { readonly basedOn?: string | null };
+
 const EMPTY: Text = { title: "", summary: "", contentMdx: "", seoTitle: "", seoDescription: "" };
 const FIELDS = Object.keys(EMPTY) as Array<keyof Text>;
+
+const LABELS: Record<keyof Text, string> = {
+  title: "Title",
+  summary: "Summary",
+  contentMdx: "Content",
+  seoTitle: "SEO title",
+  seoDescription: "SEO description",
+};
 
 const ACTIONS: Record<TranslationAction, { readonly label: string; readonly done: string }> = {
   submit: { label: "Submit for review", done: "The translation waits for a review" },
@@ -73,6 +85,8 @@ export function TranslationEditor({ original, locale, initial, user, aiEnabled }
   const router = useRouter();
   const [saved, setSaved] = useState(initial);
   const [text, setText] = useState<Text>(() => (initial ? toText(initial) : EMPTY));
+  /** The version the text here started from. Differs from the stored one after an older copy was restored. */
+  const [basedOn, setBasedOn] = useState<string | null | undefined>(initial?.updatedAt ?? null);
   const [isFromAi, setIsFromAi] = useState(false);
   const [dialog, setDialog] = useState<TranslationAction | "delete" | null>(null);
   const { isPending, error, run } = useAction();
@@ -80,6 +94,7 @@ export function TranslationEditor({ original, locale, initial, user, aiEnabled }
   const status = saved?.status ?? "DRAFT";
   const base = saved ? toText(saved) : EMPTY;
   const hasNewText = FIELDS.some((field) => text[field] !== base[field]);
+  const isOvertaken = saved !== null && hasNewText && basedOn !== saved.updatedAt;
   const isOutdated = saved !== null && saved.sourceHash !== original.hash;
   const editorId = hasNewText || !saved ? user.id : saved.editorId;
   const actions = availableTranslationActions({ actor: user, post: original, status, editorId });
@@ -98,18 +113,20 @@ export function TranslationEditor({ original, locale, initial, user, aiEnabled }
   const url = `/api/admin/posts/${original.id}/translations/${locale}`;
 
   // Nothing here is saved without a click, so this browser keeps a copy.
-  const { earlier, remove: removeCopy, setAside, removeAll } = useLocalCopies<Text>(
+  const isKept = hasNewText && !lockedReason;
+  const { earlier, remove: removeCopy, setAside, removeAll } = useLocalCopies<Copy>(
     `devlogia-translation-${original.id}-${locale}`,
     user.id,
-    hasNewText && !lockedReason ? text : null,
+    useMemo(() => (isKept ? { ...text, basedOn } : null), [basedOn, isKept, text]),
   );
   const kept = lockedReason ? undefined : earlier.find(({ snapshot }) => FIELDS.some((field) => snapshot[field] !== base[field]));
 
-  function restore(copy: LocalCopy<Text>) {
+  function restore(copy: LocalCopy<Copy>) {
     if (hasNewText) {
-      setAside(text);
+      setAside({ ...text, basedOn });
     }
-    setText({ ...EMPTY, ...copy.snapshot });
+    setText(toText({ ...EMPTY, ...copy.snapshot }));
+    setBasedOn(copy.snapshot.basedOn);
     removeCopy(copy.key);
   }
 
@@ -120,6 +137,7 @@ export function TranslationEditor({ original, locale, initial, user, aiEnabled }
     if (result) {
       setSaved(result.translation);
       setText(toText(result.translation));
+      setBasedOn(result.translation.updatedAt);
       setIsFromAi(false);
       toast.success(action ? ACTIONS[action].done : "Translation saved");
     }
@@ -158,14 +176,15 @@ export function TranslationEditor({ original, locale, initial, user, aiEnabled }
               key={action}
               type="button"
               variant="outline"
-              isBusy={isPending} disabled={(!saved && !hasNewText)}
+              isBusy={isPending}
+              disabled={isOvertaken || (!saved && !hasNewText)}
               onClick={() => (needsOverride || action === "unpublish" ? setDialog(action) : void save(action))}
             >
               {ACTIONS[action].label}
             </Button>
           ))}
           {lockedReason ? null : (
-            <Button type="button" isBusy={isPending} disabled={(!hasNewText && !isOutdated)} onClick={() => void save()}>
+            <Button type="button" isBusy={isPending} disabled={isOvertaken || (!hasNewText && !isOutdated)} onClick={() => void save()}>
               {status === "PUBLISHED" ? "Update translation" : "Save translation"}
             </Button>
           )}
@@ -181,6 +200,28 @@ export function TranslationEditor({ original, locale, initial, user, aiEnabled }
         </p>
       </div>
       {kept ? <RestoreNotice savedAt={kept.savedAt} onRestore={() => restore(kept)} onDiscard={() => removeCopy(kept.key)} /> : null}
+      {isOvertaken ? (
+        <div role="alert" className="space-y-3 rounded-xl border border-red-500/50 bg-red-500/10 p-4 text-sm">
+          <p className="font-medium">This translation was changed after you wrote this</p>
+          <p className="text-muted-foreground">
+            Lines marked − are only in the saved version, lines marked + only in yours. Take over what you need below, then decide.
+          </p>
+          {FIELDS.filter((name) => text[name] !== base[name]).map((name) => (
+            <div key={name} className="space-y-1">
+              <p className="text-xs font-medium">{LABELS[name]}</p>
+              <LineDiffView from={base[name]} to={text[name]} className="max-h-72" />
+            </div>
+          ))}
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" size="sm" onClick={() => setBasedOn(saved.updatedAt)}>
+              Go on with my version
+            </Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => setText(base)}>
+              Use the saved version
+            </Button>
+          </div>
+        </div>
+      ) : null}
       {isOutdated ? (
         <p className="rounded-xl border border-amber-500/50 bg-amber-500/10 p-4 text-sm">
           The original has changed since this was translated. Compare both texts, then save to mark the translation as up to date.

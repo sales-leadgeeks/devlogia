@@ -36,6 +36,8 @@ export type PersistOptions = {
   readonly transition?: EditorTransition;
 };
 
+const OVERTAKEN = "Somebody saved after you wrote this";
+
 const storagePrefix = (kind: ContentKind, id: string | null) =>
   kind === "post" ? `devlogia-editor-${id ?? "new"}` : `devlogia-editor-page-${id ?? "new"}`;
 
@@ -63,6 +65,20 @@ type UseEditorDraftOptions = {
   readonly onStatusChanged: () => void;
 };
 
+/**
+ * Unsaved work together with what the changed fields said before. Without that nobody could tell
+ * later which of two differences is the change of the author, and which was made by somebody else.
+ */
+type Copy = EditorPost & { readonly before?: Partial<EditorPost> };
+
+const toCopy = (kind: ContentKind, post: EditorPost, saved: EditorPost): Copy => ({
+  ...post,
+  // Not when `saved` is the version of somebody else that still has to be compared.
+  ...(post.updatedAt === saved.updatedAt
+    ? { before: Object.fromEntries(changedFields(kind, post, saved).map((field) => [field, saved[field]])) }
+    : {}),
+});
+
 /** Whether a copy from an earlier visit has something that the server does not. */
 const isNews = (kind: ContentKind, snapshot: EditorPost, stored: EditorPost = EMPTY_POST) =>
   changedFields(kind, { ...EMPTY_POST, ...snapshot }, stored).length > 0;
@@ -85,7 +101,8 @@ export function useEditorDraft({ kind, initialPost, userId, isReadOnly, onCreate
   }, []);
 
   const isDirty = hasUnsavedChanges(kind, post, saved);
-  const copies = useLocalCopies<EditorPost>(storagePrefix(kind, post.id), userId, isDirty && !isReadOnly ? post : null);
+  const unsaved = useMemo(() => (isDirty && !isReadOnly ? toCopy(kind, post, saved) : null), [isDirty, isReadOnly, kind, post, saved]);
+  const copies = useLocalCopies<Copy>(storagePrefix(kind, post.id), userId, unsaved);
   const { isKept, remove: removeCopy, setAside } = copies;
 
   // What was written for another new post does not belong into this one once it is stored.
@@ -98,6 +115,23 @@ export function useEditorDraft({ kind, initialPost, userId, isReadOnly, onCreate
   useEffect(() => {
     copies.earlier.filter(({ snapshot }) => !isNews(kind, snapshot, initialPost)).forEach(({ key }) => forgetCopy(key));
   }, [copies.earlier, initialPost, kind]);
+
+  /** The server has another version than the one that was edited here. Nothing is overwritten without a question. */
+  const meet = useCallback(
+    (theirs: EditorPost, base: EditorPost, message: string) => {
+      const isTextSafe = changedFields(kind, theirs, base).length === 0;
+      if (isTextSafe) {
+        // Only the status moved on, for example because a reviewer decided.
+        commit({ post: rebase(kind, latest.current.post, base, theirs), saved: theirs });
+        setSaveState({ status: "idle" });
+      } else {
+        setConflict({ message, serverPost: theirs });
+        setSaveState({ status: "conflict" });
+      }
+      return isTextSafe;
+    },
+    [commit, kind],
+  );
 
   /** Saves the current state, after any save that is still running. Rejects when it is not stored. */
   const persist = useCallback(
@@ -141,14 +175,8 @@ export function useEditorDraft({ kind, initialPost, userId, isReadOnly, onCreate
           const theirs = error instanceof ApiError && error.status === 409 ? readConflict(kind, error.body) : null;
           if (!theirs) {
             setSaveState(describeFailure(error, isKept()));
-          } else if (changedFields(kind, theirs, base).length === 0) {
-            // Only the status moved on, for example because a reviewer decided. The text is safe.
-            commit({ post: rebase(kind, latest.current.post, base, theirs), saved: theirs });
-            setSaveState({ status: "idle" });
+          } else if (meet(theirs, base, (error as ApiError).message)) {
             onStatusChanged();
-          } else {
-            setConflict({ message: (error as ApiError).message, serverPost: theirs });
-            setSaveState({ status: "conflict" });
           }
           throw error;
         }
@@ -158,7 +186,7 @@ export function useEditorDraft({ kind, initialPost, userId, isReadOnly, onCreate
       queue.current = result.catch(() => {});
       return result;
     },
-    [commit, isKept, kind, onCreated, onStatusChanged],
+    [commit, isKept, kind, meet, onCreated, onStatusChanged],
   );
 
   const canAutosave = !isReadOnly && isDirty && !conflict && AUTOSAVED_STATUSES.includes(post.status);
@@ -190,17 +218,29 @@ export function useEditorDraft({ kind, initialPost, userId, isReadOnly, onCreate
 
   const restoreLocalDraft = useCallback(() => {
     if (pendingRestore) {
-      const { post: current, saved: base } = latest.current;
-      if (hasUnsavedChanges(kind, current, base)) {
-        setAside(current);
+      const { post: current, saved: stored } = latest.current;
+      if (hasUnsavedChanges(kind, current, stored)) {
+        setAside(toCopy(kind, current, stored));
       }
-      const snapshot = { ...EMPTY_POST, ...pendingRestore.snapshot };
-      // The version it was based on stays, so newer changes by others show up as a conflict.
-      const updatedAt = base.id ? (snapshot.updatedAt ?? base.updatedAt) : null;
-      commit({ post: { ...snapshot, id: base.id, authorId: base.authorId, status: base.status, updatedAt } });
+      const { before, ...snapshot } = { ...EMPTY_POST, ...pendingRestore.snapshot };
+      const updatedAt = stored.id ? snapshot.updatedAt : null;
+      const restored = { ...snapshot, id: stored.id, authorId: stored.authorId, status: stored.status, updatedAt };
+      if (updatedAt === stored.updatedAt) {
+        commit({ post: restored });
+      } else if (before) {
+        // Somebody saved since then. Both start from what this copy was based on.
+        const base = { ...restored, ...before };
+        commit({ post: restored, saved: base });
+        meet(stored, base, OVERTAKEN);
+      } else {
+        // Written by an older version of the editor. Every difference is a question.
+        commit({ post: restored });
+        setConflict({ message: OVERTAKEN, serverPost: stored });
+        setSaveState({ status: "conflict" });
+      }
       removeCopy(pendingRestore.key);
     }
-  }, [commit, kind, pendingRestore, removeCopy, setAside]);
+  }, [commit, kind, meet, pendingRestore, removeCopy, setAside]);
 
   const discardLocalDraft = useCallback(() => {
     if (pendingRestore) {
