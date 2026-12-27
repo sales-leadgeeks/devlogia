@@ -202,16 +202,15 @@ export function formatProblems(title: string, problems: readonly EnvProblem[]) {
 export function validateEnvironment(env: Environment = process.env, exit: (code: number) => void = process.exit) {
   const { errors, warnings } = checkEnvironment(env);
   if (warnings.length > 0) {
-    console.warn(formatProblems("Environment warnings:", warnings));
+    process.stderr.write(`${formatProblems("Environment warnings:", warnings)}\n`);
   }
   if (errors.length === 0) {
     return;
   }
   const isProduction = env.NODE_ENV === "production";
-  console.error(
-    formatProblems(isProduction ? "The server cannot start. Fix these environment variables:" : "Environment problems:", errors),
-  );
-  console.error("See .env.example for an explanation of each variable.");
+  const title = isProduction ? "The server cannot start. Fix these environment variables:" : "Environment problems:";
+  // Plain text, because a person reads this while the server does not start.
+  process.stderr.write(`${formatProblems(title, errors)}\nSee .env.example for an explanation of each variable.\n`);
   if (isProduction) {
     exit(1);
   }

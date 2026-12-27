@@ -75,8 +75,7 @@ describe("environment", () => {
   });
 
   it("stops a production server, but not a development one, and never prints a value", () => {
-    const output = vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const output = vi.spyOn(process.stderr, "write").mockReturnValue(true);
     const exit = vi.fn();
     validateEnvironment({ ...good, NEXTAUTH_SECRET: "hunter2" }, exit);
     expect(exit).toHaveBeenCalledWith(1);

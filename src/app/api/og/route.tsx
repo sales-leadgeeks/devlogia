@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og";
 
+import { logger } from "@/lib/logger";
 import { siteConfig } from "@/lib/seo";
 
 const WIDTH = 1200;
@@ -154,7 +155,7 @@ export async function GET(request: Request) {
       size,
     );
   } catch (error) {
-    console.error("Failed to render OG image", error);
+    logger.error({ err: error }, "Could not render a preview image");
     const fallbackUrl = new URL("/og-default.png", request.url);
     const fallback = await fetch(fallbackUrl.toString());
     return new Response(fallback.body, {

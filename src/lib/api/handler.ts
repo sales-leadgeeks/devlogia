@@ -13,6 +13,8 @@ import {
 } from "@/lib/api/errors";
 import { auth, loadActiveUser, type SessionWithUser } from "@/lib/auth";
 import { logger } from "@/lib/logger";
+import { withRequest, type RequestInfo } from "@/lib/logging/context";
+import { recordRequest, routeLabel } from "@/lib/metrics";
 import { buildRateLimitHeaders, checkRateLimit, isRateLimitBypassed, resolveRateLimitKey } from "@/lib/ratelimit";
 import { can, grantScope, type Action, type GlobalAction, type OwnableAction, type OwnedResource } from "@/lib/rbac";
 import type { ApiKeyRecord, ApiKeyScope } from "@/lib/security/api-key-scopes";
@@ -246,7 +248,7 @@ export function authorizeGlobal(user: SessionUser, action: GlobalAction, message
   }
 }
 
-function toHttpError(error: unknown, request: Request): HttpError {
+function toHttpError(error: unknown): HttpError {
   if (error instanceof HttpError) {
     return error;
   }
@@ -267,8 +269,33 @@ function toHttpError(error: unknown, request: Request): HttpError {
     return conflict("That value is already in use");
   }
 
-  logger.error({ err: error, method: request.method, path: new URL(request.url).pathname }, "Unhandled API error");
+  logger.error({ err: error }, "Unhandled API error");
   return new HttpError(500, "internal_error", "Something went wrong. Try again.");
+}
+
+/** Slower than this is worth a line in the log. */
+const SLOW_MS = 2_000;
+/** Every open page sends these. */
+const FREQUENT_PATHS = new Set(["/api/visits", "/api/presence"]);
+
+/** Gives the request its ID in every log line, measures it, and logs what changed something or went wrong. */
+async function observe(request: Request, context: NextRouteContext | undefined, answer: (info: RequestInfo, params: object) => Promise<Response>) {
+  const { method } = request;
+  const path = new URL(request.url).pathname;
+  const params = (await context?.params) ?? {};
+  // The proxy sets the ID. Without the proxy, as in tests, there is none.
+  const info: RequestInfo = { requestId: request.headers.get("x-request-id") ?? crypto.randomUUID(), method, path };
+  return withRequest(info, async () => {
+    const startedAt = performance.now();
+    const response = await answer(info, params);
+    const durationMs = Math.round(performance.now() - startedAt);
+    const { status } = response;
+    recordRequest({ route: routeLabel(path, params), status, durationMs });
+    const isNotable = status >= 500 || durationMs >= SLOW_MS;
+    const level = isNotable ? "warn" : method === "GET" || FREQUENT_PATHS.has(path) ? "debug" : "info";
+    logger[level]({ status, durationMs }, status < 500 && isNotable ? "Slow request" : "Request");
+    return response;
+  });
 }
 
 /**
@@ -289,10 +316,11 @@ export function route<
   options: RouteOptions<A, S, P, Q, B>,
   handler: (context: RouteContext<A, S, P, Q, B>) => Promise<Response | object> | Response | object,
 ) {
-  return async (request: Request, context?: NextRouteContext): Promise<Response> => {
+  return (request: Request, context?: NextRouteContext): Promise<Response> => observe(request, context, async (info, rawParams) => {
     try {
       options.precondition?.();
       const principal = await resolvePrincipal(options.access, options.apiKeyScope, request);
+      info.userId = principal.user?.id;
       const rateHeaders = options.rateLimit ? await enforceRateLimit(options.rateLimit, request, principal) : null;
 
       if (options.requiresDatabase !== false) {
@@ -302,7 +330,6 @@ export function route<
         }
       }
 
-      const rawParams = (await context?.params) ?? {};
       const result = await handler({
         request,
         user: principal.user as UserFor<A, S>,
@@ -323,7 +350,7 @@ export function route<
       }
       return response;
     } catch (error) {
-      return errorResponse(toHttpError(error, request));
+      return errorResponse(toHttpError(error));
     }
-  };
+  });
 }

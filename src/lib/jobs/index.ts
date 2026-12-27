@@ -115,6 +115,8 @@ export type JobState = {
   readonly error: string | null;
   readonly summary: unknown;
   readonly durationMs: number | null;
+  /** In a row, since it last worked. */
+  readonly failures: number;
 };
 
 /** After this many missed runs a job counts as late, which usually means that nothing calls the scheduler. */
@@ -137,6 +139,7 @@ export async function listJobs(now = new Date()): Promise<JobState[]> {
       error: row?.error ?? null,
       summary: row?.summary ?? null,
       durationMs: row?.durationMs ?? null,
+      failures: row?.failures ?? 0,
     };
   });
 }

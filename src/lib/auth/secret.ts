@@ -34,18 +34,3 @@ export function getAuthSecret(): string {
 
 // Legacy export for backward compatibility (lazy evaluation)
 export const AUTH_SECRET = getAuthSecret();
-
-/**
- * Validates that the secret meets minimum security requirements
- */
-export function validateSecret(): void {
-  if (AUTH_SECRET && AUTH_SECRET.length < 32) {
-    console.warn(
-      "⚠️  AUTH_SECRET is too short. Use at least 32 characters for production. " +
-      "Generate a secure secret with: openssl rand -base64 48"
-    );
-  }
-}
-
-// Note: Validation is available but not run on import to avoid edge runtime issues
-// Call validateSecret() manually in Node.js runtime if needed

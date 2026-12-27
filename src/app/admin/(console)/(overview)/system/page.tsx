@@ -8,6 +8,7 @@ import { LocalTime } from "@/components/ui/local-time";
 import { readQueues } from "@/lib/admin/system";
 import { requirePageAccess } from "@/lib/auth/page-guard";
 import { listJobs, type JobState } from "@/lib/jobs";
+import { readRequestMetrics } from "@/lib/metrics";
 import { isDatabaseEnabled } from "@/lib/prisma";
 import { can } from "@/lib/rbac";
 import { buildMetadata } from "@/lib/seo";
@@ -25,6 +26,9 @@ const STATUS = {
 const interval = (minutes: number) =>
   minutes % 1440 === 0 ? (minutes === 1440 ? "daily" : `every ${minutes / 1440} days`) : minutes % 60 === 0 ? (minutes === 60 ? "hourly" : `every ${minutes / 60} hours`) : `every ${minutes} minutes`;
 
+const uptime = (seconds: number) =>
+  seconds < 7_200 ? `${Math.round(seconds / 60)} minutes` : seconds < 172_800 ? `${Math.round(seconds / 3_600)} hours` : `${Math.round(seconds / 86_400)} days`;
+
 /** "published: 2, failed: 0" */
 const describe = (summary: unknown) =>
   summary && typeof summary === "object"
@@ -39,6 +43,7 @@ export default async function SystemPage() {
     return <DatabaseNotice title="System unavailable" />;
   }
   const [jobs, queues] = await Promise.all([listJobs(), readQueues()]);
+  const { requests, errors, latencyMs, uptimeSeconds } = readRequestMetrics();
   const isSchedulerMissing = jobs.every(({ status }) => status === "never" || status === "late");
 
   return (
@@ -96,6 +101,19 @@ export default async function SystemPage() {
             </li>
           ))}
         </ul>
+      </section>
+
+      <section aria-labelledby="answers" className="space-y-3">
+        <h2 id="answers" className="text-base font-semibold">
+          Requests
+        </h2>
+        <p className="text-sm">
+          {requests.toLocaleString("en")} answered, {errors.toLocaleString("en")} with an error. Half of them within {latencyMs.p50 ?? "over 10,000"} ms, 95% within{" "}
+          {latencyMs.p95 ?? "over 10,000"} ms.
+        </p>
+        <p className="text-sm text-muted-foreground">
+          Counted by the process that shows this page, which started {uptime(uptimeSeconds)} ago. Monitoring systems read all numbers from <code>/api/metrics</code>.
+        </p>
       </section>
     </div>
   );

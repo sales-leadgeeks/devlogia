@@ -70,7 +70,7 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 | 5.9  | GDPR | done | `6f51505`; `tests/integration/personal-data.test.ts` (looks for traces in every text column of the database), `personal-data.spec.ts`; 1713 tests, verify-migrations pass |  |
 | 5.10 | Landing page claims | doing | `afa5ef0` (texts and claims) | Waits for 5.5 (import), 5.6 (analytics) and 6.3 (Docker image), and for new screenshots |
 | 5.11 | Beta modules | done | Marketplace: `tests/integration/marketplace.test.ts` (real Stripe library, signed events, repeats, races, refunds, waiting shares), `plugins.test.ts`, `marketplace.spec.ts` (add, sell, pay, use, remove). Workspaces: `workspaces.test.ts`, `workspaces.spec.ts`. Federation: `query.test.ts`, `federation.spec.ts`. Developer portal and SDK: `submissions.test.ts`, `sdk.test.ts`, `developer-portal.spec.ts`. Everything off: `modules-off.spec.ts` against a second instance; 1735 tests, verify-migrations and 77 E2E tests pass | Stripe was only tried against a stand-in: no credentials. Unused tables of the old registry stay until a contract migration |
-| 6.1  | Logs, Sentry context and metrics                | todo   |          |       |
+| 6.1  | Logs, Sentry context and metrics | done | `redact.test.ts` (what never reaches a log, request context, forwarding), `metrics.test.ts`, `options.test.ts`, `observability.spec.ts` (a real error arrives at a stand-in for Sentry without personal data; Prometheus output). Browser errors checked with a build that has a DSN; 1751 tests | Sentry was never started before, and /api/metrics always showed zeros |
 | 6.2  | Jobs | doing | `2f82848`: one address for all jobs, locks, last run, system page | Still open: retention jobs, health, scheduler documentation |
 | 6.3  | Docker image                                    | todo   |          |       |
 | 6.4  | CI                                              | todo   |          |       |
@@ -94,7 +94,6 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 
 - Work happens on the environment-assigned branch instead of `feat/production-ready`, as the mission allows.
 - `test:e2e:full` runs on a fresh local database instead of resetting the configured one: it cannot wipe a shared server, and AI agents can run it.
-- Sentry stays on 9.x for now: no critical or high advisory needs the major upgrade. Its peer range stops at Next 15, so 6.1 re-checks this.
 - `pnpm.overrides` raises `effect` and `deepmerge-ts` under `@prisma/config` only, because Prisma 6 pins both exactly and they run in the CLI, not in the app.
 - Playwright is pinned to 1.63.0, not the newest 1.66, because that is the version whose Chromium the sandbox ships, so local results use a matching browser.
 - SVG and HTML-like uploads are refused outright instead of sanitized: no feature needs them, and a sanitizer is a permanent liability.
@@ -145,6 +144,8 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 - Presence polls every 15 seconds and lives in Redis, or in memory for one process. The first organization is created on demand.
 - The share of an author is fixed when the payment page opens, and paid with the payment (Connect destination charge) or later by the hourly job payouts.
 - The SDK covers exactly the routes that accept API keys. Keys for the sandbox and the federation index no longer open this site's API.
+- logger.error is the one way to report an error. The logger adds the request, removes personal data and forwards to Sentry, so no call site can forget it.
+- Sentry stays on 9.x although its peer range stops at Next.js 15: server and browser reporting were verified with this Next.js version.
 
 ## Owner actions
 

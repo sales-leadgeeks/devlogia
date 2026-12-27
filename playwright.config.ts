@@ -35,6 +35,8 @@ const siteServer = (port: number, command: string, env: Record<string, string> =
     STRIPE_API_BASE_URL: STAND_INS,
     FEDERATION_INDEX_URL: `${STAND_INS}/federation`,
     FEDERATION_API_KEY: "e2e",
+    SENTRY_DSN: "http://key@127.0.0.1:3002/1",
+    METRICS_API_KEY: "e2e-metrics",
     // Both sites share the database, so either of them may send an email. The specs look in one folder.
     EMAIL_LOG_DIR: path.resolve(process.env.EMAIL_LOG_DIR ?? ".mail"),
     ...env,

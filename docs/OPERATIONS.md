@@ -26,7 +26,7 @@ Operational caveats from the current audit:
 | Storage       | Supabase Storage bucket (`SUPABASE_STORAGE_BUCKET`) | Public read, authenticated write with RLS policies below. |
 | Runtime       | Next.js 16                                          | Deployed via Vercel/Fly/Container runtime.                |
 | Logging       | `pino` structured logs to stdout                    | Ship to Logtail/DataDog via platform log drains.          |
-| Observability | Sentry (`SENTRY_DSN`)                               | Optional — init happens in `src/instrumentation.ts`.      |
+| Observability | Sentry (`SENTRY_DSN`)                               | Optional, started in `src/lib/server-start.ts`.          |
 
 ## 🔐 Secrets Matrix
 
@@ -102,18 +102,46 @@ Server-side uploads use a secret key and bypass RLS; client-side previews rely o
 
 - The `/api/health` endpoint reports overall state plus database, storage, Redis, rate-limit, version, latency, and schema diagnostics. Hook it into uptime monitoring (Pingdom, Better Uptime, etc.).
 - The `/api/ready` endpoint returns HTTP 503 when maintenance mode is enabled, the database check fails, or migrations are pending; use it for readiness rather than liveness.
-- Logs are structured JSON via `pino`. Configure your platform's log drain to forward to Logtail, DataDog, or CloudWatch.
-- Enable Sentry by setting `SENTRY_DSN`, `SENTRY_TRACES_SAMPLE_RATE`, and `SENTRY_PROFILES_SAMPLE_RATE`. Adjust sampling for production traffic.
+
+### Logs
+
+The server writes JSON lines to standard output. With `LOGTAIL_TOKEN` it sends them to Logtail as well. `LOG_LEVEL` is `info` in production: changes, failures and slow requests. `debug` adds every read.
+
+- Lines that belong to an API request or to an error on a page have `requestId`, `method`, `path` and, once known, `userId`. The answer has the same ID in the header `x-request-id`. A proxy in front may set it.
+- Error pages show visitors a code. It is in the log as `err.digest`.
+- Email addresses, passwords, tokens, keys and the values in database queries are removed before anything is written (`src/lib/logging/redact.ts`). Next.js itself also prints errors of pages as plain text.
+- In server code, `console` is an ESLint error. Use `logger`.
+
+### Sentry
+
+With `SENTRY_DSN`, everything that is logged as an error is also reported, with the request ID as a tag. `NEXT_PUBLIC_SENTRY_DSN` does the same for errors in the browser. It is read while building, and without it no script of Sentry is loaded. Events carry the ID of the account, but no address, name, header, cookie or query string. Traces are off unless `SENTRY_TRACES_SAMPLE_RATE` is above 0.
 
 ## 📊 Metrics & Alerting
 
-- `/api/metrics` exposes a secured snapshot (superadmin session or `x-metrics-key`) with request rate, error rate, cache hit ratio, and latency percentiles.
-- The proxy middleware records request timings and cache headers, feeding the in-memory registry that powers the endpoint.
-- Run `pnpm metrics:sync` in CI/cron to persist `.reports/metrics-latest.json` and dispatch Slack/Telegram alerts when:
-  - Error rate exceeds 1% (`METRICS_ERROR_RATE_THRESHOLD`).
-  - p95 latency exceeds 800 ms (`METRICS_P95_THRESHOLD_MS`).
-- `pnpm metrics:report [endpoint]` prints a human-readable summary for quick triage.
-- The scheduled **Performance Monitor** workflow (`.github/workflows/performance-monitor.yml`) executes nightly, publishing metrics artifacts and opening an issue when thresholds are breached.
+`/api/metrics` needs `Authorization: Bearer <METRICS_API_KEY>`, or the owner of the site being signed in. It returns JSON, or the format of Prometheus with `?format=prometheus`:
+
+```yaml
+scrape_configs:
+  - job_name: devlogia
+    metrics_path: /api/metrics
+    params: { format: [prometheus] }
+    authorization: { credentials: "<METRICS_API_KEY>" }
+    static_configs: [{ targets: ["blog.example.com"] }]
+```
+
+| Metric | Alert when |
+| --- | --- |
+| `devlogia_http_requests_total{route,status}` | More than 1% are `5xx` for 5 minutes |
+| `devlogia_http_request_duration_seconds{route}` | The 95th percentile is above 1 second for 10 minutes |
+| `devlogia_queue_oldest_seconds{queue}` | Above 900: emails, webhooks or scheduled posts are stuck |
+| `devlogia_queue_dead{queue}` | It grows: something was given up after all attempts |
+| `devlogia_job_age_seconds{job}` | `publish-scheduled` is above 900: the scheduler stopped |
+| `devlogia_job_failures{job}` | Above 2 |
+| `devlogia_database_up` | 0 |
+
+Requests are counted per process, so with several processes add them up. On Vercel, processes are short-lived: use the numbers of the platform for requests, and these for queues and jobs, which come from the database.
+
+`pnpm metrics:sync` reads the endpoint, writes `.reports/metrics-latest.json`, and sends an alert to Slack or Telegram above `METRICS_ERROR_RATE_THRESHOLD` (1%) or `METRICS_P95_THRESHOLD_MS` (800).
 
 ## 🌐 Performance Monitoring
 

@@ -15,7 +15,7 @@ let loggedSkipMessage = false;
 
 const logSkipMessage = () => {
   if (!loggedSkipMessage) {
-    console.warn("Skipping DB connect for static build");
+    logger.info("No DATABASE_URL, so nothing is read from a database");
     loggedSkipMessage = true;
   }
 };
@@ -99,40 +99,6 @@ void (async () => {
 export const isDatabaseEnabled = Boolean(databaseUrl) && !isFakeDatabaseUrl;
 
 export const prisma = prismaClient;
-
-type FindManyDelegate<T> = {
-  findMany: (args?: unknown) => Promise<T[]>;
-};
-
-export async function safeFindMany<T = unknown>(
-  model: keyof PrismaClient,
-  args?: unknown,
-): Promise<T[]> {
-  if (!isDatabaseEnabled) {
-    const reason = isFakeDatabaseUrl ? "static fallback" : "missing";
-    console.warn(`[Devlogia] DATABASE_URL ${reason} — skipping query for ${String(model)}`);
-    return [] as T[];
-  }
-
-  const delegate = prisma[model as keyof PrismaClient] as unknown;
-  if (!delegate || typeof delegate !== "object") {
-    console.warn(`[Devlogia] Prisma model ${String(model)} is unavailable on the client.`);
-    return [] as T[];
-  }
-
-  const findMany = (delegate as FindManyDelegate<T>).findMany;
-  if (typeof findMany !== "function") {
-    console.warn(`[Devlogia] Prisma model ${String(model)} does not expose findMany.`);
-    return [] as T[];
-  }
-
-  try {
-    return (await (args === undefined ? findMany() : findMany(args))) ?? [];
-  } catch (error) {
-    console.warn(`[Devlogia] Failed to run findMany for ${String(model)}:`, error);
-    return [] as T[];
-  }
-}
 
 /** SQLite serves local development only. It has no full-text search. */
 export const isSqlite = () => (process.env.DATABASE_URL ?? "").startsWith("file:");

@@ -1,6 +1,8 @@
 import { readdirSync } from "node:fs";
 import path from "node:path";
 
+import { logger } from "@/lib/logger";
+
 type SchemaState = {
   version: string;
   pending?: number | null;
@@ -54,8 +56,8 @@ export async function fetchSchemaState(): Promise<SchemaState> {
   }
 
   try {
-    const latest = await prisma.$queryRaw<{ version: string; finished_at: Date | null }[]>`
-      SELECT version, finished_at
+    const latest = await prisma.$queryRaw<{ migration_name: string }[]>`
+      SELECT migration_name
       FROM _prisma_migrations
       ORDER BY finished_at DESC, started_at DESC
       LIMIT 1
@@ -67,12 +69,12 @@ export async function fetchSchemaState(): Promise<SchemaState> {
       WHERE finished_at IS NULL
     `;
 
-    const latestVersion = latest[0]?.version ?? fallbackSchemaVersion;
+    const latestVersion = latest[0]?.migration_name ?? fallbackSchemaVersion;
     const pendingCount = Number(pending[0]?.pending ?? 0);
 
     return { version: latestVersion, pending: pendingCount };
   } catch (error) {
-    console.warn("Failed to read migration metadata", error);
+    logger.warn({ err: error }, "Could not read the state of the migrations");
     return { version: fallbackSchemaVersion, pending: null };
   }
 }

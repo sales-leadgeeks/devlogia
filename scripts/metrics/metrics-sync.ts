@@ -20,7 +20,7 @@ async function fetchSnapshot(endpoint: string) {
     generatedAt: string;
     requestsPerSecond: number;
     errorRate: number;
-    latency: { p95: number | null };
+    latencyMs: { p95: number | null };
   };
 }
 
@@ -55,7 +55,7 @@ function buildAlertMessage(endpoint: string, snapshot: Awaited<ReturnType<typeof
     `Generated: ${snapshot.generatedAt}`,
     `Requests/sec: ${snapshot.requestsPerSecond.toFixed(2)}`,
     `Error rate: ${(snapshot.errorRate * 100).toFixed(2)}%`,
-    `Latency p95: ${snapshot.latency.p95 ?? "n/a"} ms`,
+    `Latency p95: ${snapshot.latencyMs.p95 ?? "n/a"} ms`,
     `Triggers: ${triggers.join(", ")}`,
   ];
 
@@ -71,7 +71,7 @@ async function main() {
     alerts.push(`error-rate>${(ERROR_RATE_THRESHOLD * 100).toFixed(2)}%`);
   }
 
-  if ((snapshot.latency.p95 ?? 0) > P95_THRESHOLD) {
+  if ((snapshot.latencyMs.p95 ?? 0) > P95_THRESHOLD) {
     alerts.push(`p95>${P95_THRESHOLD}ms`);
   }
 

@@ -1,7 +1,6 @@
 import { createVerify } from "node:crypto";
 
 import { logger } from "@/lib/logger";
-import { recordSignatureVerification } from "@/lib/metrics/advanced";
 
 export type SignatureInput = {
   method: string;
@@ -38,7 +37,6 @@ function parseTimestamp(value: string) {
 export function verifyFederationSignature(input: SignatureInput, now = Date.now()) {
   // NaN for unreadable timestamps, which fails the comparison.
   if (!(Math.abs(now - parseTimestamp(input.timestamp)) <= MAX_CLOCK_SKEW_MS)) {
-    recordSignatureVerification({ success: false });
     return false;
   }
 
@@ -46,12 +44,9 @@ export function verifyFederationSignature(input: SignatureInput, now = Date.now(
     const verifier = createVerify("RSA-SHA256");
     verifier.update(buildSignaturePayload(input));
     verifier.end();
-    const isValid = verifier.verify(getPublicKey(), Buffer.from(input.signature, "base64"));
-    recordSignatureVerification({ success: isValid });
-    return isValid;
+    return verifier.verify(getPublicKey(), Buffer.from(input.signature, "base64"));
   } catch (error) {
     logger.error({ err: error }, "Federation signature verification failed");
-    recordSignatureVerification({ success: false });
     return false;
   }
 }

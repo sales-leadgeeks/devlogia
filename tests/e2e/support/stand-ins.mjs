@@ -1,9 +1,10 @@
 /**
- * Stands in for other companies' servers in the browser tests: an AI provider, Stripe, and a
- * federation index. The answers are made from the requests, so the tests see that they arrived.
+ * Stands in for other companies' servers in the browser tests: an AI provider, Stripe, a federation
+ * index and Sentry. The answers are made from the requests, so the tests see that they arrived.
  */
 import { createHmac, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
+import { gunzipSync } from "node:zlib";
 
 const PORT = 3002;
 const PIECE_DELAY_MS = 40;
@@ -93,6 +94,9 @@ async function pay(id, response) {
   response.writeHead(303, { Location: back }).end();
 }
 
+/** What the site sent to Sentry. */
+const reports = [];
+
 const INDEX = {
   items: [
     { postId: "1", slug: "hello", tenantSlug: "neighbour", title: "An article of the neighbour", url: "https://neighbour.example/hello", summary: "From another site.", tags: ["news"], score: 1 },
@@ -106,9 +110,18 @@ const server = createServer(async (request, response) => {
     response.end("ok");
     return;
   }
-  let text = "";
+  const chunks = [];
   for await (const chunk of request) {
-    text += chunk;
+    chunks.push(chunk);
+  }
+  const body = Buffer.concat(chunks);
+  const text = (request.headers["content-encoding"] === "gzip" ? gunzipSync(body) : body).toString("utf8");
+  if (url.startsWith("/api/1/envelope/")) {
+    reports.push(...text.split("\n").filter((line) => line.includes('"exception"')));
+    return json(response, {});
+  }
+  if (url === "/sentry-reports") {
+    return json(response, reports.map((line) => JSON.parse(line)));
   }
   const page = /^\/pay\/(\w[\w-]*)$/.exec(url)?.[1];
   if (page && sessions.has(page)) {

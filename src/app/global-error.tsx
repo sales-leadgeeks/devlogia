@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 
 import type { ErrorPageProps } from "@/components/feedback/ErrorPage";
+import { reportClientError } from "@/lib/client/report-error";
 
 /**
  * Shown when the root layout itself fails. It replaces the whole document, so it depends on nothing:
@@ -10,7 +11,7 @@ import type { ErrorPageProps } from "@/components/feedback/ErrorPage";
  */
 export default function GlobalError({ error, retry }: ErrorPageProps) {
   useEffect(() => {
-    console.error(error);
+    reportClientError(error);
   }, [error]);
 
   const action = { font: "inherit", padding: "0.6rem 1.2rem", borderRadius: "0.5rem", border: "1px solid", cursor: "pointer" } as const;

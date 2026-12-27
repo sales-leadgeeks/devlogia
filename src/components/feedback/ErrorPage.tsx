@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import { NoticePage } from "@/components/feedback/NoticePage";
 import { Button } from "@/components/ui/button";
 import { useTranslator } from "@/i18n/client";
+import { reportClientError } from "@/lib/client/report-error";
 
 /** What Next.js passes to an `error.tsx`. */
 export type ErrorPageProps = {
@@ -23,7 +24,7 @@ type Props = ErrorPageProps & {
 export function ErrorPage({ error, retry, home, hint }: Props) {
   const t = useTranslator();
   useEffect(() => {
-    console.error(error);
+    reportClientError(error);
   }, [error]);
 
   return (
