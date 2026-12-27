@@ -95,7 +95,7 @@ Migrations only add things (`src/__tests__/migrations-additive.test.ts` checks i
 
 This was rehearsed on 27 December 2026 with the version `f830f7d` and a fresh MySQL 8.4:
 
-- All 13 migrations of this release together took 3.6 seconds on a small database. The old version answered every request meanwhile.
+- The migrations of this release together took about four seconds on a small database. The old version answered every request meanwhile.
 - With 10,000 articles, building the two full-text indexes takes about 10 seconds. Reading goes on. Whoever saves an article in that time waits.
 - After the migration, signing in, publishing, changing, commenting, adding users and deleting worked in the old version, in the new one, and in the old one again after going back.
 - Everybody has to sign in again after switching in either direction, because the sessions are different.
