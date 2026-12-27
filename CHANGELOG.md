@@ -39,7 +39,8 @@ Read these before you deploy. The order of the steps is in [Updating](docs/DEPLO
 
 - Everybody has to sign in again.
 - New comments wait for approval. The settings can change that.
-- New articles are sent to newsletter subscribers when they are published. The settings can turn that off.
+- New articles are sent to newsletter subscribers ten minutes after they are published. The settings can turn that off, and `NEWSLETTER_DELAY_MINUTES` changes the time.
+- Tags such as `C#` and `C++` are separate now. Tags that were mixed up before stay as they are.
 - Statistics start with this version. The old numbers were partly made up and are deleted.
 - Single visits, sent messages and AI excerpts are deleted after 30, 30 and 90 days. The settings have the times.
 - `/about`, `/privacy` and `/terms` exist and are marked as templates until you write your own.
@@ -50,6 +51,8 @@ Read these before you deploy. The order of the steps is in [Updating](docs/DEPLO
 - `POST` and `PATCH /api/posts` answer with the same form as `GET`, not with the row of the database.
 - Errors are always `{ error, code, issues? }`.
 - `/api/health` shows details only to monitoring and the owner.
+- `/api/og` draws only addresses that the site has signed itself. Others lead to the standard picture.
+- Texts that would take very long to render are refused with 400.
 - Webhooks have a new signature with a time in it, and may arrive twice. See the [SDK guide](docs/SDK_GUIDE.md).
 - Removed: `/api/_version`, `/api/admin/privacy`, `/api/ai/export`, `/api/ai/extensions`, `/api/ai/headlines`, `/api/ai/tone`, `/api/ai/usage`, `/api/auth/self-test`, `/api/collab`, `/api/devportal/playground/token`, `/api/draft`, `/api/extensions`, `/api/feed/personal`, `/api/insights`, `/api/internal/reviews`, `/api/posts/translate`, `/api/recommend`, `/api/summary`, `/api/telemetry`, `/api/tts`. `/api/billing/webhook` is `/api/webhooks/stripe` now, and `/api/docs` is `/api-docs`.
 - The SDK is version 2 and different in several places, see its [guide](docs/SDK_GUIDE.md#changes-in-200).
@@ -73,7 +76,8 @@ Read these before you deploy. The order of the steps is in [Updating](docs/DEPLO
 ### Changed
 
 - One table decides every permission (`src/lib/rbac.ts`), one state machine every change of a status (`src/lib/cms/lifecycle.ts`), and one wrapper checks every request (`src/lib/api/handler.ts`).
-- Webhooks and emails are kept in the database, repeated when they fail, and can be sent again.
+- Webhooks and emails are kept in the database, repeated for a good day when they fail, and can be sent again.
+- Rendered pages stay in the memory of the process instead of on its disk, and a query ends after 20 seconds.
 - Public pages are rendered on the first visit instead of during the build, so a build needs no database.
 - The landing page says only what the product does and shows real pictures of it.
 - Pages of the console work on a phone and with the keyboard.
@@ -84,7 +88,8 @@ Read these before you deploy. The order of the steps is in [Updating](docs/DEPLO
 
 - Scheduled times were off by the time zone of the author, and pages stayed old after a scheduled article went live.
 - Articles with characters that MDX does not understand broke their page.
-- Two people could overwrite each other without noticing.
+- Two people could overwrite each other without noticing, and unsaved text could get lost.
+- One character that MDX does not know took callouts out of the whole article.
 - Preview links did not work when only `AUTH_SECRET` was set.
 - Payouts, taxes and statistics in the console showed numbers that did not exist.
 - `pnpm db:backup` reported success for a failed backup, and `pnpm test:e2e:full` for tests that never ran.

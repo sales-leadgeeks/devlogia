@@ -91,6 +91,7 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 | 4 | 2026-12-26: the same checks pass with 1487 tests (76.03% lines) and 55/55 E2E. |
 | 5 | 2026-12-27: the same checks pass with 1745 tests (89.7% lines in src/lib) and 79/79 E2E, now including payments, federation, a report to Sentry, and a second instance with every module off. |
 | 6 | 2026-12-27: 1748 tests, 79/79 E2E, Docker smoke test (14 checks), backup cycle, load test, Lighthouse and actionlint pass locally. No CI run: Actions is not enabled on the fork. |
+| 7 | 2026-12-27: 2146 tests (lines: 93.8% `src/lib`, 94.3% `src/app/api`, limit 92%), 80/80 E2E, OpenAPI without drift, migrations, Docker smoke test and audit pass locally. CI runs since `75e47f8`, and all its jobs are green since `fdafa8f` ([run](https://github.com/sales-leadgeeks/devlogia/actions/runs/52137162672)). The separate check of CodeQL shows one false positive, see Owner actions. |
 
 ## Final audit
 

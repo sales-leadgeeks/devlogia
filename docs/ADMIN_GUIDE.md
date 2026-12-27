@@ -30,7 +30,7 @@ Forgot your password? The sign-in page has a link. If the site sends no emails, 
 **Posts** → **New post**. The editor saves a draft by itself while you type. If the connection is gone, it keeps your text in the browser and offers it the next time.
 
 - **Write** in Markdown. The buttons above the text insert what you need, `Ctrl+B` and `Ctrl+I` work, and pictures can be pasted or dropped.
-- **Preview** shows exactly what readers will see.
+- **Preview** shows what readers will see. Only buttons such as "Copy" are missing.
 - The **address** (slug) comes from the title. After publishing, change it only for a good reason: old links break.
 - The **summary** appears in lists, search results and social networks.
 - **Tags** make topics. Separate them with commas.
@@ -49,7 +49,7 @@ This cannot be undone.
 
 If somebody else saves the article while you write, the editor says "Somebody else changed this post", shows both versions, and lets you decide field by field. Nothing gets lost.
 
-**Revision history** lists what was saved. Compare a version with your text, or go back to it.
+**Revision history** lists what was saved. Compare a version with your text, or go back to it. The address of a live article stays as it is.
 
 ### Help from AI
 
@@ -73,7 +73,7 @@ Draft → In review → Approved → Published
 
 Administrators can publish without a review. The audit log keeps a note of it.
 
-New articles go to newsletter subscribers when they are published, unless this is turned off in the settings. **Unpublish** takes an article back to draft. It disappears at once, but emails cannot be taken back.
+New articles go to newsletter subscribers about ten minutes after they are published, unless this is turned off in the settings. Until then you can stop it under **Newsletter**. **Unpublish** takes an article back to draft. It disappears at once, but emails cannot be taken back.
 
 Pages such as "About" work the same way under **Pages**. The address of the page decides where it appears. For `about`, `privacy` and `terms` there are texts to start from. They are templates, they say so, and search engines do not see them. Have the legal ones checked before you publish them.
 
