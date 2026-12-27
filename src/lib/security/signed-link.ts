@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 
+import { requireAuthSecret } from "@/lib/security/auth-secret";
 import { safeEqual } from "@/lib/security/constant-time";
 
 /**
@@ -10,11 +11,7 @@ import { safeEqual } from "@/lib/security/constant-time";
 type LinkPurpose = "comment-replies" | "newsletter" | "newsletter-confirm";
 
 function sign(purpose: LinkPurpose, value: string) {
-  const secret = process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET;
-  if (!secret) {
-    throw new Error("AUTH_SECRET is not set");
-  }
-  return createHmac("sha256", secret).update(`link:${purpose}:${value}`).digest("base64url");
+  return createHmac("sha256", requireAuthSecret()).update(`link:${purpose}:${value}`).digest("base64url");
 }
 
 export function signValue(purpose: LinkPurpose, value: string) {

@@ -1,5 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
+import { requireAuthSecret } from "@/lib/security/auth-secret";
+
 const PREVIEW_TOKEN_TTL_MS = 15 * 60 * 1000;
 
 type DraftPreviewTokenPayload = {
@@ -12,16 +14,8 @@ type DraftPreviewTokenResult = {
   readonly expiresAt: string;
 };
 
-function getPreviewSecret() {
-  const secret = process.env.NEXTAUTH_SECRET?.trim();
-  if (!secret) {
-    throw new Error("Missing NEXTAUTH_SECRET");
-  }
-  return secret;
-}
-
 function signPayload(encodedPayload: string) {
-  return createHmac("sha256", getPreviewSecret()).update(encodedPayload).digest("base64url");
+  return createHmac("sha256", requireAuthSecret()).update(encodedPayload).digest("base64url");
 }
 
 export function createDraftPreviewToken(postId: string, now = new Date()): DraftPreviewTokenResult {

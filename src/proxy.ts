@@ -6,6 +6,7 @@ import { decideLocale, type LocaleDecision } from "@/i18n/routing";
 import { PUBLIC_ADMIN_PAGES } from "@/lib/auth/public-pages";
 import { isBetaModuleEnabled, resolveBetaModule } from "@/lib/feature-flags";
 import { logger } from "@/lib/logger";
+import { authSecret } from "@/lib/security/auth-secret";
 import { contentSecurityPolicy, SANDBOX_PATH, usesNonce } from "@/lib/security/headers";
 
 /** Files that Next.js serves by itself need no decision. Their headers come from `next.config.ts`. */
@@ -46,7 +47,7 @@ async function decide(request: NextRequest, locale: LocaleDecision): Promise<Nex
     return null;
   }
 
-  const secret = process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET;
+  const secret = authSecret();
   if (!secret) {
     logger.error("No AUTH_SECRET or NEXTAUTH_SECRET configured");
     return isAdminApi

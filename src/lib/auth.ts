@@ -14,6 +14,7 @@ import { prisma } from "@/lib/prisma";
 import { clientAddress } from "@/lib/ratelimit";
 import type { Role } from "@/lib/rbac";
 import { resolveHighestRole } from "@/lib/rbac";
+import { authSecret } from "@/lib/security/auth-secret";
 
 const credentialsSchema = z.object({
   email: z.string().trim().toLowerCase().pipe(z.email().max(191)),
@@ -35,8 +36,7 @@ async function readClient(): Promise<ClientInfo> {
  * the account, so signing out elsewhere, a new role and a deactivation all take effect at once.
  */
 export const authOptions: NextAuthOptions = {
-  // Use inline secret with fallback - compatible with all runtimes
-  secret: process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET,
+  secret: authSecret(),
   session: {
     strategy: "jwt",
     maxAge: SESSION_MAX_AGE_SECONDS,

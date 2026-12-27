@@ -9,7 +9,6 @@ import { adminNavigationFor } from "@/lib/admin/navigation";
 import { auth } from "@/lib/auth";
 import { siteConfig } from "@/lib/seo";
 
-export const runtime = "nodejs"; // Required for auth() with AUTH_SECRET
 export const dynamic = "force-dynamic";
 
 export default async function AdminLayout({ children }: { readonly children: ReactNode }) {

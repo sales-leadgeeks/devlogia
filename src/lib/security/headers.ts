@@ -25,7 +25,7 @@ export const THEME_SCRIPT_HASH = "6PJSi4bVdw0Jr3/PBf/7NKxke1vt+AXmiV2KpHpKyUA=";
  * Pages that are rendered for every request, so that each response can carry its own nonce. These are
  * the pages where somebody is signed in or looks at content nobody has approved.
  */
-const NONCE_PATHS = ["/admin", "/internal", "/preview"];
+const NONCE_PATHS = ["/admin", "/preview"];
 
 export const usesNonce = (pathname: string) =>
   NONCE_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));

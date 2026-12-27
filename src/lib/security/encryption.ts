@@ -1,5 +1,7 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
 
+import { authSecret } from "@/lib/security/auth-secret";
+
 /**
  * Encrypts single database columns with AES-256-GCM.
  *
@@ -36,7 +38,7 @@ export function hasDedicatedEncryptionKey() {
 
 function loadKeys(): Buffer[] {
   const configured = process.env.DATA_ENCRYPTION_KEY || process.env.AUDIT_ENCRYPTION_KEY;
-  const secret = process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET;
+  const secret = authSecret();
   // Listed last, so values from before a key was configured stay readable.
   const derived = secret ? [Buffer.from(hkdfSync("sha256", secret, "", "devlogia data encryption", 32))] : [];
   const keys = [...(configured ? parseKeys(configured) : []), ...derived];

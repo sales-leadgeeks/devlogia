@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 import { fetchWithRetry } from "@/lib/ai/request";
+import { authSecret } from "@/lib/security/auth-secret";
 
 export type NewsSource = {
   title: string;
@@ -71,7 +72,7 @@ export async function searchCurrentNews(query: string, limit = 6): Promise<NewsS
 }
 
 export function signResearchSources(sources: NewsSource[]) {
-  const secret = signingSecret();
+  const secret = authSecret();
   if (!secret) throw new NewsResearchError("News research signing is not configured", 503);
   const payload = Buffer.from(JSON.stringify({ expiresAt: Date.now() + 15 * 60_000, sources } satisfies SignedResearch)).toString("base64url");
   const signature = createHmac("sha256", secret).update(payload).digest("base64url");
@@ -79,7 +80,7 @@ export function signResearchSources(sources: NewsSource[]) {
 }
 
 export function verifyResearchSources(token: string, selectedUrls: string[]): NewsSource[] | null {
-  const secret = signingSecret();
+  const secret = authSecret();
   const [payload, signature] = token.split(".");
   if (!secret || !payload || !signature) return null;
   const expected = createHmac("sha256", secret).update(payload).digest("base64url");
@@ -93,10 +94,6 @@ export function verifyResearchSources(token: string, selectedUrls: string[]): Ne
   } catch {
     return null;
   }
-}
-
-function signingSecret() {
-  return process.env.NEXTAUTH_SECRET || process.env.AUTH_SECRET;
 }
 
 function isHttpUrl(value: string) {
