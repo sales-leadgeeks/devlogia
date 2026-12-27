@@ -177,9 +177,20 @@ Four independent auditors used a production build with their own database: an at
 
 ### Round 3
 
+The attacker found no hole: the fixes of round 2, scripts in articles and comments, uploads, addresses that the site fetches, API keys, objects of other people, exports and the production build were tried on a running site.
+
 | ID | Finding | Status | Evidence |
 | --- | --- | --- | --- |
 | C1 | Two transactions that wait for each other (found by CI) | done | repeated by the server, so nobody gets an error: `deadlocks.test.ts` |
+| V1 | Preview of tables (side effect of L3) | done | the frame of a table is a component without browser code; a browser test previews everything an article can have: `editor-tools.spec.ts` |
+| V2 | Words typed during an upload | done | an upload adds to the current text, whatever happened meanwhile: `editor-tools.spec.ts` |
+| V3 | Words typed while the AI translates | done | the form is locked while the AI works: `ai-panels.test.tsx` |
+| V4 | Typing after a picture was inserted | done | the dialog closes first, and the cursor stays where it was: `editor-tools.spec.ts` |
+| V5 | What an import leaves out (fix of T6) | done | only on by itself for an export of Devlogia, and the result says "left out" |
+| V6 | Posts taken offline or sent by hand, and the newsletter | done | a post counts as new once: `newsletter.test.ts`; migration `20261227200000_add_announcement_digest_date` |
+| V7 | Order of webhooks | done | `changedAt` in every message, with a rule in the guide: `translations.test.ts` |
+| V8 | Choosing the saved translation (fix of T1) | done | `translation-editor.test.tsx` |
+| V9 | Dates of live posts, dates of comments, webhooks for translations | done | `editor-workflow.test.tsx`, `translations.test.ts` |
 
 ## Decisions
 
