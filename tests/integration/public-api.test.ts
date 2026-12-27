@@ -30,11 +30,11 @@ describe("comments", () => {
     const post = await published();
     const created = await call(addComment, { params: { id: post.id }, body: comment });
     expect(created.status).toBe(202);
-    expect(JSON.stringify(created.body)).not.toMatch(/example\.com/i);
+    expect(JSON.stringify(created.body).toLowerCase()).not.toContain("example.com");
     await prisma.comment.updateMany({ where: { postId: post.id }, data: { status: "APPROVED" } });
     const listed = await call(listComments, { params: { id: post.id } });
     expect(listed.body.comments).toHaveLength(1);
-    expect(JSON.stringify(listed.body)).not.toMatch(/example\.com/i);
+    expect(JSON.stringify(listed.body).toLowerCase()).not.toContain("example.com");
   });
 
   test("rejects unpublished posts, foreign parents and oversized input", async () => {

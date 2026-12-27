@@ -19,7 +19,7 @@ import { countWords } from "@/lib/markdown/words";
 function parse(marked: string): TextState {
   const cursor = marked.indexOf("|");
   if (cursor >= 0) {
-    return { value: marked.replace("|", ""), start: cursor, end: cursor };
+    return { value: marked.slice(0, cursor) + marked.slice(cursor + 1), start: cursor, end: cursor };
   }
   const start = marked.indexOf("[[");
   const end = marked.indexOf("]]") - 2;

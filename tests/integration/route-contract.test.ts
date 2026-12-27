@@ -177,6 +177,6 @@ test("every route is used by a test of its feature", () => {
   ).join("\n");
   const addresses = [...new Set(routes.map(({ address }) => address))];
   // Imported by a test, or called by its address in a browser test.
-  const unused = addresses.filter((address) => !tests.includes(`@/app${address}/route`) && !new RegExp(address.replace(/\[\w+\]/g, "[^/\\s\"`]+").replace(/\//g, "\\/")).test(tests));
+  const unused = addresses.filter((address) => !tests.includes(`@/app${address}/route`) && !new RegExp(address.split(/\[\w+\]/).join("[^/\\s\"`]+")).test(tests));
   expect(unused).toEqual([]);
 });

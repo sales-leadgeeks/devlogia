@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomInt } from "node:crypto";
 import { beforeAll, describe, expect, test } from "vitest";
 
 import { GET as search } from "@/app/api/posts/search/route";
@@ -8,7 +8,7 @@ import { createPost, createUser, prisma, unique } from "./helpers/fixtures";
 import { call } from "./helpers/request";
 
 /** A made-up word, so that posts of other test files never match. */
-const madeUpWord = () => [...randomBytes(12)].map((byte) => "bcdfghjklmnpqrstvwxz"[byte % 20]).join("");
+const madeUpWord = () => Array.from({ length: 12 }, () => "bcdfghjklmnpqrstvwxz"[randomInt(20)]).join("");
 const word = madeUpWord();
 const tag = { name: `Topic ${madeUpWord()}`, slug: unique("search") };
 const live = (day: string) => ({ status: "PUBLISHED" as const, publishedAt: new Date(day) });

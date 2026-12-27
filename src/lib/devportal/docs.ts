@@ -284,7 +284,7 @@ export function extractDocHeadings(content: string) {
       const [, hashes, title] = match;
       const level = hashes.length;
       const cleaned = title
-        .replace(/<[^>]+>/g, "")
+        .replace(/[<>]/g, "")
         .replace(/\`([^`]+)\`/g, "$1")
         .trim();
       return cleaned

@@ -7,7 +7,7 @@
  *
  * It only adds rows, and refuses hosts that are not this machine.
  */
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 
 import { PrismaClient } from "@prisma/client";
@@ -21,7 +21,7 @@ const WORDS =
 const CHUNK = 500;
 const DAY = 86_400_000;
 
-const pick = (list) => list[Math.floor(Math.random() * list.length)];
+const pick = (list) => list[randomInt(list.length)];
 const sentence = (length = 12) => Array.from({ length }, () => pick(WORDS)).join(" ");
 const paragraph = () => Array.from({ length: 5 }, () => `${sentence()}.`).join(" ");
 /** About 600 words. */

@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { timingSafeEqual } from "node:crypto";
 
 import type Redis from "ioredis";
 
@@ -59,10 +59,7 @@ function resolveNow(now?: number) {
   return typeof now === "number" ? now : Date.now();
 }
 
-function buildMemoryKey(identifier: string, windowMs: number) {
-  const digest = createHash("sha1").update(identifier).digest("hex");
-  return `${windowMs}:${digest}`;
-}
+const buildMemoryKey = (identifier: string, windowMs: number) => `${windowMs}:${identifier}`;
 
 function consumeMemoryBucket(identifier: string, limit: number, options: RateLimitOptions): RateLimitResult {
   const windowMs = options.windowMs ?? DEFAULT_WINDOW_MS;
