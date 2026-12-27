@@ -230,6 +230,16 @@ describe("refunds", () => {
     // It can be bought again.
     expect((await buy()).status).toBe(201);
   });
+
+  test("a refund that arrives before its payment is repeated, one of another shop is not", async () => {
+    await buy();
+    const session = paidSession();
+    const charge = { id: unique("ch"), object: "charge", payment_intent: session.payment_intent, amount_refunded: 1_110, refunded: true, metadata: session.metadata };
+    expect((await deliver("charge.refunded", charge)).status).toBe(500);
+    await deliver("checkout.session.completed", session);
+    expect((await deliver("charge.refunded", charge)).body.status).toBe("done");
+    expect((await deliver("charge.refunded", { ...charge, payment_intent: unique("pi"), metadata: {} })).body.status).toBe("ignored");
+  });
 });
 
 describe("paying authors", () => {

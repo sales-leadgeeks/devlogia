@@ -94,6 +94,10 @@ async function recordRefund(tx: Tx, charge: Stripe.Charge): Promise<EventOutcome
   const order = paymentIntentId
     ? await tx.order.findUnique({ where: { paymentIntentId }, include: { product: true, revenueSplit: { include: { payout: true } } } })
     : null;
+  if (!order && charge.metadata?.productId) {
+    // Ours, but its payment has not been recorded yet. Stripe keeps no order, and repeats what fails.
+    throw new Error("A refund arrived before its payment");
+  }
   if (!order || order.status === "REFUNDED") {
     return "ignored";
   }
