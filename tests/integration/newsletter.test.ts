@@ -10,8 +10,9 @@ import { POST as subscribe } from "@/app/api/subscribe/route";
 import { PATCH as changePreferences, POST as unsubscribe } from "@/app/api/unsubscribe/newsletter/route";
 import { listRecentAnnouncements } from "@/lib/admin/newsletter";
 import { posts } from "@/lib/cms/posts";
-import { processBulkEmails } from "@/lib/email";
+import { processBulkEmails, queueBulkEmail, sendAgain } from "@/lib/email";
 import { advanceAnnouncements, sendDigests, syncSubscribers } from "@/lib/newsletter/sending";
+import { unsubscribe as leaveNewsletter } from "@/lib/newsletter/subscribers";
 import { writeSettings } from "@/lib/settings";
 
 import { emailsTo, lastLinkSecret } from "./helpers/email";
@@ -315,6 +316,69 @@ describe("delivery", () => {
     expect(sent.every(({ headers }) => headers["List-Unsubscribe"].startsWith("<http"))).toBe(true);
     expect((await emailsTo(good.email)).every(({ status }) => status === "DELIVERED")).toBe(true);
     expect((await emailsTo(bad.email)).every(({ status }) => status === "DEAD")).toBe(true);
+  });
+
+  test("repeats a request exactly when nobody knows whether it arrived", async () => {
+    vi.stubEnv("EMAIL_PROVIDER", "resend");
+    vi.stubEnv("RESEND_API_KEY", "key");
+    vi.stubEnv("EMAIL_FROM", "news@example.com");
+    const readers = await Promise.all(Array.from({ length: 5 }, () => createSubscriber()));
+    const queue = (subject: string) =>
+      queueBulkEmail(
+        prisma,
+        readers.map(({ id, email }) => ({ kind: "test-batch", to: email, subscriberId: id, message: { subject, heading: subject, paragraphs: [], footer: "" }, headers: {} })),
+      );
+    const seen: Array<{ key: string; body: string }> = [];
+    let isLate = true;
+    vi.stubGlobal("fetch", async (_: string, init: RequestInit) => {
+      if (String(init.body).includes(readers[0].email)) {
+        seen.push({ key: new Headers(init.headers).get("idempotency-key")!, body: String(init.body) });
+      }
+      if (isLate) {
+        throw new DOMException("No answer in time", "TimeoutError");
+      }
+      return Response.json({ data: [] });
+    });
+    const mine = { subscriberId: { in: readers.map(({ id }) => id) } };
+    const makeDue = () => prisma.emailMessage.updateMany({ where: { ...mine, status: "PENDING" }, data: { nextAttemptAt: new Date(0) } });
+    await queue("First");
+    await makeDue();
+    await processBulkEmails();
+    // These must not slip into the request that is repeated.
+    await queue("Second");
+    await makeDue();
+    await processBulkEmails();
+    isLate = false;
+    await makeDue();
+    await vi.waitFor(async () => {
+      await processBulkEmails();
+      expect(await prisma.emailMessage.count({ where: { ...mine, status: "PENDING" } })).toBe(0);
+    });
+    const about = (subject: string) => seen.filter(({ body }) => body.includes(`"${subject}"`));
+    expect(about("First").length).toBeGreaterThanOrEqual(2);
+    for (const subject of ["First", "Second"]) {
+      expect(new Set(about(subject).map(({ key }) => key)).size).toBe(1);
+      expect(new Set(about(subject).map(({ body }) => body)).size).toBe(1);
+    }
+  });
+
+  test("sends nothing to people who have left, not even what was given up before", async () => {
+    vi.stubEnv("EMAIL_PROVIDER", "log");
+    const [stays, leaves, leavesOtherwise] = await Promise.all([createSubscriber(), createSubscriber(), createSubscriber()]);
+    await queueBulkEmail(
+      prisma,
+      [stays, leaves, leavesOtherwise].map(({ id, email }) => ({ kind: "test-left", to: email, subscriberId: id, message: { subject: "News", heading: "News", paragraphs: [], footer: "" }, headers: {} })),
+    );
+    const mine = { kind: "test-left" };
+    await prisma.emailMessage.updateMany({ where: mine, data: { status: "DEAD" } });
+    await leaveNewsletter(leaves.id);
+    await prisma.subscriber.update({ where: { id: leavesOtherwise.id }, data: { status: "UNSUBSCRIBED" } });
+    expect(await sendAgain(true)).toBeGreaterThanOrEqual(1);
+    await processBulkEmails();
+    const states = await prisma.emailMessage.findMany({ where: mine, select: { recipient: true, status: true } });
+    expect(states).toContainEqual({ recipient: stays.email, status: "DELIVERED" });
+    expect(states).toContainEqual({ recipient: leavesOtherwise.email, status: "DEAD" });
+    expect(states.some(({ recipient }) => recipient === leaves.email)).toBe(false);
   });
 });
 

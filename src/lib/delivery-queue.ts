@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { DeliveryStatus } from "@prisma/client";
 
 /**
@@ -93,9 +95,11 @@ async function claim<Row extends QueueRow, Columns extends object>(queue: Store<
 async function record<Row extends QueueRow, Columns extends object>(
   queue: Store<Row, Columns>,
   row: Row,
+  /** Including this one. Identifies the claim. */
+  attempts: number,
   result: SendResult<Columns>,
+  random?: number,
 ): Promise<keyof QueueSummary> {
-  const attempts = row.attempts + 1;
   const status = result.ok
     ? DeliveryStatus.DELIVERED
     : result.isPermanent || attempts >= MAX_ATTEMPTS
@@ -111,7 +115,7 @@ async function record<Row extends QueueRow, Columns extends object>(
       status,
       lockedUntil: null,
       lastError: result.error?.slice(0, 512) ?? null,
-      ...(status === DeliveryStatus.PENDING ? { nextAttemptAt: new Date(Date.now() + retryDelayMs(attempts)) } : {}),
+      ...(status === DeliveryStatus.PENDING ? { nextAttemptAt: new Date(Date.now() + retryDelayMs(attempts, random)) } : {}),
     } as QueueColumns & Partial<Columns>,
   });
   if (!result.ok) {
@@ -130,7 +134,7 @@ export async function deliverDue<Row extends QueueRow, Columns extends object>(
   const worker = async () => {
     for (let row = due.shift(); row; row = due.shift()) {
       if (await claim(queue, row)) {
-        summary[await record(queue, row, await queue.send(row))] += 1;
+        summary[await record(queue, row, row.attempts + 1, await queue.send(row))] += 1;
       }
     }
   };
@@ -138,21 +142,44 @@ export async function deliverDue<Row extends QueueRow, Columns extends object>(
   return summary;
 }
 
-/** Sends due rows in one request, for receivers that take many at once. */
-export async function deliverDueTogether<Row extends QueueRow, Columns extends object>(
-  queue: Store<Row, Columns> & { sendAll(rows: readonly Row[]): Promise<ReadonlyArray<SendResult<Columns>>> },
+type BatchRow = QueueRow & { readonly batchId: string | null };
+
+type BatchQueue<Row extends BatchRow, Columns extends object> = Store<Row, Columns> & {
+  /** The rows of a batch that still have to be sent, always in the same order. */
+  findBatch(batchId: string): Promise<Row[]>;
+  sendAll(rows: readonly Row[]): Promise<ReadonlyArray<SendResult<Columns>>>;
+};
+
+/** Takes the batch that is due first, or makes one of the rows that have none yet. */
+async function claimBatch<Row extends BatchRow, Columns extends object>(queue: BatchQueue<Row, Columns>, batchSize: number) {
+  const due = await findDue(queue, batchSize);
+  if (due.length === 0) {
+    return [];
+  }
+  const now = new Date();
+  const batchId = due[0].batchId ?? randomUUID();
+  const rows = due[0].batchId ? { batchId } : { batchId: null, id: { in: due.filter((row) => row.batchId === null).map(({ id }) => id) } };
+  const { count } = await queue.updateMany({
+    where: { ...rows, status: DeliveryStatus.PENDING, OR: isFree(now) },
+    data: { batchId, attempts: { increment: 1 }, lockedUntil: new Date(now.getTime() + LEASE_MS) } as unknown as QueueColumns & Partial<Columns>,
+  });
+  return count === 0 ? [] : queue.findBatch(batchId);
+}
+
+/**
+ * Sends due rows in one request, for receivers that take many at once. When nobody knows whether a
+ * request arrived, exactly the same one is repeated. So the receiver can tell that it is no new one.
+ */
+export async function deliverDueTogether<Row extends BatchRow, Columns extends object>(
+  queue: BatchQueue<Row, Columns>,
   batchSize: number,
 ): Promise<QueueSummary & { readonly claimed: number }> {
-  const rows: Row[] = [];
-  for (const row of await findDue(queue, batchSize)) {
-    if (await claim(queue, row)) {
-      rows.push(row);
-    }
-  }
+  const rows = await claimBatch(queue, batchSize);
   const summary = { delivered: 0, retrying: 0, dead: 0 };
   const results = rows.length > 0 ? await queue.sendAll(rows) : [];
+  const random = Math.random();
   for (const [index, row] of rows.entries()) {
-    summary[await record(queue, row, results[index])] += 1;
+    summary[await record(queue, row, row.attempts, results[index], random)] += 1;
   }
   return { ...summary, claimed: rows.length };
 }

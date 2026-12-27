@@ -242,6 +242,8 @@ model EmailMessage {
   sentAt        DateTime?
   /// Newsletters. They wait for their turn, so that a password reset never does.
   isBulk        Boolean        @default(false)
+  /// Newsletters that were sent in one request. It is repeated as it was, so that a provider notices.
+  batchId       String?        @db.VarChar(36)
   subscriberId  String?        @db.VarChar(191)
   subscriber    Subscriber?    @relation(fields: [subscriberId], references: [id], onDelete: Cascade)
   createdAt     DateTime       @default(now())
@@ -250,6 +252,7 @@ model EmailMessage {
   @@index([status, nextAttemptAt])
   @@index([status, isBulk, nextAttemptAt])
   @@index([subscriberId])
+  @@index([batchId])
   @@index([createdAt])
 }
 

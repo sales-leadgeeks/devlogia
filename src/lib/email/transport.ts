@@ -63,7 +63,7 @@ function resendTransport(apiKey: string, from: string): EmailTransport {
           headers: {
             Authorization: `Bearer ${apiKey}`,
             "Content-Type": "application/json",
-            // The same emails in the same order make the same key, so a repeated request is not sent twice.
+            // A repeated batch has the same emails in the same order, and so the same key. Then nobody gets it twice.
             "Idempotency-Key": createHash("sha256").update(emails.map(({ id }) => id).join()).digest("hex"),
             // One wrong address must not hold up the other 99.
             "x-batch-validation": "permissive",

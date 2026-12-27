@@ -90,11 +90,14 @@ export async function processBulkEmails(): Promise<QueueSummary> {
     return total;
   }
   const deadline = Date.now() + BULK_BUDGET_MS;
+  // Whoever left in the meantime, on whatever way, gets nothing any more.
+  await prisma.emailMessage.deleteMany({ where: { isBulk: true, status: "PENDING", subscriber: { status: { not: "ACTIVE" } } } });
   for (;;) {
     const { claimed, ...summary } = await deliverDueTogether(
       {
         findDue: ({ where, ...query }) => prisma.emailMessage.findMany({ ...query, where: { ...where, isBulk: true } }),
         updateMany: (query) => prisma.emailMessage.updateMany(query),
+        findBatch: (batchId) => prisma.emailMessage.findMany({ where: { batchId, status: "PENDING" }, orderBy: { id: "asc" } }),
         async sendAll(rows) {
           const emails = rows.map(({ content }) => readContent(content));
           const readable = rows.flatMap(({ id, recipient }, index) => (emails[index] ? [{ ...emails[index], id, to: recipient }] : []));
@@ -112,7 +115,7 @@ export async function processBulkEmails(): Promise<QueueSummary> {
     total.retrying += summary.retrying;
     total.dead += summary.dead;
     // After a failed batch the provider has a problem. The next run tries again.
-    if (claimed < MAX_BATCH || summary.retrying > 0 || Date.now() > deadline) {
+    if (claimed === 0 || summary.retrying > 0 || Date.now() > deadline) {
       return total;
     }
   }
@@ -124,7 +127,7 @@ const USEFUL_FOR_MS: Readonly<Record<string, number>> = { "password-reset": 30 *
 /** Queues what was given up once more, after the reason is gone. What cannot be read any more stays. */
 export async function sendAgain(isBulk: boolean) {
   const { count } = await prisma.emailMessage.updateMany({
-    where: { status: "DEAD", isBulk, content: { not: null } },
+    where: { status: "DEAD", isBulk, content: { not: null }, ...(isBulk ? { subscriber: { status: "ACTIVE" } } : {}) },
     data: { status: "PENDING", attempts: 0, nextAttemptAt: new Date(), lockedUntil: null },
   });
   return count;

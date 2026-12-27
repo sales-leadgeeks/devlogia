@@ -67,8 +67,8 @@ export async function unsubscribe(id: string, now = new Date()) {
       where: { id, status: { not: "UNSUBSCRIBED" } },
       data: { status: "UNSUBSCRIBED", unsubscribedAt: now, syncedAt: null },
     }),
-    // What is already waiting must not go out any more.
-    prisma.emailMessage.deleteMany({ where: { subscriberId: id, status: "PENDING" } }),
+    // What is waiting must not go out any more, nor what was given up: somebody may send that again.
+    prisma.emailMessage.deleteMany({ where: { subscriberId: id, status: { not: "DELIVERED" } } }),
   ]);
 }
 
