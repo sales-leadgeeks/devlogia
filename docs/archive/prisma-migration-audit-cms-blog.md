@@ -1,6 +1,6 @@
 # Prisma Migration Audit: CMS/Blog Release
 
-> **Status: historical (superseded).** This audit reflects the repository on 14 July 2026. Since then, `20260802000000_add_platform_beta_tables` has created every model listed under "Schema models not covered by migrations" below, and `20260801200700_add_page_scheduled_publishing`, `20261004120000_align_cms_status_enums`, and `20261004121000_add_api_key` were added. Current migration coverage and deploy risk live in [DEPLOYMENT.md](DEPLOYMENT.md); CI verifies coverage with `scripts/database/verify-migrations.mjs`. The "Deploy Risk" and "Recommendation" sections below no longer apply.
+> **Status: historical (superseded).** This audit reflects the repository on 14 July 2026. Since then, `20260802000000_add_platform_beta_tables` has created every model listed under "Schema models not covered by migrations" below, and `20260801200700_add_page_scheduled_publishing`, `20261004120000_align_cms_status_enums`, and `20261004121000_add_api_key` were added. Current migration coverage and deploy risk live in [DEPLOYMENT.md](../DEPLOYMENT.md); CI verifies coverage with `scripts/database/verify-migrations.mjs`. The "Deploy Risk" and "Recommendation" sections below no longer apply.
 
 ## Scope
 

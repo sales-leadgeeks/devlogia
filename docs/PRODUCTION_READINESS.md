@@ -78,7 +78,7 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 | 7.1  | OpenAPI coverage and SDK alignment | done | 36 operations in `openapi.yaml`, made from the route handlers themselves; `document.test.ts` (every route is documented or internal with a reason), `openapi.test.ts` (every operation is called and its answer compared with the description), `sdk-types.test.ts` (types and methods of the SDK equal the API); CI fails on drift | Found this way: POST /api/posts returned the raw database row, and the feed is Atom, not RSS |
 | 7.2  | Handler tests, role matrix, coverage thresholds | done | `route-contract.test.ts`: 364 checks over every method of every route (no session, wrong role, wrong key scope, broken body and query, missing record, and that a feature test exists), also for future routes; `rbac.test.ts` (every role with every action); new tests for sign-in and sessions, Supabase storage, Logtail, Sentry, the code sandbox, previews and news; 2143 tests; lines: 93.8% src/lib, 94.3% src/app/api, limit 92% |  |
 | 7.3  | E2E journeys | done | Reader: `reader-journey.spec.ts` (search, article, reaction, reading list, note, newsletter, on a phone), `comments.spec.ts`, `newsletter.spec.ts`, `offline.spec.ts`; accounts: `account.spec.ts` (invite, two-factor, recovery, sessions); editorial: `editorial-workflow.spec.ts`, `writer-guard.spec.ts`, `scheduled-publishing.spec.ts`; `media-upload-and-attach.spec.ts`, `import-export.spec.ts`, `error-pages.spec.ts` |  |
-| 7.4  | Documentation                                   | todo   |          |       |
+| 7.4  | Documentation | done | README, ARCHITECTURE, AUTHORIZATION, SECURITY, OPERATIONS, ROTATION, sign-in problems, CONTRIBUTING and AGENTS written again from the code; new: `docs/ADMIN_GUIDE.md`, `LICENSE`, upgrade notes in CHANGELOG; new screenshots; `rbac-docs.test.ts` compares the permission table with the code, `docs-links.test.ts` checks links | Old plans and audits are in `docs/archive` |
 
 ## Phase gates
 
@@ -156,26 +156,48 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 - The scripts deploy:staging and deploy:promote were removed: they deployed nothing, repeated the CI, and ran the browser tests against whatever database was configured.
 - Requests in the API description come from the handlers (route() keeps its schemas), answers from strict schemas that a test compares with real answers. zod-to-openapi and openapi3-ts were removed: Zod 4 writes JSON Schema itself.
 - Removed because nothing used them: /api/recommend and the recommendation engine, /api/tts, the ETL and shadow-compare scripts for the old site, and four scripts that only printed something. Topics are updated by a daily job now, as the page always claimed.
+- `prisma/seed-production.ts` works with a local database too (one server for everything is a documented setup), and lets a locked-out owner back in
 
 ## Owner actions
 
-1. Enable GitHub Actions for this fork (Actions tab, "I understand my workflows, go ahead and enable them"). The API reports zero registered workflows, so pushes do not start CI.
-2. Set `WEBHOOKS_SIGNING_SECRET` before the first deploy of this branch and make receivers verify `X-Devlogia-Signature`. Without the secret nothing is sent.
-3. Point the disabled cron workflows, or your own scheduler, at the HTTP endpoints with `CRON_SECRET`.
-4. Set `DATA_ENCRYPTION_KEY` (`openssl rand -base64 32`) before anybody turns on two-factor authentication, and keep it in the secret manager.
-5. Configure email: verify a domain at Resend, then set `RESEND_API_KEY` and `EMAIL_FROM`. Until then invite and reset links have to be passed on by hand.
-6. Set `TRUSTED_PROXY_HOPS` if the app runs behind more than one proxy, or behind none.
-7. Tell the team that everybody has to sign in again after the deploy.
-8. Optional: create OAuth apps at GitHub and Google and set their client IDs and secrets.
-9. Before the first deploy, compare the production variables with `.env.example`: the server refuses to start with template secrets, auth secrets under 32 characters, or a plain http address.
-10. Newsletter: if you use `NEWSLETTER_PROVIDER=buttondown`, subscribe one test address and check that it appears there. Its API documentation was not reachable while this was built
-11. Complete the texts at `/about`, `/privacy` and `/terms` (console, Pages) and have the legal ones checked. Until then readers see marked templates
-12. Set the address for the contact form in the console settings. Without it there is no form
-13. Check `AI_MODEL` and `GROQ_MODEL` in production: OpenAI shuts down gpt-4o-mini on 14 January 2027, and Groq has retired llama-3.3-70b-versatile. Empty values use the new defaults. Then try one request in the editor with the real key.
-14. To sell plugins: test keys first, then two endpoints in Stripe for /api/webhooks/stripe with the events in docs/OPERATIONS.md, and both secrets in STRIPE_WEBHOOK_SECRET. Remove the old endpoint /api/billing/webhook. Rows in Payout that the old code marked as paid with made-up transfer IDs were never paid.
-15. If the federation script ever ran with --push, titles and summaries of drafts went to the index. Ask its operator to delete them.
-16. If the developer portal was on in production, DEVPORTAL_SANDBOX_API_KEY was visible to every visitor. It no longer works. Remove it.
-17. Backups made with pnpm db:backup before this release may be empty or cut off although the command reported success. Make a new one before the update, and check that old ones end with "-- Dump completed".
+Things only the owner can do, in this order. `CHANGELOG.md` has the upgrade notes with every new variable.
+
+**Now**
+
+1. **Change the login that is in git history.** Two deleted scripts contained a personal login, and the repository is public (see `CHANGELOG.md`).
+2. **Enable GitHub Actions** for this fork (Actions tab, "I understand my workflows, go ahead and enable them"). The API reports no registered workflows, so CI has never run for this branch. Everything it does was run by hand instead, see the gate results. Then look at the first run before merging.
+
+**Before the deployment**
+
+3. **Make a new backup** and check that it ends with `-- Dump completed`. The old `pnpm db:backup` could write an empty file and report success.
+4. **Set the variables**: compare production with `.env.production.example`. The server refuses to start with secrets from the templates, an auth secret under 32 characters, or an address without `https://`. New and needed: `CRON_SECRET`, `WEBHOOKS_SIGNING_SECRET`, `DATA_ENCRYPTION_KEY` (each `openssl rand -base64 32`), and `TRUSTED_PROXY_HOPS` if there is not exactly one proxy.
+5. **Email**: verify a domain at Resend, then set `RESEND_API_KEY` and `EMAIL_FROM`. Until then nothing is sent, and links for invitations and passwords have to be copied under **Users**.
+6. **Docker only**: set `MYSQL_PASSWORD` and `MYSQL_ROOT_PASSWORD` before the first start.
+7. **AI models**: OpenAI shuts down gpt-4o-mini on 14 January 2027, and Groq has retired llama-3.3-70b-versatile. Leave `AI_MODEL` and `GROQ_MODEL` empty for the new defaults, and try one request in the editor with the real key.
+8. Tell the team that everybody has to sign in again, and receivers of webhooks that the signature is new.
+
+**The deployment**, as in `docs/DEPLOYMENT.md`, "Updating"
+
+9. Back up, `pnpm prisma migrate status`, build without visitors, `pnpm prisma migrate deploy`, switch, check `/api/ready`. If `20260801200700_add_page_scheduled_publishing` is still waiting, follow the section about databases from before instead.
+10. **Start one scheduler** that calls `/api/cron/run` with `CRON_SECRET` every five minutes. The workflow `Scheduled Publishing` does it with the secrets `APP_URL` and `CRON_SECRET`; it is still disabled, as you left it. Remove other schedulers of the old scripts.
+
+**Right after**
+
+11. Under **Pages**, complete `/about`, `/privacy` and `/terms`, and have the legal ones checked. Until then readers see marked templates. The privacy text has to name the times from the settings.
+12. Under **Settings**: the address of the contact form (without one there is no form), whether comments wait for approval (yes by default), whether new articles go to subscribers (yes by default), and how long things are kept.
+13. Look at **API keys**. Keys work only on routes with a scope now, `/api/posts` instead of `/api/admin/posts`, and stop with the account that made them.
+14. If the developer portal was on in production, `DEVPORTAL_SANDBOX_API_KEY` was visible to every visitor. It no longer works. Remove it, and change it wherever else it was used.
+15. If the federation script ever ran with `--push`, titles and summaries of drafts went to the index. Ask its operator to delete them.
+
+**Optional**
+
+16. Monitoring: `METRICS_API_KEY`, `SENTRY_DSN` and `NEXT_PUBLIC_SENTRY_DSN` (needs a build), an uptime check on `/api/health`. The workflow `Performance Monitor` is still disabled.
+17. Sign-in with GitHub or Google: create the OAuth apps and set their IDs and secrets.
+18. S3-compatible storage: `STORAGE_DRIVER=s3` and the `S3_*` variables.
+19. `NEWSLETTER_PROVIDER=buttondown` keeps a copy of the subscribers there. Its API could not be reached from here, so subscribe one test address and check that it appears.
+20. Selling plugins: first with test keys. Create two endpoints in Stripe for `/api/webhooks/stripe` with the events in `docs/OPERATIONS.md`, put both secrets into `STRIPE_WEBHOOK_SECRET`, and remove the endpoint `/api/billing/webhook`. Rows in `Payout` that the old code marked as paid were never paid.
+21. A later release can drop the tables that nothing uses any more (list in `docs/ARCHITECTURE.md`). That step is not prepared, on purpose: do it when going back to the old version is no longer needed.
+22. Publish the SDK (`pnpm sdk:publish`) when you want others to use it.
 
 ## Later
 

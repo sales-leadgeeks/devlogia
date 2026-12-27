@@ -1,76 +1,42 @@
-# Devlogia Operations Runbook
+# Operations
 
-How to keep a site running. For installing, updating and going back see [Deployment](DEPLOYMENT.md), for losing data see [Backup and restore](BACKUP_RESTORE.md).
+How to keep a site running. For installing, updating and going back see [Deployment](DEPLOYMENT.md), for losing data see [Backup and restore](BACKUP_RESTORE.md), for new keys see [Rotating secrets](ROTATION.md).
 
-At three in the morning, start with **System** in the console, then `/api/health`, then the [incident checklist](#incident-checklist).
+At three in the morning, start with **System** in the console, then `/api/health`, then [the incident list](#when-something-breaks).
 
-## Environment Overview
+## What runs where
 
-| Component     | Provider                                            | Notes                                                     |
-| ------------- | --------------------------------------------------- | --------------------------------------------------------- |
-| Database      | Managed MySQL (e.g. PlanetScale, Aurora, RDS)       | Prisma connects via the `DATABASE_URL` string.            |
-| Storage       | Supabase Storage bucket (`SUPABASE_STORAGE_BUCKET`) | Public read, authenticated write with RLS policies below. |
-| Runtime       | Next.js 16                                          | Deployed via Vercel/Fly/Container runtime.                |
-| Logging       | `pino` structured logs to stdout                    | Ship to Logtail/DataDog via platform log drains.          |
-| Observability | Sentry (`SENTRY_DSN`)                               | Optional, started in `src/lib/server-start.ts`.          |
+| Part | Without it |
+| --- | --- |
+| MySQL 8 (`DATABASE_URL`) | Nothing works. Pages that were rendered before are still served for a while |
+| The scheduler that calls `/api/cron/run` | Schedules, emails, webhooks, statistics and cleaning up stand still. Everything catches up when it is back |
+| Redis (`RATE_LIMIT_REDIS_URL` or `REDIS_URL`) | Each process counts limits for itself, and presence is only seen within one process |
+| Storage (`STORAGE_DRIVER`: Supabase, S3 or local) | No uploads. Pictures of articles are missing if the provider is down |
+| Email (`RESEND_API_KEY`, `EMAIL_FROM`) | Nothing is sent. Links for new accounts can be copied under **Users** |
+| AI and news providers | Their tools are not shown, or say that they do not answer |
 
-## Secrets Matrix
+## MySQL
 
-| Secret                      | Rotation Cadence                                            | Where to Update                                         |
-| --------------------------- | ----------------------------------------------------------- | ------------------------------------------------------- |
-| `DATABASE_URL`              | Rotate when credentials change or cluster is reprovisioned. | GitHub Actions, deployment platform, `.env.production`. |
-| `SUPABASE_SECRET_KEY`       | Treat as highly privileged (server-only). Rotate quarterly. | CI secrets, serverless runtime env vars.                |
-| `NEXTAUTH_SECRET`           | Rotate annually or on incident.                             | CI/deployment env.                                      |
-| `SENTRY_DSN`                | On demand.                                                  | Deployment env + CI (optional).                         |
+- Changes of the schema come only with migrations, see [Updating](DEPLOYMENT.md#updating).
+- Each process keeps connections of its own. Their number is in `DATABASE_URL` (`?connection_limit=10`). On Vercel, put a pooler in front or keep the number low.
+- Look at the slow query log now and then. `pnpm db:seed:large` makes a local database with 10,000 articles to try a query on.
 
-## MySQL Operations
+## Supabase storage
 
-Backups and restoring are described in [BACKUP_RESTORE.md](BACKUP_RESTORE.md).
-
-### Scaling & Maintenance
-
-- Monitor slow queries via your provider's performance insights. Prisma logs queries in development when `LOG_LEVEL=debug`.
-- Keep connection pooling enabled (PlanetScale handles this automatically; for Aurora use ProxySQL/RDS Proxy if needed).
-- Always run schema changes through Prisma migrations checked into git.
-
-## Supabase Storage
-
-### Bucket Provisioning
+The bucket has to exist and be public for reading:
 
 ```sql
--- Run inside the Supabase SQL editor
 insert into storage.buckets (id, name, public) values ('devlogia-media', 'devlogia-media', true)
 on conflict (id) do update set public = true;
 ```
 
-### Row-Level Security Policies
+It needs no policies: the site writes with the secret key, and nobody else should write. If you followed an older version of this guide, remove its rule that let every signed-in Supabase user write:
 
 ```sql
--- Allow anyone to read objects
-create policy "Public read"
-  on storage.objects for select
-  using (bucket_id = 'devlogia-media');
-
--- Allow authenticated users to insert/delete
-create policy "Authenticated write"
-  on storage.objects for all
-  using (
-    bucket_id = 'devlogia-media'
-    and auth.role() = 'authenticated'
-  )
-  with check (bucket_id = 'devlogia-media');
+drop policy if exists "Authenticated write" on storage.objects;
 ```
 
-Server-side uploads use a secret key and bypass RLS; client-side previews rely on the public bucket flag.
-
-### Key Rotation
-
-1. Generate a new secret key in the Supabase dashboard (`Settings → API Keys`).
-2. Update CI secrets (`SUPABASE_SECRET_KEY`) and deployment environment variables.
-3. Redeploy the application.
-4. Revoke the old key once the rollout is confirmed.
-
-## Health & Monitoring
+## Health
 
 - `/api/health` answers 200 while the site works and 503 when the database does not answer. Point an uptime monitor at it. The body names the parts (`database`, `storage`, `redis`, `jobs`) with `ok`, `error` or `disabled`, and `status` is `degraded` when one of them has a problem. With `METRICS_API_KEY`, or signed in as the owner, it also shows versions, migrations and which jobs are late or failing. The answer is kept for five seconds, so that nobody can load the services behind it.
 - `/api/ready` answers 503 during maintenance (`MAINTENANCE_MODE=true`), without a database, and while the database lacks a migration that this build needs. Load balancers and deployments use it. A database that is ahead of the build is fine.
@@ -152,14 +118,11 @@ Requests are counted per process, so with several processes add them up. On Verc
 
 `pnpm metrics:sync` reads the endpoint, writes `.reports/metrics-latest.json`, and sends an alert to Slack or Telegram above `METRICS_ERROR_RATE_THRESHOLD` (1%) or `METRICS_P95_THRESHOLD_MS` (800).
 
-## Performance Monitoring
+## Speed
 
-- `lighthouserc.json` defines Lighthouse thresholds (≥90 for Performance, Accessibility, Best Practices, SEO).
-- `pnpm dlx @lhci/cli@0.13.1 autorun --config=lighthouserc.json` runs inside the Performance Monitor workflow; adjust URLs as new critical pages appear.
-- Edge/static caching defaults:
-  - Static assets (`.js`, `.css`, fonts, images) cache for 1 year with `immutable`.
-  - API routes default to `s-maxage=60, stale-while-revalidate=300`.
-- Home (`/`) revalidates every 120 s; published posts revalidate every 60 s.
+- Public pages are rendered once and kept until something on them changes. The console and the API are not kept.
+- CI runs Lighthouse against the production build (`lighthouserc.json`) and fails below 90 points for performance and best practices, or 95 for accessibility and search engines.
+- Files with a hash in their name are kept for a year.
 
 ## Personal data
 
@@ -205,29 +168,31 @@ If orders are missing, compare the deliveries of the endpoint in the Stripe dash
 
 Measured on 27 December 2026 with 10,000 articles, one process and four cores: about 420 pages per second from the cache, 95% within 70 ms; 440 answers per second from `/api/posts`; 110 searches per second, 95% within 245 ms.
 
-## Incident Checklist
+## When something breaks
 
-1. **Service degradation detected** (alerts or `/api/health` non-`ok`):
-   - Inspect recent deploys, DB metrics, and Supabase status.
-   - Fail open by toggling `SUPABASE_*` env vars off to fall back to stub storage if necessary.
-2. **Database outage:**
-   - Promote a replica or restore the latest snapshot. Update `DATABASE_URL`.
-   - Run smoke tests (`pnpm test:e2e`, admin CRUD) before reopening traffic.
-3. **Storage outage:**
-   - Switch to stub mode by clearing `SUPABASE_*` vars. Communicate reduced functionality to content editors.
-4. **Credential leak:**
-   - Rotate affected secrets immediately. Audit access logs.
-5. **Post-incident:**
-   - Document RCA, update runbooks, and schedule follow-up tasks.
+First look at what changed last. If it was a deployment, [go back](DEPLOYMENT.md#going-back) and look for the reason afterwards. Migrations only add, so the version before runs on the new database.
 
-## Maintenance Cadence
+| What you see | Look at | Do |
+| --- | --- | --- |
+| `/api/health` answers 503 | `database` in the answer | Is MySQL running, full, or out of connections? The site recovers by itself when it is back |
+| `degraded` | Which part has `error` | `redis`: limits are weaker, nothing else. `storage`: uploads fail. `jobs`: see the next line |
+| Scheduled articles, emails or webhooks do not come | **System**: when did jobs run last? | Nothing calls `/api/cron/run`, or with the wrong `CRON_SECRET`. By hand: `APP_URL=… CRON_SECRET=… pnpm jobs:run` |
+| One job fails again and again | Its message under **System**, then the log with `job` | The others go on. Fix the reason, then press **Run now** |
+| Emails or webhooks were given up | **System** and **Webhooks** | After the reason is gone, send them again there |
+| "Something went wrong" with a code | The log or Sentry with this request ID | |
+| Everybody gets "Too many requests" | `TRUSTED_PROXY_HOPS` | All visitors seem to have the address of the proxy. Set the number of proxies |
+| The site is slow | `/api/metrics` for the route, the slow query log | |
+| Nobody can sign in | [Sign-in problems](AUTH_TROUBLESHOOTING.md) | |
+| Wrong or lost content | Revision history in the editor | Restore the version. If it is not there, [the backup](BACKUP_RESTORE.md) |
+| A key or an account was stolen | [Security](../SECURITY.md#when-something-happened) | |
 
-| Task                                  | Frequency |
-| ------------------------------------- | --------- |
-| Rotate Supabase service key           | Quarterly |
-| Review MySQL slow query log           | Weekly    |
-| Verify backups & restore drill        | Quarterly |
-| Audit Sentry alert thresholds         | Monthly   |
-| Update dependencies (`pnpm outdated`) | Monthly   |
+`MAINTENANCE_MODE=true` and a restart show readers a maintenance page while the console keeps working.
 
-Keep this runbook version-controlled. PRs that alter infrastructure should update this file with the new operational procedures.
+## Regularly
+
+| What | How often |
+| --- | --- |
+| Restore a backup into an empty database | Every three months |
+| Update packages. Dependabot opens the pull requests | Every month |
+| Look through **Audit**, API keys nobody uses, and accounts of people who left | Every three months |
+| [Change secrets](ROTATION.md) | Every year |

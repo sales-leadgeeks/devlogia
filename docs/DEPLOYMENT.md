@@ -45,6 +45,8 @@ There is no public registration. This creates the owner, who invites everybody e
 DATABASE_URL=… SEED_SUPERADMIN_EMAIL=you@example.com SEED_SUPERADMIN_PASSWORD='…' pnpm exec tsx prisma/seed-production.ts
 ```
 
+The same command lets an owner back in who lost the password or the phone.
+
 Never run `pnpm prisma:seed` in production. It creates example content and accounts with known passwords.
 
 ## Docker

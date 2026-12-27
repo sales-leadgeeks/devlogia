@@ -20,7 +20,7 @@
 - `pnpm openapi:generate` regenerates `openapi.yaml` after API changes.
 
 ## Coding Style & Naming Conventions
-- TypeScript/TSX code is formatted by Prettier (`pnpm format`, `pnpm format:write`).
+- Follow the style of the file you are in: two spaces, double quotes, semicolons, lines up to about 130 characters. The code is not formatted by Prettier, so do not run `pnpm format:write` on it.
 - ESLint is enforced via `eslint.config.mjs`; keep lint clean before opening a PR.
 - Follow Next.js app router conventions under `src/app/` (route groups like `(public)`/`(admin)`).
 - Tests use `.test.ts`/`.spec.ts` naming and live under `__tests__` or `tests/`.
@@ -29,6 +29,7 @@
 - Unit tests run with Vitest + Testing Library and live alongside code in `src/**/__tests__/`.
 - E2E tests live in `tests/e2e/*.spec.ts` and use Playwright.
 - Use `.env.test` when running automated suites locally (`cp .env.test .env`), or the SQLite flow (`pnpm test:local`, `pnpm test:e2e:local`).
+- `pnpm test:integration` runs route handlers against a MySQL database that it creates itself. `route-contract.test.ts` holds every route to the same rules, new ones included.
 - CI runs against MySQL 8 and is the authoritative gate; SQLite does not enforce enums, compares text case-sensitively, and never executes the migration files.
 
 ## Commit & Pull Request Guidelines

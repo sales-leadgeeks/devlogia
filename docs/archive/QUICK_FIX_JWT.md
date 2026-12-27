@@ -1,6 +1,6 @@
 # Quick fix: NextAuth JWT decryption
 
-This short note is retained for existing links. The maintained guide is [`AUTH_TROUBLESHOOTING.md`](AUTH_TROUBLESHOOTING.md).
+This short note is retained for existing links. The maintained guide is [`AUTH_TROUBLESHOOTING.md`](../AUTH_TROUBLESHOOTING.md).
 
 1. Set the same strong `NEXTAUTH_SECRET` on every application instance.
 2. Remove `AUTH_SECRET` or set it to the identical value.
