@@ -67,10 +67,11 @@ test.describe("editor edge cases", () => {
     await page.getByLabel("Title", { exact: true }).fill(title);
     await page.getByLabel("Content", { exact: true }).fill(content);
 
-    await expect(
-      page.getByText(/Could not reach the server. Your changes are kept in this browser/i),
-    ).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Could not reach the server. Your changes are kept in this browser." })).toBeVisible();
 
+    // Opening the page and leaving it again must not use up the offer.
+    await page.reload();
+    await expect(page.getByText(/Unsaved changes from an earlier visit/i)).toBeVisible();
     await page.reload();
 
     await expect(page.getByText(/Unsaved changes from an earlier visit/i)).toBeVisible();

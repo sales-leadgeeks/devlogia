@@ -153,8 +153,12 @@ export function rebase(kind: ContentKind, current: EditorPost, sent: EditorPost,
   };
 }
 
+/** What the server calls something that was saved before it had a title, with a number if there are several. */
+const DEFAULT_SLUG = new RegExp(`^(?:${Object.values(DEFAULT_TITLE).map(slugify).join("|")})(?:-\\d+)?$`);
+
 /** The slug follows the title until somebody writes their own or the content is public. */
 export function followTitle(post: EditorPost, title: string): Pick<EditorPost, "title" | "slug"> {
-  const isLinked = !post.publishedAt && post.status !== "PUBLISHED" && (!post.slug || post.slug === slugify(post.title));
+  const isOwn = post.slug && post.slug !== slugify(post.title) && !DEFAULT_SLUG.test(post.slug);
+  const isLinked = !post.publishedAt && post.status !== "PUBLISHED" && !isOwn;
   return { title, slug: isLinked ? slugify(title) : post.slug };
 }

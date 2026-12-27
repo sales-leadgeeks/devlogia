@@ -80,6 +80,11 @@ body {
 /* Keep in-page anchor targets clear of the sticky site header. */
 html {
   scroll-padding-top: 6rem;
+
+  /* Fields that get the focus must not end up behind the notice at the bottom. */
+  &:has([data-save-problem]) {
+    scroll-padding-bottom: 9rem;
+  }
 }
 
 body {

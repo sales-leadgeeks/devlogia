@@ -3,7 +3,7 @@
 import type { TranslationStatus } from "@prisma/client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { toast } from "sonner";
 
 import { FormError } from "@/components/account/AuthCard";
@@ -11,6 +11,7 @@ import { TranslateWithAi } from "@/components/editor/ai/TranslateWithAi";
 import { ContentField } from "@/components/editor/ContentField";
 import { useMarkdownField } from "@/components/editor/hooks/useMarkdownField";
 import { TRANSLATION_STATUS } from "@/components/editor/LanguageFields";
+import { RestoreNotice } from "@/components/editor/RestoreNotice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -22,6 +23,7 @@ import { sendJson } from "@/lib/client/fetch-json";
 import type { LifecycleActor } from "@/lib/cms/lifecycle";
 import { availableTranslationActions, planTranslationEdit, type TranslationAction } from "@/lib/cms/translation-workflow";
 import { useAction } from "@/lib/hooks/use-action";
+import { useLocalCopies, type LocalCopy } from "@/lib/hooks/use-local-copies";
 import { can } from "@/lib/rbac";
 
 type Text = {
@@ -95,14 +97,20 @@ export function TranslationEditor({ original, locale, initial, user, aiEnabled }
   const field = useMarkdownField(text.contentMdx, setContent);
   const url = `/api/admin/posts/${original.id}/translations/${locale}`;
 
-  useEffect(() => {
-    if (!hasNewText) {
-      return;
+  // Nothing here is saved without a click, so this browser keeps a copy.
+  const { earlier, remove: removeCopy, setAside, removeAll } = useLocalCopies<Text>(
+    `devlogia-translation-${original.id}-${locale}`,
+    hasNewText && !lockedReason ? text : null,
+  );
+  const kept = lockedReason ? undefined : earlier.find(({ snapshot }) => FIELDS.some((field) => snapshot[field] !== base[field]));
+
+  function restore(copy: LocalCopy<Text>) {
+    if (hasNewText) {
+      setAside(text);
     }
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [hasNewText]);
+    setText({ ...EMPTY, ...copy.snapshot });
+    removeCopy(copy.key);
+  }
 
   async function save(action?: TranslationAction, override = false) {
     const body = { ...text, sourceHash: original.hash, expectedUpdatedAt: saved?.updatedAt ?? null, action, override };
@@ -118,6 +126,7 @@ export function TranslationEditor({ original, locale, initial, user, aiEnabled }
 
   async function remove() {
     if (await run(() => sendJson("DELETE", url))) {
+      removeAll();
       toast.success("Translation deleted");
       router.push(`/admin/posts/${original.id}`);
       router.refresh();
@@ -167,9 +176,10 @@ export function TranslationEditor({ original, locale, initial, user, aiEnabled }
           <Badge variant={TRANSLATION_STATUS[status].variant}>{saved ? TRANSLATION_STATUS[status].label : "Not saved yet"}</Badge>
         </span>
         <p className="text-muted-foreground">
-          {hasNewText ? "You have unsaved changes." : status === "PUBLISHED" ? "Readers see this text." : "Readers see the original."}
+          {hasNewText ? "You have unsaved changes. They stay in this browser until you save." : status === "PUBLISHED" ? "Readers see this text." : "Readers see the original."}
         </p>
       </div>
+      {kept ? <RestoreNotice savedAt={kept.savedAt} onRestore={() => restore(kept)} onDiscard={() => removeCopy(kept.key)} /> : null}
       {isOutdated ? (
         <p className="rounded-xl border border-amber-500/50 bg-amber-500/10 p-4 text-sm">
           The original has changed since this was translated. Compare both texts, then save to mark the translation as up to date.

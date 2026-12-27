@@ -25,11 +25,6 @@ export type EditorPost = {
   updatedAt: string | null;
 };
 
-export type PersistedDraft = {
-  snapshot: EditorPost;
-  autosavedAt: string;
-};
-
 export type EditorConflict = {
   readonly serverPost: EditorPost;
   readonly message: string;
@@ -37,4 +32,4 @@ export type EditorConflict = {
 
 export type SaveState =
   | { readonly status: "idle" | "saving" | "saved" | "conflict" }
-  | { readonly status: "error"; readonly message: string; readonly canRetry: boolean };
+  | { readonly status: "error"; readonly message: string; readonly canRetry: boolean; readonly isSignedOut?: boolean };

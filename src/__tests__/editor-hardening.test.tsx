@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -97,7 +97,7 @@ describe("PostEditor hardening", () => {
     await user.click(screen.getByRole("button", { name: "Publish now" }));
 
     // Then: the editor reports an error and preserves the unsaved draft fields.
-    await waitFor(() => expect(screen.getByText(/Could not reach the server/i)).toBeVisible());
+    await waitFor(() => expect(within(screen.getByRole("region", { name: "Editorial status" })).getByRole("status")).toHaveTextContent(/Could not reach the server/i));
     expect(screen.getByLabelText("Title")).toHaveValue("Network failure draft");
     expect(screen.getByLabelText("Content")).toHaveValue("Draft survives a failed publish.");
   });

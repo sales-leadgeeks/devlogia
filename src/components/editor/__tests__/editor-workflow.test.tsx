@@ -73,6 +73,89 @@ beforeEach(() => {
   others = [];
 });
 
+const saveStatus = () => within(screen.getByRole("region", { name: "Editorial status" })).getByRole("status");
+
+/** What this browser keeps of the post, whatever visit wrote it. */
+const copies = () => Object.keys(window.localStorage).filter((key) => key.startsWith("devlogia-editor-p1")).map((key) => window.localStorage.getItem(key));
+
+describe("copies in the browser", () => {
+  const live = { ...draft, status: "PUBLISHED", publishedAt: "2026-07-01T00:00:00.000Z" } as const;
+  const open = () => render(<PostEditor user={editor} aiEnabled={false} initialPost={live} />);
+  const offer = () => screen.queryByText(/Unsaved changes from an earlier visit/);
+
+  it("stay until somebody decides, however often the page is opened and whatever is typed meanwhile", async () => {
+    serve(live);
+    const first = open();
+    expect(offer()).toBeNull();
+    type("Title", "Rescued words");
+    await pause(100);
+    first.unmount();
+
+    // Looking at the article and going away again changes nothing.
+    open().unmount();
+    const third = open();
+    expect(offer()).toBeVisible();
+    type("Summary", "Something else");
+    fireEvent.click(screen.getByRole("button", { name: "Update post" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(offer()).toBeVisible();
+    third.unmount();
+
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Restore changes" }));
+    expect(screen.getByLabelText("Title")).toHaveValue("Rescued words");
+    expect(offer()).toBeNull();
+    await waitFor(() => expect(copies()).toEqual([expect.stringContaining("Rescued words")]));
+  });
+
+  it("are not touched by another tab that saves", async () => {
+    serve(live);
+    open();
+    const other = JSON.stringify({ snapshot: { ...live, title: "Written in another tab" }, autosavedAt: new Date().toISOString() });
+    window.localStorage.setItem("devlogia-editor-p1::other", other);
+    type("Title", "Written here");
+    await pause(100);
+    expect(copies()).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Update post" }));
+    await waitFor(() => expect(copies()).toEqual([other]));
+  });
+
+  it("can be discarded for good", async () => {
+    serve(live);
+    const first = open();
+    type("Title", "Not worth it");
+    await pause(100);
+    first.unmount();
+    const second = open();
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    expect(copies()).toEqual([]);
+    second.unmount();
+    open();
+    expect(offer()).toBeNull();
+  });
+
+  it("asks before leaving only when the browser could not keep the text", async () => {
+    serve(live);
+    open();
+    const isAsked = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    expect(isAsked()).toBe(false);
+    type("Title", "Kept");
+    await pause(100);
+    expect(isAsked()).toBe(false);
+    window.localStorage.clear();
+    expect(isAsked()).toBe(true);
+  });
+});
+
+it("says that somebody was signed out, and leads back to the article", async () => {
+  serve(draft, () => Response.json({ error: "Unauthorized" }, { status: 401 }));
+  render(<PostEditor user={writer} aiEnabled={false} initialPost={draft} />);
+  type("Summary", "Something");
+  await pause(1600);
+  expect(saveStatus()).toHaveTextContent("You were signed out. Your changes are kept in this browser.");
+  expect(screen.getByRole("link", { name: "Sign in again" })).toHaveAttribute("href", "/admin/login?callbackUrl=%2Fadmin%2Fposts%2Fp1");
+});
+
 describe("saving", () => {
   it("saves drafts by itself and sends the version it started from", async () => {
     serve(draft);
@@ -87,7 +170,7 @@ describe("saving", () => {
       body: { title: "Hello again", revisionReason: "autosave", expectedUpdatedAt: draft.updatedAt },
     });
     expect(sent[0].body).not.toHaveProperty("publishedAt");
-    expect(window.localStorage.getItem("devlogia-editor-p1")).toBeNull();
+    expect(copies()).toEqual([]);
 
     type("Title", "Hello once more");
     await pause(1600);
@@ -103,11 +186,11 @@ describe("saving", () => {
     type("Title", "A half-finished thought");
     await pause(5000);
     expect(sent).toEqual([]);
-    expect(window.localStorage.getItem("devlogia-editor-p1")).toContain("half-finished");
+    expect(copies()).toEqual([expect.stringContaining("half-finished")]);
 
     fireEvent.click(screen.getByRole("button", { name: "Update post" }));
     await waitFor(() => expect(sent).toHaveLength(1));
-    await waitFor(() => expect(window.localStorage.getItem("devlogia-editor-p1")).toBeNull());
+    await waitFor(() => expect(copies()).toEqual([]));
   });
 
   it("keeps what was typed while a save was running", async () => {
@@ -150,11 +233,11 @@ describe("saving", () => {
     render(<PostEditor user={writer} aiEnabled={false} initialPost={draft} />);
     type("Summary", "Something");
     await pause(1600);
-    expect(screen.getByText(/Could not reach the server/)).toBeVisible();
+    expect(saveStatus()).toHaveTextContent(/Could not reach the server/);
     status = 400;
     await pause(15_100);
     expect(sent).toHaveLength(2);
-    expect(screen.getByText(/Summary is too long/)).toBeVisible();
+    expect(saveStatus()).toHaveTextContent(/Summary is too long/);
     await pause(60_000);
     expect(sent).toHaveLength(2);
   });

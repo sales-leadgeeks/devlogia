@@ -13,6 +13,8 @@ import { useMarkdownField } from "@/components/editor/hooks/useMarkdownField";
 import { followTitle, toEditorPost } from "@/components/editor/lib/document";
 import { LanguageFields } from "@/components/editor/LanguageFields";
 import { PreviewLink } from "@/components/editor/PreviewLink";
+import { RestoreNotice } from "@/components/editor/RestoreNotice";
+import { SaveProblem } from "@/components/editor/SaveProblem";
 import { SeoFields } from "@/components/editor/SeoFields";
 import { SeriesField } from "@/components/editor/SeriesField";
 import { TagsField } from "@/components/editor/TagsField";
@@ -23,7 +25,6 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { LocalTime } from "@/components/ui/local-time";
 import { Textarea } from "@/components/ui/textarea";
 import { RevisionHistory } from "@/components/workflow/revision-history";
 import { ScheduleField } from "@/components/workflow/schedule-field";
@@ -72,7 +73,7 @@ export function PostEditor({ kind = "post", initialPost, user, aiEnabled, newsEn
     [kind],
   );
   const [initialReason] = useState(() => readOnlyReason(kind, user, initialPost));
-  const draft = useEditorDraft({ kind, initialPost, isReadOnly: initialReason !== null, onCreated: openSaved });
+  const draft = useEditorDraft({ kind, initialPost, isReadOnly: initialReason !== null, onCreated: openSaved, onStatusChanged: router.refresh });
   const { post, saved, updateFields, persist } = draft;
   const author = { ...post, authorId: post.id ? post.authorId : user.id };
   const reason = post.id ? readOnlyReason(kind, user, { ...author, status: saved.status }) : null;
@@ -113,7 +114,7 @@ export function PostEditor({ kind = "post", initialPost, user, aiEnabled, newsEn
     setIsBusy(true);
     try {
       await fetchJson(`/api/admin/${kind}s/${post.id}`, { method: "DELETE", credentials: "include" });
-      draft.forgetLocalDraft();
+      draft.forgetLocalDrafts();
       toast.success(kind === "post" ? "Post deleted" : "Page deleted");
       router.push(`/admin/${kind}s`);
       router.refresh();
@@ -178,20 +179,7 @@ export function PostEditor({ kind = "post", initialPost, user, aiEnabled, newsEn
       {reason ? <p className="rounded-xl border border-border bg-muted/40 p-4 text-sm">{reason}</p> : null}
 
       {draft.pendingRestore ? (
-        <div className="rounded-xl border border-amber-500/50 bg-amber-500/10 p-4 text-sm">
-          <p className="font-medium">Unsaved changes from an earlier visit</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            This browser kept them <LocalTime value={draft.pendingRestore.autosavedAt} />. They were never saved.
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Button type="button" size="sm" onClick={draft.restoreLocalDraft}>
-              Restore changes
-            </Button>
-            <Button type="button" size="sm" variant="outline" onClick={draft.discardLocalDraft}>
-              Discard
-            </Button>
-          </div>
-        </div>
+        <RestoreNotice savedAt={draft.pendingRestore.savedAt} onRestore={draft.restoreLocalDraft} onDiscard={draft.discardLocalDraft} />
       ) : null}
 
       {draft.conflict ? (
@@ -251,7 +239,8 @@ export function PostEditor({ kind = "post", initialPost, user, aiEnabled, newsEn
             {isLive ? (
               <ScheduleField
                 label="Published at"
-                hint="The date readers see. It cannot be in the future."
+                showsPublicDate
+                hint="It cannot be in the future."
                 value={post.publishedAt}
                 onChange={(publishedAt) => updateFields({ publishedAt })}
               />
@@ -279,13 +268,15 @@ export function PostEditor({ kind = "post", initialPost, user, aiEnabled, newsEn
               kind={kind}
               id={post.id}
               version={saved.updatedAt}
-              currentContent={post.contentMdx}
+              current={post}
               canRestore={reason === null}
               onRestore={restoreRevision}
             />
           ) : null}
         </aside>
       </div>
+
+      <SaveProblem saveState={draft.saveState} path={`/admin/${kind}s/${post.id ?? "new"}`} />
 
       {isDeleteOpen ? (
         <ConfirmDialog

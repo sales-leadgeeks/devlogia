@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { changedFields, EDITABLE_FIELDS, type EditableField } from "@/components/editor/lib/document";
+import { CONFLICT_ID } from "@/components/editor/SaveProblem";
 import type { EditorConflict, EditorPost } from "@/components/editor/types";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -34,7 +35,7 @@ export function ConflictNotice({ kind, conflict, base, mine, onResolve }: Confli
   const myChanges = changedFields(kind, mine, base);
 
   return (
-    <div role="alert" className="rounded-xl border border-red-500/50 bg-red-500/10 p-4 text-sm">
+    <div id={CONFLICT_ID} role="alert" tabIndex={-1} className="scroll-mt-20 rounded-xl border border-red-500/50 bg-red-500/10 p-4 text-sm">
       <p className="font-medium">Somebody else changed this {kind}</p>
       <p className="mt-1 text-xs text-muted-foreground">
         Their version was saved <LocalTime value={theirs.updatedAt ?? ""} />. Yours is still here and has not been saved.

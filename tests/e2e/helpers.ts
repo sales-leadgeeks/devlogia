@@ -25,12 +25,17 @@ export function uniquePostName(prefix: string) {
   return `${prefix} ${Date.now()}`;
 }
 
-export async function loginAs(page: Page, credentials: Credentials) {
-  await page.context().clearCookies();
-  await page.goto("/admin/login");
+/** Fills in the sign-in page that is open. */
+export async function fillLogin(page: Page, credentials: Credentials = { email: SUPERADMIN_EMAIL, password: SUPERADMIN_PASSWORD }) {
   await page.getByLabel("Email").fill(credentials.email);
   await page.getByLabel("Password").fill(credentials.password);
   await page.getByRole("button", { name: /sign in/i }).click();
+}
+
+export async function loginAs(page: Page, credentials: Credentials) {
+  await page.context().clearCookies();
+  await page.goto("/admin/login");
+  await fillLogin(page, credentials);
   await expect(page).toHaveURL(/\/admin\/dashboard/);
 }
 
