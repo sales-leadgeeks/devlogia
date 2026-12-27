@@ -14,7 +14,6 @@ const PRIVATE = [
   "/api/analytics",
   "/api/auth/session",
   "/api/bookmarks",
-  "/api/feed/personal",
   "/api/health",
   "/api/posts/search?q=ai",
 ];

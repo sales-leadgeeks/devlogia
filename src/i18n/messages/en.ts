@@ -130,7 +130,6 @@ export const en = {
   "post.copyFailed": "Your browser does not allow copying. The address bar has the link.",
   "post.shareOn": "Share on {service}",
   "post.related": "Related articles",
-  "post.recommended": "Based on what you read",
   "post.save": "Save article",
   "post.saved": "Saved",
   "post.unsave": ", remove “{title}” from your reading list",

@@ -18,7 +18,7 @@ export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
 export const AVAILABLE_SCOPES: Array<{ scope: ApiKeyScope; label: string; description: string }> = [
   { scope: "posts:read", label: "Read Posts", description: "Access published posts and content via API" },
   { scope: "posts:write", label: "Write Posts", description: "Create and edit posts & drafts" },
-  { scope: "analytics:read", label: "Read Analytics", description: "Access analytics, visits, and reader insights" },
+  { scope: "analytics:read", label: "Read Analytics", description: "Page views, referrers and reading depth" },
   { scope: "federation:sync", label: "Federation Sync", description: "Publish and sync posts with federation network" },
   { scope: "ai:use", label: "AI Assistant", description: "Access AI writer, translator, and summarizer tools" },
   { scope: "webhooks:trigger", label: "Webhooks", description: "Refresh cached pages and replay webhook deliveries" },

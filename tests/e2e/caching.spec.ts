@@ -22,8 +22,8 @@ test("cached pages show every change at once", async ({ page }) => {
   for (const path of [url, url, `/blog/tags/${tag}`, "/blog", "/"]) {
     expect(await text(path), path).toContain(title);
   }
-  const cached = await page.request.get(url);
-  expect(cached.headers()["x-nextjs-cache"]).toBe("HIT");
+  // Another test that publishes something at this moment empties the cache for everybody.
+  await expect.poll(async () => (await page.request.get(url)).headers()["x-nextjs-cache"]).toBe("HIT");
 
   await save({ title: `${title} Edited`, contentMdx: "Second text." });
   expect(await text(url)).toContain("Second text.");

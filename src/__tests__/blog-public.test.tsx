@@ -53,7 +53,6 @@ vi.mock("@/components/feedback-form", () => ({ FeedbackForm: () => null }));
 vi.mock("@/components/blog/comment-section", () => ({ CommentSection: () => null }));
 vi.mock("@/components/blog/post-reactions", () => ({ PostReactions: () => null }));
 vi.mock("@/components/blog/bookmark-button", () => ({ BookmarkButton: () => null }));
-vi.mock("@/components/personalization/PersonalizedFeedSection", () => ({ PersonalizedFeedSection: () => null }));
 
 beforeEach(() => {
   queries.listPosts.mockResolvedValue({ posts: [main, related], total: 2, pageCount: 1 });

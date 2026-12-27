@@ -14,7 +14,6 @@ import { TableOfContents } from "@/components/blog/table-of-contents";
 import { FeedbackForm } from "@/components/feedback-form";
 import { JsonLd } from "@/components/json-ld";
 import { KeyHighlights } from "@/components/personalization/KeyHighlights";
-import { PersonalizedFeedSection } from "@/components/personalization/PersonalizedFeedSection";
 import { PostShareSection } from "@/components/post-share-section";
 import { RelatedPosts } from "@/components/related-posts";
 import { getLocale, getTranslator } from "@/i18n/server";
@@ -190,7 +189,7 @@ export default async function BlogPostPage({ params }: PageProps) {
             </section>
           ) : null}
           <PostReactions postId={post.id} />
-          <FeedbackForm slug={post.slug} />
+          <FeedbackForm postId={post.id} />
           <CommentSection postId={post.id} canNotify={isEmailEnabled()} />
         </div>
 
@@ -209,7 +208,6 @@ export default async function BlogPostPage({ params }: PageProps) {
 
       <div className="mx-auto mt-14 max-w-6xl space-y-12">
         <RelatedPosts t={t} posts={related} />
-        <PersonalizedFeedSection contextPostId={post.id} excludeIds={related.map(({ id }) => id)} />
       </div>
       <JsonLd
         id="blogposting-jsonld"

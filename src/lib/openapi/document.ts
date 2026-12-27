@@ -75,43 +75,28 @@ const PageSchema = registry.register(
     .openapi({ title: "PublicPage" }),
 );
 
-const AnalyticsTrafficPoint = registry.register(
-  "TrafficPoint",
-  z
-    .object({
-      month: z.string().openapi({ example: "2024-06" }),
-      views: z.number().int().nonnegative().openapi({ example: 1200 }),
-    })
-    .openapi({ description: "Monthly view summary." }),
-);
+const count = z.number().int().nonnegative();
+
+const AnalyticsTotals = z.object({
+  views: count,
+  visitors: count.openapi({ description: "Different people per day, added up over the days." }),
+  articleViews: count,
+  finishedRate: z.number().min(0).max(1).nullable().openapi({ description: "Part of the visits to articles that reached the end." }),
+  averageSeconds: z.number().nonnegative().nullable(),
+});
 
 const AnalyticsResponse = registry.register(
   "AnalyticsResponse",
   z.object({
-    posts: z.object({
-      drafts: z.number().int().nonnegative(),
-      published: z.number().int().nonnegative(),
-      scheduled: z.number().int().nonnegative(),
-      views: z.number().int().nonnegative(),
-    }),
-    pages: z.object({ total: z.number().int().nonnegative(), published: z.number().int().nonnegative() }),
-    users: z.object({ total: z.number().int().nonnegative(), active: z.number().int().nonnegative(), inactive: z.number().int().nonnegative() }),
-    tags: z.object({
-      total: z.number().int().nonnegative(),
-      top: z
-        .array(
-          z.object({
-            tag: z.string(),
-            count: z.number().int().nonnegative(),
-          }),
-        )
-        .openapi({ description: "Top tags with usage frequency." }),
-    }),
-    traffic: z.object({
-      timeframe: z.string().openapi({ example: "6 months" }),
-      points: z.array(AnalyticsTrafficPoint),
-    }),
-    generatedAt: z.string().datetime(),
+    days: count.openapi({ example: 30 }),
+    totals: AnalyticsTotals,
+    previous: AnalyticsTotals.openapi({ description: "The same number of days before." }),
+    hasPrevious: z.boolean(),
+    byDay: z.array(z.object({ day: z.string().openapi({ example: "2026-12-26" }), views: count, visitors: count })),
+    pages: z.array(
+      AnalyticsTotals.extend({ path: z.string().openapi({ example: "/blog/hello" }), postId: z.string().nullable(), title: z.string().nullable() }),
+    ),
+    referrers: z.array(z.object({ referrer: z.string().openapi({ example: "google.com" }), views: count })),
   }),
 );
 
@@ -224,11 +209,12 @@ registerPath({
   method: "get",
   path: "/api/analytics",
   tags: ["Analytics"],
-  summary: "Content analytics overview",
-  security: [{ CookieAuth: [] }],
+  summary: "Visits, reading and referrers",
+  security: [{ CookieAuth: [] }, { ApiKeyAuth: [] }],
+  request: { query: z.object({ days: z.enum(["7", "30", "90", "365"]).default("30") }) },
   responses: {
     200: {
-      description: "Aggregated metrics for authenticated admins.",
+      description: "The numbers of the last days, for people who may see analytics and for keys with the scope analytics:read.",
       content: { "application/json": { schema: AnalyticsResponse } },
     },
     401: { description: "Not authenticated", content: { "application/json": { schema: ErrorResponse } } },

@@ -122,7 +122,6 @@ export const id: Messages = {
   "post.copyFailed": "Peramban Anda tidak mengizinkan penyalinan. Tautannya ada di bilah alamat.",
   "post.shareOn": "Bagikan di {service}",
   "post.related": "Artikel terkait",
-  "post.recommended": "Berdasarkan yang Anda baca",
   "post.save": "Simpan artikel",
   "post.saved": "Tersimpan",
   "post.unsave": ", hapus “{title}” dari daftar bacaan Anda",

@@ -180,13 +180,9 @@ test("visual smoke screenshots", async ({ page }, testInfo) => {
 
   await page.goto("/admin/analytics");
   await expect(
-    page.getByRole("heading", { name: /analytics overview/i }),
+    page.getByRole("heading", { level: 1, name: "Analytics" }),
   ).toBeVisible();
-  await expect(
-    page
-      .getByTestId("analytics-dashboard")
-      .or(page.getByTestId("analytics-error")),
-  ).toBeVisible();
+  await expect(page.getByRole("img", { name: /page views per day/i })).toBeVisible();
   await attachScreenshot(page, testInfo, "admin-analytics");
 
   await page.setViewportSize({ width: 390, height: 844 });

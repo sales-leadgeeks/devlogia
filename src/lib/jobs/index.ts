@@ -6,6 +6,7 @@ import { isDue, runJob, type Job, type JobOutcome } from "@/lib/jobs/runner";
 import { advanceAnnouncements, sendDigests, syncSubscribers } from "@/lib/newsletter/sending";
 import { processOutbox } from "@/lib/outbox";
 import { prisma } from "@/lib/prisma";
+import { updateStatistics } from "@/lib/statistics/rollup";
 
 /**
  * Everything the site does on a schedule. One scheduler calls `/api/cron/run` every five minutes,
@@ -53,6 +54,11 @@ export const JOBS = {
       applyContentEffects(effects);
       return { continued, removed };
     },
+  },
+  statistics: {
+    description: "Adds up visits per day",
+    everyMinutes: 30,
+    run: async () => ({ days: await updateStatistics() }),
   },
 } as const satisfies Record<string, Job>;
 

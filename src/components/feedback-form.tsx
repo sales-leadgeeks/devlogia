@@ -10,7 +10,7 @@ import { sendJson } from "@/lib/client/fetch-json";
 import { useAction } from "@/lib/hooks/use-action";
 
 /** A note to the author that is not published. */
-export function FeedbackForm({ slug }: { readonly slug: string }) {
+export function FeedbackForm({ postId }: { readonly postId: string }) {
   const t = useTranslator();
   const [message, setMessage] = useState("");
   const [isSent, setIsSent] = useState(false);
@@ -19,8 +19,7 @@ export function FeedbackForm({ slug }: { readonly slug: string }) {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setIsSent(false);
-    const payload = { slug, message: message.trim() };
-    if (await run(() => sendJson("POST", "/api/telemetry", { event: "feedback", payload }))) {
+    if (await run(() => sendJson("POST", `/api/posts/${postId}/feedback`, { message, locale: t.locale }))) {
       setMessage("");
       setIsSent(true);
     }

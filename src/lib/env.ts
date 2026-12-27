@@ -79,7 +79,6 @@ export const ENV_SCHEMA = {
   AI_COST_BUDGET_MONTH_USD: number({ min: 0, integer: false }),
   AI_MAX_TOKENS: number(),
   AI_TEMPERATURE: number({ min: 0, max: 2, integer: false }),
-  ANALYTICS_TTL_DAYS: number(),
   ANALYTICS_PROVIDER: oneOf("plausible", "umami", "none"),
   ANALYTICS_SCRIPT_URL: web,
   TENANT_MODE: oneOf("single", "multi"),

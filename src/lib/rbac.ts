@@ -70,12 +70,10 @@ const PERMISSIONS = {
   "user:delete": { any: OWNER },
 
   "audit:view": { any: USER_MANAGERS },
-  "analytics:view": { any: ["superadmin", "tenantAdmin", "viewer"] },
-  "insights:view": { any: [...MANAGERS, "viewer"] },
+  "analytics:view": { any: [...EDITORIAL, "viewer"] },
   "topic:view": { any: EDITORIAL },
   "metrics:view": { any: OWNER },
   "settings:manage": { any: OWNER },
-  "privacy:manage": { any: OWNER },
   "content:export": { any: ADMINS },
   "content:import": { any: ADMINS },
 

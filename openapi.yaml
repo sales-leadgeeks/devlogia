@@ -130,117 +130,165 @@ components:
         - updatedAt
         - url
       title: PublicPage
-    TrafficPoint:
-      type: object
-      properties:
-        month:
-          type: string
-          example: 2024-06
-        views:
-          type: integer
-          minimum: 0
-          example: 1200
-      required:
-        - month
-        - views
-      description: Monthly view summary.
     AnalyticsResponse:
       type: object
       properties:
-        posts:
+        days:
+          type: integer
+          minimum: 0
+          example: 30
+        totals:
           type: object
           properties:
-            drafts:
-              type: integer
-              minimum: 0
-            published:
-              type: integer
-              minimum: 0
-            scheduled:
-              type: integer
-              minimum: 0
             views:
               type: integer
               minimum: 0
+            visitors:
+              type: integer
+              minimum: 0
+              description: Different people per day, added up over the days.
+            articleViews:
+              type: integer
+              minimum: 0
+            finishedRate:
+              type:
+                - number
+                - "null"
+              minimum: 0
+              maximum: 1
+              description: Part of the visits to articles that reached the end.
+            averageSeconds:
+              type:
+                - number
+                - "null"
+              minimum: 0
           required:
-            - drafts
-            - published
-            - scheduled
             - views
+            - visitors
+            - articleViews
+            - finishedRate
+            - averageSeconds
+        previous:
+          type: object
+          properties:
+            views:
+              type: integer
+              minimum: 0
+            visitors:
+              type: integer
+              minimum: 0
+              description: Different people per day, added up over the days.
+            articleViews:
+              type: integer
+              minimum: 0
+            finishedRate:
+              type:
+                - number
+                - "null"
+              minimum: 0
+              maximum: 1
+              description: Part of the visits to articles that reached the end.
+            averageSeconds:
+              type:
+                - number
+                - "null"
+              minimum: 0
+          required:
+            - views
+            - visitors
+            - articleViews
+            - finishedRate
+            - averageSeconds
+          description: The same number of days before.
+        hasPrevious:
+          type: boolean
+        byDay:
+          type: array
+          items:
+            type: object
+            properties:
+              day:
+                type: string
+                example: 2026-12-26
+              views:
+                type: integer
+                minimum: 0
+              visitors:
+                type: integer
+                minimum: 0
+            required:
+              - day
+              - views
+              - visitors
         pages:
-          type: object
-          properties:
-            total:
-              type: integer
-              minimum: 0
-            published:
-              type: integer
-              minimum: 0
-          required:
-            - total
-            - published
-        users:
-          type: object
-          properties:
-            total:
-              type: integer
-              minimum: 0
-            active:
-              type: integer
-              minimum: 0
-            inactive:
-              type: integer
-              minimum: 0
-          required:
-            - total
-            - active
-            - inactive
-        tags:
-          type: object
-          properties:
-            total:
-              type: integer
-              minimum: 0
-            top:
-              type: array
-              items:
-                type: object
-                properties:
-                  tag:
-                    type: string
-                  count:
-                    type: integer
-                    minimum: 0
-                required:
-                  - tag
-                  - count
-              description: Top tags with usage frequency.
-          required:
-            - total
-            - top
-        traffic:
-          type: object
-          properties:
-            timeframe:
-              type: string
-              example: 6 months
-            points:
-              type: array
-              items:
-                $ref: "#/components/schemas/TrafficPoint"
-          required:
-            - timeframe
-            - points
-        generatedAt:
-          type: string
-          format: date-time
+          type: array
+          items:
+            type: object
+            properties:
+              views:
+                type: integer
+                minimum: 0
+              visitors:
+                type: integer
+                minimum: 0
+                description: Different people per day, added up over the days.
+              articleViews:
+                type: integer
+                minimum: 0
+              finishedRate:
+                type:
+                  - number
+                  - "null"
+                minimum: 0
+                maximum: 1
+                description: Part of the visits to articles that reached the end.
+              averageSeconds:
+                type:
+                  - number
+                  - "null"
+                minimum: 0
+              path:
+                type: string
+                example: /blog/hello
+              postId:
+                type:
+                  - string
+                  - "null"
+              title:
+                type:
+                  - string
+                  - "null"
+            required:
+              - views
+              - visitors
+              - articleViews
+              - finishedRate
+              - averageSeconds
+              - path
+              - postId
+              - title
+        referrers:
+          type: array
+          items:
+            type: object
+            properties:
+              referrer:
+                type: string
+                example: google.com
+              views:
+                type: integer
+                minimum: 0
+            required:
+              - referrer
+              - views
       required:
-        - posts
+        - days
+        - totals
+        - previous
+        - hasPrevious
+        - byDay
         - pages
-        - users
-        - tags
-        - traffic
-        - generatedAt
+        - referrers
     UploadFile:
       type: object
       properties:
@@ -396,12 +444,25 @@ paths:
     get:
       tags:
         - Analytics
-      summary: Content analytics overview
+      summary: Visits, reading and referrers
       security:
         - CookieAuth: []
+        - ApiKeyAuth: []
+      parameters:
+        - schema:
+            type: string
+            enum:
+              - "7"
+              - "30"
+              - "90"
+              - "365"
+            default: "30"
+          required: false
+          name: days
+          in: query
       responses:
         "200":
-          description: Aggregated metrics for authenticated admins.
+          description: The numbers of the last days, for people who may see analytics and for keys with the scope analytics:read.
           content:
             application/json:
               schema:

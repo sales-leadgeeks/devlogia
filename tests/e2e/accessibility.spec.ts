@@ -37,7 +37,7 @@ const PUBLIC_PAGES = [
 ];
 const CONSOLE_PAGES = [
   "dashboard", "posts", "posts/new", "reviews", "series", "pages", "pages/new", "comments", "media", "analytics",
-  "insights", "insights/ai", "topics", "newsletter", "system", "import", "users", "audit", "api-keys", "webhooks", "workspaces", "federation", "settings",
+  "feedback", "topics", "newsletter", "system", "import", "users", "audit", "api-keys", "webhooks", "workspaces", "federation", "settings",
   "account", "ai/extensions", "marketplace/revenue", "no-such-page",
 ].map((path) => `/admin/${path}`);
 
@@ -50,7 +50,7 @@ const VARIANTS = [
 const THIRD_PARTY = ".swagger-ui";
 
 async function problemsOn(page: Page) {
-  const { violations } = await new AxeBuilder({ page }).withTags(TAGS).exclude(THIRD_PARTY).analyze();
+  const { violations } = await new AxeBuilder({ page }).options({ resultTypes: ["violations"] }).withTags(TAGS).exclude(THIRD_PARTY).analyze();
   // Swagger UI also has a <main>, which counts against the page around it.
   const relevant = page.url().endsWith("/playground") ? violations.filter(({ id }) => !id.startsWith("landmark-")) : violations;
   return relevant.flatMap(({ id, nodes }) => nodes.map(({ html }) => `${new URL(page.url()).pathname}: ${id}: ${html.slice(0, 160)}`));
@@ -61,7 +61,7 @@ for (const { name, width, colorScheme } of VARIANTS) {
     // Animations would be caught half way, with colors nobody sees.
     test.use({ viewport: { width, height: 900 }, colorScheme, contextOptions: { reducedMotion: "reduce" } });
 
-    const check = async (page: Page, paths: readonly string[]) => {
+    const checkOneByOne = async (page: Page, paths: readonly string[]) => {
       const problems: string[] = [];
       for (const path of paths) {
         await page.goto(path);
@@ -72,7 +72,14 @@ for (const { name, width, colorScheme } of VARIANTS) {
           problems.push(`${path}: ${overflow}px wider than the screen`);
         }
       }
-      expect(problems).toEqual([]);
+      return problems;
+    };
+
+    /** Several tabs share the work, because most of the time goes into waiting for pages. */
+    const check = async (page: Page, paths: readonly string[]) => {
+      const tabs = [page, await page.context().newPage(), await page.context().newPage()];
+      const results = await Promise.all(tabs.map((tab, lane) => checkOneByOne(tab, paths.filter((_, index) => index % tabs.length === lane))));
+      expect(results.flat()).toEqual([]);
     };
 
     test("public pages have no accessibility problems", async ({ page }) => check(page, PUBLIC_PAGES));

@@ -47,9 +47,12 @@ test("old addresses of filtered lists still work", async ({ page }) => {
 test("the search palette works with the keyboard alone", async ({ page }) => {
   await page.goto("/blog");
   await expect(page.getByRole("link", { name: "Older" })).toBeVisible();
-  await page.keyboard.press("Control+k");
   const input = page.getByRole("combobox", { name: "Search articles and pages" });
-  await expect(input).toBeFocused();
+  // The page is readable before its scripts listen to keys, so a first press can come too early.
+  await expect(async () => {
+    await page.keyboard.press("Control+k");
+    await expect(input).toBeFocused({ timeout: 1_000 });
+  }).toPass();
   // Visitors have no use for links into the console.
   await expect(page.getByRole("dialog").getByRole("option", { name: /Posts|Settings|Admin/ })).toHaveCount(0);
 

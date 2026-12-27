@@ -28,7 +28,7 @@ export const ADMIN_NAVIGATION: readonly AdminNavGroup[] = [
     label: "Readers",
     entries: [
       { href: "/admin/analytics", label: "Analytics", action: "analytics:view" },
-      { href: "/admin/insights", label: "Insights", action: "insights:view" },
+      { href: "/admin/feedback", label: "Notes", action: "comment:view" },
       { href: "/admin/topics", label: "Topics", action: "topic:view" },
       { href: "/admin/newsletter", label: "Newsletter", action: "newsletter:view" },
     ],

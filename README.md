@@ -25,9 +25,9 @@ The production release scope is the CMS/blog experience:
 - **Text-to-Speech (TTS) Audio Article Player**: Clean narration prose extraction, estimated reading duration, chapter generation, and glassmorphic Web Speech API player with playback speed controls (`0.75x`–`2.0x`) and animated audio waves (`/api/tts` & `<AudioArticlePlayer />`).
 - **Editorial Approval Pipeline**: Structured multi-tier editorial approval workflow (`DRAFT` → `IN_REVIEW` → `CHANGES_REQUESTED` → `APPROVED` → `PUBLISHED` / `SCHEDULED`) with review queue dashboard (`/admin/reviews` & `/api/admin/posts/[id]/review`).
 - **API Key & Access Token Manager**: Environment API key loading (`DEVPORTAL_SANDBOX_API_KEY`, `FEDERATION_API_KEY`, `DEVLOGIA_SDK_TOKEN`, `API_KEYS`), cryptographically secure scoped token issuance (`devlogia_sk_...`), scope validation, and Admin Console UI (`/admin/api-keys` & `/api/admin/api-keys`). Managed keys are stored in MySQL as SHA-256 hashes; the plaintext secret is shown once at issue time.
-- Admin authentication, dashboard, RBAC, posts, pages, revisions, scheduled publishing, media, users, audit log, settings, and analytics.
+- Admin authentication, dashboard, RBAC, posts, pages, revisions, scheduled publishing, media, users, audit log, settings, and analytics from real visits (no cookies, no stored addresses).
 - MDX editing with autosave, local recovery, preview, AI-assist controls, cover media, and tags.
-- RSS, sitemap, Open Graph images, structured data, health/readiness endpoints, rate limiting, telemetry, and webhook revalidation.
+- RSS, sitemap, Open Graph images, structured data, health/readiness endpoints, rate limiting, and webhook revalidation.
 - OpenAPI output and a beta developer portal/SDK foundation.
 
 The checked-in beta SDK exports `DevlogiaSDK` with `feed`, `insights`, `federation`, `auth`, and `ai` modules, plus standalone webhook signature verification. Build it locally with `pnpm sdk:build`. Treat SDK methods that target beta platform routes as preview APIs and verify their corresponding route exists in the deployment before integrating.
@@ -152,7 +152,7 @@ devlogia/
 ├── scripts/              Database, deploy, reporting, and maintenance commands
 ├── src/app/              App Router pages and API route handlers
 ├── src/components/       Public, admin, editor, and developer-portal UI
-├── src/lib/              Auth, CMS, security, AI translation, TTS, telemetry, and domain helpers
+├── src/lib/              Auth, CMS, security, AI translation, TTS, visit statistics, and domain helpers
 ├── tests/e2e/            Playwright browser tests
 └── openapi.yaml          OpenAPI snapshot of the curated public spec
 ```
@@ -170,7 +170,7 @@ Public routes:
 Admin routes:
 
 - `/admin/dashboard`, `/admin/posts`, `/admin/reviews`, `/admin/api-keys`, `/admin/pages`, `/admin/media`, `/admin/users`, and `/admin/audit`
-- `/admin/analytics`, `/admin/insights`, `/admin/topics`, and `/admin/settings`
+- `/admin/analytics`, `/admin/feedback`, `/admin/topics`, and `/admin/settings`
 - `/admin/workspaces`, `/admin/federation`, `/admin/marketplace/revenue`, and `/admin/ai/extensions` (beta)
 
 Operational/API routes:

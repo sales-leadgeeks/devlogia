@@ -16,6 +16,7 @@
   --color-ring: hsl(var(--ring));
   --color-input: hsl(var(--border));
   --color-destructive: hsl(var(--destructive));
+  --color-chart-1: var(--chart-1);
 }
 
 :root {
@@ -38,6 +39,8 @@
   --success: 164 71% 32%;
   --destructive: 0 74% 40%;
   --shadow-color: 222 47% 10%;
+  /* Checked for contrast and color blindness on both backgrounds. */
+  --chart-1: #257de0;
   --font-sans:
     "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue",
     Arial, sans-serif;
@@ -66,6 +69,7 @@
   --success: 160 70% 46%;
   --destructive: 0 91% 77%;
   --shadow-color: 224 80% 2%;
+  --chart-1: #338ced;
 }
 
 html,

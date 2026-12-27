@@ -8,7 +8,6 @@ import { GET as getReactions, POST as react } from "@/app/api/posts/[id]/reactio
 import { GET as search } from "@/app/api/posts/search/route";
 import { GET as listPosts } from "@/app/api/posts/route";
 import { POST as subscribe } from "@/app/api/subscribe/route";
-import { POST as track } from "@/app/api/telemetry/route";
 import { GET as narration } from "@/app/api/tts/route";
 import { POST as revalidate } from "@/app/api/webhooks/revalidate/route";
 
@@ -95,16 +94,6 @@ describe("bookmarks", () => {
     expect((await call(toggleBookmark, { body: { postId: "anything" } })).body).toEqual({ bookmarked: true, guest: true });
     expect((await call(listBookmarks)).body).toEqual({ bookmarks: [] });
     expect((await call(toggleBookmark, { body: {} })).status).toBe(400);
-  });
-});
-
-describe("telemetry", () => {
-  test("stores known events and rejects arbitrary data", async () => {
-    const page = unique("/blog");
-    expect((await call(track, { body: { event: "page-view", payload: { page } } })).status).toBe(202);
-    expect((await call(track, { body: { event: "user:delete", payload: {} } })).status).toBe(400);
-    expect((await call(track, { body: { event: "page-view", payload: { nested: { a: 1 } } } })).status).toBe(400);
-    expect((await call(track, { body: { event: "feedback", payload: { m: "x".repeat(9000) } } })).status).toBe(413);
   });
 });
 

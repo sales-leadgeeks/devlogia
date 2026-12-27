@@ -380,6 +380,9 @@ model Post {
   /// Where it was imported from, so that a repeated import does not create it twice.
   importKey String? @unique @db.VarChar(191)
 
+  pageViews PageView[]
+  feedback  ReaderFeedback[]
+
   @@index([status, publishedAt, id])
   @@index([updatedAt, id])
   @@index([status, updatedAt])
@@ -1281,4 +1284,65 @@ model ImportFile {
   publicUrl String?   @db.VarChar(2048)
 
   @@unique([jobId, key])
+}
+
+/// One visit to one page. No IP address, no cookie, no account.
+model PageView {
+  /// Made by the browser, so that it can say later how far the visitor got.
+  id        String   @id @db.VarChar(36)
+  /// Without the language.
+  path      String   @db.VarChar(191)
+  postId    String?  @db.VarChar(191)
+  post      Post?    @relation(fields: [postId], references: [id], onDelete: SetNull)
+  /// Tells visitors of one day apart. Made with a secret that is thrown away at midnight.
+  visitor   String   @db.Char(22)
+  /// The host name of the site a visitor came from.
+  referrer  String?  @db.VarChar(120)
+  /// How much of the article was seen, in percent.
+  depth     Int      @default(0)
+  /// While the page was visible.
+  seconds   Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([postId, createdAt])
+}
+
+/// The numbers of one day and one page. They stay when the single visits are deleted.
+model PageStat {
+  day      DateTime @db.Date
+  /// Empty for the whole site.
+  path     String   @db.VarChar(191)
+  /// Not a relation: the numbers stay when the post is deleted.
+  postId   String?  @db.VarChar(191)
+  views    Int
+  visitors Int
+  /// Visits that reached the end of an article.
+  finished Int
+  seconds  Int
+
+  @@id([day, path])
+  @@index([path, day])
+  @@index([postId, day])
+}
+
+model ReferrerStat {
+  day      DateTime @db.Date
+  referrer String   @db.VarChar(120)
+  views    Int
+
+  @@id([day, referrer])
+}
+
+/// A private note from a reader to the author of an article.
+model ReaderFeedback {
+  id        String   @id @default(cuid()) @db.VarChar(191)
+  postId    String   @db.VarChar(191)
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  message   String   @db.Text
+  locale    String   @db.VarChar(10)
+  createdAt DateTime @default(now())
+
+  @@index([createdAt, id])
+  @@index([postId, createdAt])
 }

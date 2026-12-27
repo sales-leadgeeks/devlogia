@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
 
+import { VisitCounter } from "@/components/site/VisitCounter";
 import { VisitStatistics } from "@/components/site/VisitStatistics";
 import { JsonLd } from "@/components/json-ld";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { CommandPalette } from "@/components/navigation/CommandPalette";
-import { TelemetryProvider } from "@/components/telemetry-provider";
 import type { Translator } from "@/i18n/translate";
 import { isBetaModuleEnabled } from "@/lib/feature-flags";
 import { buildOrganizationJsonLd } from "@/lib/seo";
@@ -31,7 +31,7 @@ export function PublicShell({ t, children }: PublicShellProps) {
   ];
 
   return (
-    <TelemetryProvider page="public">
+    <>
       <CommandPalette links={paletteLinks} />
       <div className="flex min-h-screen w-full flex-col">
         <SiteHeader t={t} links={links} />
@@ -40,8 +40,9 @@ export function PublicShell({ t, children }: PublicShellProps) {
         </main>
         <SiteFooter t={t} />
         <JsonLd id="organization-jsonld" data={buildOrganizationJsonLd()} />
+        <VisitCounter />
         <VisitStatistics />
       </div>
-    </TelemetryProvider>
+    </>
   );
 }

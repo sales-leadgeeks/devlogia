@@ -124,12 +124,13 @@ Server-side uploads use a secret key and bypass RLS; client-side previews rely o
   - API routes default to `s-maxage=60, stale-while-revalidate=300`.
 - Home (`/`) revalidates every 120 s; published posts revalidate every 60 s.
 
-## 🧪 UX Telemetry & Feedback
+## Visit statistics
 
-- Client-side telemetry (scroll depth, session duration, layout variant) is captured by `TelemetryProvider` and POSTed to `/api/telemetry` using `sendBeacon`.
-- Telemetry events are logged and stored in `AuditLog` rows (`action = telemetry:*`) when MySQL is available, making them queryable for dashboards.
-- The `devlogia-post-layout-variant` experiment splits readers between control and “immersion” variants; `PostShareSection` adjusts CTA placement accordingly.
-- A lightweight feedback widget on blog posts sends free-text responses to `/api/telemetry` (`event: "feedback"`). Monitor these via `SELECT * FROM AuditLog WHERE action LIKE 'telemetry:%' ORDER BY createdAt DESC`.
+- `VisitCounter` reports every public page view to `/api/visits`, and later how far somebody read and how long the page was visible. No cookie and no address is stored. `PageView.visitor` is a code made with a random secret that is replaced every day.
+- Not counted: programs that name themselves, people who are signed in, and browsers that send `DNT` or `Sec-GPC`.
+- The job `statistics` adds up `PageView` per day into `PageStat` and `ReferrerStat`. The analytics page does the same when its numbers are older than a minute, so it is right without a scheduler. The daily numbers stay when single visits are deleted.
+- `/admin/analytics` shows the numbers and exports them as CSV. Writers see the numbers of their own posts.
+- Notes that readers send below an article are private. They are in `ReaderFeedback` and at `/admin/feedback`.
 
 ## 🔁 Data Migration Aids
 

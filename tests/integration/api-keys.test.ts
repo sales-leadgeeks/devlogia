@@ -102,7 +102,6 @@ describe("environment keys", () => {
 describe("issuing", () => {
   test.each([
     ["admin", "admin:full"],
-    ["admin", "analytics:read"],
   ] as Array<[Role, ApiKeyScope]>)("%s cannot grant %s", async (role, scope) => {
     const { response } = await issueAs(role, { scopes: ["posts:read", scope] });
     expect(response).toMatchObject({ status: 403, body: { error: `Your role cannot grant: ${scope}` } });

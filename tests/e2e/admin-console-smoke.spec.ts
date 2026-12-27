@@ -47,6 +47,6 @@ test.describe("admin console smoke", () => {
     expect(await page.content()).not.toContain(environmentKey);
 
     await page.goto("/admin/settings");
-    await expect(page.getByRole("heading", { name: "AI Privacy", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Contact form", exact: true })).toBeVisible();
   });
 });

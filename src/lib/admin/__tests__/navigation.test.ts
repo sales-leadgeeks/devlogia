@@ -8,7 +8,7 @@ import type { Role } from "@/lib/rbac";
 const PAGES = path.resolve("src/app/admin/(console)/(overview)");
 const entries = ADMIN_NAVIGATION.flatMap(({ entries }) => entries);
 /** Reached from another page, not from the navigation. */
-const LINKED_ELSEWHERE = ["/admin/account", "/admin/insights/ai"];
+const LINKED_ELSEWHERE = ["/admin/account"];
 
 const linksOf = (role: Role) =>
   adminNavigationFor({ id: "u1", role, isActive: true }).flatMap(({ items }) => items.map(({ href }) => href));
@@ -32,8 +32,8 @@ describe("console navigation", () => {
   test("shows people only what they can open", () => {
     vi.stubEnv("BETA_MODULES", "");
     vi.stubEnv("NODE_ENV", "production");
-    expect(linksOf("writer")).toEqual(["/admin/dashboard", "/admin/posts", "/admin/reviews", "/admin/comments", "/admin/media"]);
-    expect(linksOf("viewer")).toEqual(["/admin/dashboard", "/admin/posts", "/admin/pages", "/admin/analytics", "/admin/insights"]);
+    expect(linksOf("writer")).toEqual(["/admin/dashboard", "/admin/posts", "/admin/reviews", "/admin/comments", "/admin/media", "/admin/feedback"]);
+    expect(linksOf("viewer")).toEqual(["/admin/dashboard", "/admin/posts", "/admin/pages", "/admin/analytics"]);
     expect(linksOf("admin")).not.toContain("/admin/users");
     expect(linksOf("superadmin")).toEqual(entries.filter(({ module }) => !module).map(({ href }) => href));
   });
