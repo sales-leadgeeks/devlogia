@@ -149,7 +149,7 @@ export const federationSchema = z.strictObject({
 
 const checkStatus = z.enum(["ok", "error", "disabled"]);
 const healthStatus = z.enum(["ok", "degraded", "error"]);
-const checks = z.strictObject({ database: z.strictObject({ status: checkStatus }), storage: z.strictObject({ status: checkStatus }), redis: z.strictObject({ status: checkStatus }), jobs: z.strictObject({ status: checkStatus }) });
+const checks = z.strictObject({ database: z.strictObject({ status: checkStatus }), storage: z.strictObject({ status: checkStatus }), redis: z.strictObject({ status: checkStatus }), jobs: z.strictObject({ status: checkStatus }), email: z.strictObject({ status: checkStatus }) });
 export const healthSchema = z.strictObject({ status: healthStatus, checks, checkedAt: date });
 export const readySchema = z.strictObject({ status: z.literal("ok") });
 
@@ -164,7 +164,7 @@ export const metricsSchema = z.strictObject({
   latencyMs: z.strictObject({ p50: latency, p95: latency, p99: latency }).describe("Upper limits. Null means more than ten seconds, or no requests."),
   routes: z.array(z.strictObject({ route: z.string(), requests: count, errors: count, p95: latency })),
   isDatabaseUp: z.boolean(),
-  queues: z.array(z.strictObject({ name: z.string(), waiting: count, oldestMinutes: count.nullable(), dead: count })),
+  queues: z.array(z.strictObject({ name: z.string(), waiting: count, failing: count, oldestMinutes: count.nullable(), dead: count })),
   jobs: z.array(
     z.strictObject({
       name: z.enum(JOB_NAMES as [string, ...string[]]),

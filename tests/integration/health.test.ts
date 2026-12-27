@@ -9,10 +9,10 @@ import { createUser } from "./helpers/fixtures";
 import { call } from "./helpers/request";
 import { signIn } from "./helpers/session";
 
-const storage = vi.hoisted(() => ({ status: "ok" }));
+const storage = vi.hoisted(() => ({ status: "ok", isHanging: false }));
 vi.mock("@/lib/storage", async (original) => ({
   ...(await original<typeof import("@/lib/storage")>()),
-  storageHealthCheck: async () => ({ provider: "s3", ...storage }),
+  storageHealthCheck: () => (storage.isHanging ? new Promise(() => {}) : Promise.resolve({ provider: "s3", status: storage.status })),
 }));
 const jobs = vi.hoisted(() => ({ list: [] as Array<{ name: string; status: string; failures: number }> }));
 vi.mock("@/lib/jobs", async (original) => ({ ...(await original<typeof import("@/lib/jobs")>()), listJobs: async () => jobs.list }));
@@ -26,7 +26,7 @@ async function health(headers: Record<string, string> = {}) {
 }
 
 beforeEach(() => {
-  storage.status = "ok";
+  Object.assign(storage, { status: "ok", isHanging: false });
   jobs.list = JOB_NAMES.map((name) => ({ name, status: "ok", failures: 0 }));
   for (const name of ["REDIS_URL", "RATE_LIMIT_REDIS_URL", "REDIS_REQUIRED", "VERCEL_ENV", "MAINTENANCE_MODE"]) {
     vi.stubEnv(name, "");
@@ -44,7 +44,7 @@ describe("/api/health", () => {
     expect(status).toBe(200);
     expect(body).toEqual({
       status: "ok",
-      checks: { database: { status: "ok" }, storage: { status: "ok" }, redis: { status: "disabled" }, jobs: { status: "ok" } },
+      checks: { database: { status: "ok" }, storage: { status: "ok" }, redis: { status: "disabled" }, jobs: { status: "ok" }, email: { status: "ok" } },
       checkedAt: expect.any(String),
     });
   });
@@ -93,6 +93,25 @@ describe("/api/health", () => {
     expect(JSON.stringify(body)).not.toContain("db.internal");
   });
 
+  test("answers in time although a service behind it hangs", async () => {
+    storage.isHanging = true;
+    const started = performance.now();
+    expect(await health()).toMatchObject({ status: 200, body: { status: "degraded", checks: { storage: { status: "error" }, database: { status: "ok" } } } });
+    expect(performance.now() - started).toBeLessThan(4_500);
+  });
+
+  test("notices that emails do not go out", async () => {
+    const { id } = await prisma.emailMessage.create({
+      data: { kind: "health", recipient: "a@devlogia.test", attempts: 5, lastError: "Resend answered 401", createdAt: new Date(Date.now() - 20 * 60_000), nextAttemptAt: new Date(Date.now() + 3_600_000) },
+    });
+    try {
+      const { body } = await health({ "x-metrics-key": "monitor" });
+      expect(body).toMatchObject({ status: "degraded", checks: { email: { status: "error", details: { reason: "Resend answered 401" } } } });
+    } finally {
+      await prisma.emailMessage.delete({ where: { id } });
+    }
+  });
+
   test("many questions cost one check", async () => {
     vi.resetModules();
     const { prisma: fresh } = await import("@/lib/prisma");
@@ -112,6 +131,8 @@ describe("/api/ready", () => {
     vi.stubEnv("MAINTENANCE_MODE", "false");
     vi.spyOn(prisma, "$queryRaw").mockRejectedValue(new Error("no answer from db.internal"));
     expect(await call(ready)).toEqual(expect.objectContaining({ status: 503, body: { status: "not_ready", reason: "database" } }));
+    vi.spyOn(prisma, "$queryRaw").mockReturnValue(new Promise(() => {}) as never);
+    expect(await call(ready)).toMatchObject({ status: 503, body: { reason: "database" } });
   });
 
   test("a build needs its own migration. A newer database is fine", async () => {

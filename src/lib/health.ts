@@ -1,3 +1,4 @@
+import { isEmailEnabled } from "@/lib/email/transport";
 import { listJobs } from "@/lib/jobs";
 import { logger } from "@/lib/logger";
 import { isDatabaseEnabled, prisma } from "@/lib/prisma";
@@ -9,10 +10,20 @@ import { buildInfo, readSchemaState } from "@/lib/version";
 type Status = "ok" | "error" | "disabled";
 export type Check = { readonly status: Status; readonly latencyMs?: number; readonly details?: Record<string, unknown> };
 
+/** Monitors wait five seconds or so. What takes longer than this does not work. */
+const MAX_CHECK_MS = 3_000;
+
+function withDeadline<T>(work: Promise<T>) {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`No answer within ${MAX_CHECK_MS} ms`)), MAX_CHECK_MS);
+    work.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+}
+
 async function timed(work: () => Promise<Omit<Check, "latencyMs">>, name: string): Promise<Check> {
   const startedAt = performance.now();
   try {
-    return { ...(await work()), latencyMs: Math.round(performance.now() - startedAt) };
+    return { ...(await withDeadline(work())), latencyMs: Math.round(performance.now() - startedAt) };
   } catch (error) {
     logger.error({ err: error, check: name }, "A health check failed");
     return { status: "error", details: { reason: "It does not answer. The log has the error." } };
@@ -59,18 +70,34 @@ const checkJobs = () =>
     return { status: isSchedulerRunning && failing.length === 0 && late.length === 0 ? "ok" : "error", details: { isSchedulerRunning, failing, late } };
   }, "jobs");
 
+/** Refused addresses are given up at once, so an email that still fails after this time has another reason. */
+const EMAIL_TROUBLE_MS = 15 * 60_000;
+
+const checkEmail = () =>
+  timed(async () => {
+    if (!isDatabaseEnabled || !isEmailEnabled()) {
+      return { status: "disabled" };
+    }
+    const stuck = await prisma.emailMessage.findFirst({
+      where: { status: "PENDING", attempts: { gt: 0 }, createdAt: { lt: new Date(Date.now() - EMAIL_TROUBLE_MS) } },
+      orderBy: { createdAt: "asc" },
+      select: { createdAt: true, lastError: true },
+    });
+    return stuck ? { status: "error", details: { failingSince: stuck.createdAt.toISOString(), reason: stuck.lastError } } : { status: "ok" };
+  }, "email");
+
 export type Health = {
   /** "error" when the site cannot work, "degraded" when a part of it does not. */
   readonly status: "ok" | "degraded" | "error";
-  readonly checks: Readonly<Record<"database" | "storage" | "redis" | "jobs", Check>>;
+  readonly checks: Readonly<Record<"database" | "storage" | "redis" | "jobs" | "email", Check>>;
   readonly build: typeof buildInfo;
   readonly uptimeSeconds: number;
   readonly checkedAt: string;
 };
 
 async function checkHealth(): Promise<Health> {
-  const [database, storage, redis, jobs] = await Promise.all([checkDatabase(), checkStorage(), checkRedis(), checkJobs()]);
-  const checks = { database, storage, redis, jobs };
+  const [database, storage, redis, jobs, email] = await Promise.all([checkDatabase(), checkStorage(), checkRedis(), checkJobs(), checkEmail()]);
+  const checks = { database, storage, redis, jobs, email };
   // Without the answer of the database nothing works. An old schema breaks only parts.
   const isDown = database.status === "error" && !database.details?.schema;
   return {

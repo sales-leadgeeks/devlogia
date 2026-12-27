@@ -6,7 +6,7 @@ import { isBetaModuleEnabled } from "@/lib/feature-flags";
 import { publishFederationIndex } from "@/lib/federation/indexer";
 import { continueImports } from "@/lib/import/run";
 import { cleanUp } from "@/lib/jobs/cleanup";
-import { isDue, runJob, type Job, type JobOutcome } from "@/lib/jobs/runner";
+import { isDue, runJob, wasInterrupted, type Job, type JobOutcome } from "@/lib/jobs/runner";
 import { measureOldImages } from "@/lib/media/measure";
 import { advanceAnnouncements, sendDigests, syncSubscribers } from "@/lib/newsletter/sending";
 import { processOutbox } from "@/lib/outbox";
@@ -141,17 +141,18 @@ export async function listJobs(now = new Date()): Promise<JobState[]> {
     const row = rows.get(name);
     const startedAt = row?.startedAt ?? null;
     const isRunning = Boolean(row?.lockedUntil && row.lockedUntil > now);
+    const isInterrupted = row !== undefined && wasInterrupted(row, now);
     const isLate = startedAt !== null && now.getTime() - startedAt.getTime() > MISSED_RUNS * everyMinutes * 60_000;
     return {
       name,
       description,
       everyMinutes,
       startedAt,
-      status: !startedAt ? "never" : isRunning ? "running" : row?.status === "FAILED" ? "failed" : isLate ? "late" : "ok",
-      error: row?.error ?? null,
-      summary: row?.summary ?? null,
-      durationMs: row?.durationMs ?? null,
-      failures: row?.failures ?? 0,
+      status: !startedAt ? "never" : isRunning ? "running" : isInterrupted || row?.status === "FAILED" ? "failed" : isLate ? "late" : "ok",
+      error: isInterrupted ? "It did not finish. The process ended, or something it waited for never answered." : (row?.error ?? null),
+      summary: isInterrupted ? null : (row?.summary ?? null),
+      durationMs: isInterrupted ? null : (row?.durationMs ?? null),
+      failures: (row?.failures ?? 0) + (isInterrupted ? 1 : 0),
     };
   });
 }

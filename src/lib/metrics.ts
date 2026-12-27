@@ -89,7 +89,8 @@ type Sample = readonly [labels: Record<string, string>, value: number];
 const block = (name: string, type: "counter" | "gauge", help: string, samples: readonly Sample[]) =>
   samples.length > 0 ? [`# HELP ${name} ${help}`, `# TYPE ${name} ${type}`, ...samples.map(([labels, value]) => `${name}${labelsOf(labels)} ${value}`)] : [];
 
-type Background = { readonly queues: readonly QueueState[]; readonly jobs: ReadonlyArray<Pick<JobState, "name" | "startedAt" | "failures">> };
+type QueueNumbers = Pick<QueueState, "name" | "waiting" | "failing" | "oldestMinutes" | "dead">;
+type Background = { readonly queues: readonly QueueNumbers[]; readonly jobs: ReadonlyArray<Pick<JobState, "name" | "startedAt" | "failures">> };
 
 /** The text format of Prometheus. */
 export function renderPrometheus(background: Background | null, now = Date.now()): string {
@@ -114,7 +115,8 @@ export function renderPrometheus(background: Background | null, now = Date.now()
     ...block("devlogia_http_requests_total", "counter", "Answered requests.", requests),
     ...(histogram.length > 0 ? [`# HELP ${name} Time to answer.`, `# TYPE ${name} histogram`, ...histogram] : []),
     ...block("devlogia_database_up", "gauge", "Whether the database answered.", [[{}, background ? 1 : 0]]),
-    ...block("devlogia_queue_waiting", "gauge", "Work that is due and not done.", queues.map(({ name: queue, waiting }) => [{ queue }, waiting])),
+    ...block("devlogia_queue_waiting", "gauge", "Not done yet.", queues.map(({ name: queue, waiting }) => [{ queue }, waiting])),
+    ...block("devlogia_queue_failing", "gauge", "Of these, how many failed at least once.", queues.map(({ name: queue, failing }) => [{ queue }, failing])),
     ...block("devlogia_queue_oldest_seconds", "gauge", "How long the oldest entry has waited.", queues.map(({ name: queue, oldestMinutes }) => [{ queue }, (oldestMinutes ?? 0) * 60])),
     ...block("devlogia_queue_dead", "gauge", "Given up after all attempts.", queues.map(({ name: queue, dead }) => [{ queue }, dead])),
     ...block("devlogia_job_age_seconds", "gauge", "Time since a job started last.", ages),

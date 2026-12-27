@@ -80,6 +80,25 @@ describe("ratelimit", () => {
     expect(result.retryAfter).toBeGreaterThan(0);
   });
 
+  test("forgets after a day how often somebody was over the limit", async () => {
+    vi.useFakeTimers({ now: new Date("2027-01-01T00:00:00Z") });
+    try {
+      const mod = await loadModule();
+      const block = async () => {
+        await mod.checkRateLimit("office", 1, 1_000);
+        await mod.checkRateLimit("office", 1, 1_000);
+        return (await mod.checkRateLimit("office", 1, 1_000)).retryAfter;
+      };
+      expect(await block()).toBeLessThanOrEqual(30);
+      vi.advanceTimersByTime(5 * 60_000);
+      expect(await block()).toBeGreaterThan(30);
+      vi.advanceTimersByTime(25 * 60 * 60_000);
+      expect(await block()).toBeLessThanOrEqual(30);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test("respects allowlist", async () => {
     process.env.RATE_LIMIT_ALLOWLIST = "127.0.0.1";
     const mod = await loadModule();

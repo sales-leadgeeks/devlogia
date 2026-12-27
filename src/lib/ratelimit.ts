@@ -16,9 +16,11 @@ import {
   reportRedisRequiredButMissing,
 } from "@/lib/redis";
 
-const memoryBuckets = new Map<string, { tokens: number; updatedAt: number }>();
+const memoryBuckets = new Map<string, { tokens: number; updatedAt: number; windowMs: number }>();
 const memoryDenylist = new Map<string, number>();
-const memoryDenyCounts = new Map<string, number>();
+const memoryDenyCounts = new Map<string, { count: number; expiresAt: number }>();
+/** After a day without another one, earlier blocks are forgotten, as in Redis. */
+const DENY_COUNT_MS = 24 * 60 * 60_000;
 
 const ONE_MINUTE = 60_000;
 const DEFAULT_WINDOW_MS = ONE_MINUTE;
@@ -61,13 +63,28 @@ function resolveNow(now?: number) {
 
 const buildMemoryKey = (identifier: string, windowMs: number) => `${windowMs}:${identifier}`;
 
+let forgottenAt = 0;
+
+/** Once a minute, so that a process that runs for months does not remember every address it ever saw. */
+function forgetOldEntries(now: number) {
+  if (now - forgottenAt < ONE_MINUTE) {
+    return;
+  }
+  forgottenAt = now;
+  // After its window, a bucket is full again, which is the same as none.
+  memoryBuckets.forEach(({ updatedAt, windowMs }, key) => updatedAt + windowMs < now && memoryBuckets.delete(key));
+  memoryDenylist.forEach((until, key) => until < now && memoryDenylist.delete(key));
+  memoryDenyCounts.forEach(({ expiresAt }, key) => expiresAt < now && memoryDenyCounts.delete(key));
+}
+
 function consumeMemoryBucket(identifier: string, limit: number, options: RateLimitOptions): RateLimitResult {
   const windowMs = options.windowMs ?? DEFAULT_WINDOW_MS;
   const now = resolveNow(options.now);
+  forgetOldEntries(now);
   const refillRate = options.refillRate ?? limit / windowMs;
   const key = buildMemoryKey(identifier, windowMs);
 
-  const bucket = memoryBuckets.get(key) ?? { tokens: limit, updatedAt: now };
+  const bucket = memoryBuckets.get(key) ?? { tokens: limit, updatedAt: now, windowMs };
   const elapsed = now - bucket.updatedAt;
   if (elapsed > 0) {
     const refillTokens = elapsed * refillRate;
@@ -249,8 +266,9 @@ async function registerDenylistInRedis(redis: Redis, identifier: string) {
 
 function registerDenylistInMemory(identifier: string) {
   const now = Date.now();
-  const currentCount = (memoryDenyCounts.get(identifier) ?? 0) + 1;
-  memoryDenyCounts.set(identifier, currentCount);
+  const previous = memoryDenyCounts.get(identifier);
+  const currentCount = (previous && previous.expiresAt > now ? previous.count : 0) + 1;
+  memoryDenyCounts.set(identifier, { count: currentCount, expiresAt: now + DENY_COUNT_MS });
   const duration = Math.min(MAX_BLOCK_MS, BASE_BLOCK_MS * 2 ** Math.max(0, currentCount - 1));
   const until = now + duration;
   memoryDenylist.set(identifier, until);
@@ -335,6 +353,7 @@ export function resetRateLimits() {
   memoryBuckets.clear();
   memoryDenylist.clear();
   memoryDenyCounts.clear();
+  forgottenAt = 0;
   lastRedisErrorLogAt = null;
 }
 

@@ -6,6 +6,7 @@ import { GET as runDueGet, POST as runDue } from "@/app/api/cron/run/route";
 import { readQueues } from "@/lib/admin/system";
 import { JOB_NAMES, listJobs } from "@/lib/jobs";
 import { isDue, runJob } from "@/lib/jobs/runner";
+import { logger } from "@/lib/logger";
 
 import { createUser, prisma, unique } from "./helpers/fixtures";
 import { call } from "./helpers/request";
@@ -62,6 +63,29 @@ describe("running a job", () => {
     expect((await runJob(name, job)).status).toBe("skipped");
     await prisma.jobRun.update({ where: { name }, data: { lockedUntil: new Date(Date.now() - 1) } });
     expect((await runJob(name, job)).status).toBe("ok");
+  });
+
+  test("a run that never finished is shown, counted and logged", async () => {
+    const name = "topics";
+    const before = await prisma.jobRun.findUnique({ where: { name } });
+    const startedAt = new Date(Date.now() - 20 * MINUTE);
+    const interrupted = { startedAt, finishedAt: new Date(startedAt.getTime() - MINUTE), lockedUntil: new Date(startedAt.getTime() + 10 * MINUTE), status: "OK", failures: 0 };
+    await prisma.jobRun.upsert({ where: { name }, create: { name, ...interrupted }, update: interrupted });
+    try {
+      const [state] = (await listJobs()).filter((job) => job.name === name);
+      expect(state).toMatchObject({ status: "failed", failures: 1, error: expect.stringContaining("did not finish"), durationMs: null });
+      const error = vi.spyOn(logger, "error").mockImplementation(() => logger);
+      const run = vi.fn().mockRejectedValueOnce(new Error("Again")).mockResolvedValue({});
+      await runJob(name, { description: "", everyMinutes: 5, run });
+      expect(error).toHaveBeenCalledWith(expect.objectContaining({ job: name, startedAt }), "The last run of this job did not finish");
+      expect((await row(name)).failures).toBe(2);
+      await runJob(name, { description: "", everyMinutes: 5, run });
+      expect((await row(name)).failures).toBe(0);
+    } finally {
+      vi.restoreAllMocks();
+      await prisma.jobRun.delete({ where: { name } });
+      if (before) await prisma.jobRun.create({ data: before as never });
+    }
   });
 
   test("respects the interval, with some tolerance for schedulers that are never exact", async () => {
@@ -129,9 +153,20 @@ test("administrators can start a job, others cannot", async () => {
 
 test("the queues show what waits and for how long", async () => {
   const at = (minutes: number) => new Date(Date.now() - minutes * MINUTE);
-  await prisma.emailMessage.create({ data: { kind: "test", recipient: "a@devlogia.test", isBulk: true, nextAttemptAt: at(90) } });
+  // Its next attempt is later, but somebody has waited since it was created.
+  const failed = { kind: "test", recipient: "a@devlogia.test", isBulk: true, lastError: "Resend answered 503" };
+  await prisma.emailMessage.createMany({
+    data: [
+      { ...failed, attempts: 8, createdAt: at(90), nextAttemptAt: at(-60) },
+      { ...failed, attempts: 14, status: "DEAD", content: "x" },
+      { ...failed, attempts: 1, status: "DEAD", content: null },
+    ],
+  });
   const newsletters = (await readQueues()).find(({ name }) => name === "Newsletters")!;
   expect(newsletters.waiting).toBeGreaterThanOrEqual(1);
+  expect(newsletters.failing).toBeGreaterThanOrEqual(1);
   expect(newsletters.oldestMinutes).toBeGreaterThanOrEqual(89);
+  expect(newsletters.dead - newsletters.repeatable).toBeGreaterThanOrEqual(1);
+  expect(newsletters.lastError).toBeTruthy();
   await prisma.emailMessage.deleteMany({ where: { kind: "test" } });
 });

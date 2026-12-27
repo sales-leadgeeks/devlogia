@@ -104,10 +104,16 @@ export function activeStorageProvider(): StorageProvider {
   return isS3Configured(config) ? "s3" : "stub";
 }
 
+const REQUEST_TIMEOUT_MS = 60_000;
+
 function supabaseBucket() {
   supabaseClient ??= createClient(cachedConfig.supabaseUrl, cachedConfig.supabaseSecretKey, {
     auth: { persistSession: false },
-    global: { headers: { "X-Client-Info": "devlogia-storage" } },
+    global: {
+      headers: { "X-Client-Info": "devlogia-storage" },
+      // The client has no limit of its own and would wait for ever.
+      fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }),
+    },
   });
   return supabaseClient.storage.from(cachedConfig.supabaseBucket);
 }
@@ -254,7 +260,15 @@ export async function storageHealthCheck(): Promise<StorageHealthStatus> {
     } else if (provider === "s3") {
       await s3.checkBucket(getStorageConfig().s3);
     } else {
-      await mkdir(getStorageConfig().localUploadDir, { recursive: true });
+      // A full or read-only disk only shows when something is written.
+      const folder = getStorageConfig().localUploadDir;
+      const probe = path.join(folder, `.health-${randomUUID()}`);
+      await mkdir(folder, { recursive: true });
+      try {
+        await writeFile(probe, "The health check writes this file and deletes it.");
+      } finally {
+        await rm(probe, { force: true });
+      }
     }
     return { provider, status: "ok" };
   } catch (error) {

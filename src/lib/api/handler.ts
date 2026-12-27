@@ -250,6 +250,10 @@ export function authorizeGlobal(user: SessionUser, action: GlobalAction, message
 
 function toHttpError(error: unknown): HttpError {
   if (error instanceof HttpError) {
+    if (error.status >= 500 && error.cause) {
+      // The answer says what to do, the log why it happened.
+      logger.error({ err: error.cause, answer: error.message }, "A request failed because of something behind the site");
+    }
     return error;
   }
 

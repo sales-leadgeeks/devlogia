@@ -41,7 +41,7 @@ describe("Prometheus", () => {
     const now = Date.now();
     const text = renderPrometheus(
       {
-        queues: [{ name: 'E"mails', waiting: 3, oldestMinutes: 2, dead: 1 }],
+        queues: [{ name: 'E"mails', waiting: 3, failing: 1, oldestMinutes: 2, dead: 1 }],
         jobs: [
           { name: "cleanup", startedAt: new Date(now - 60_000), failures: 2 },
           { name: "imports", startedAt: null, failures: 0 },

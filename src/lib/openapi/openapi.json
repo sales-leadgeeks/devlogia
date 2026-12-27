@@ -4211,13 +4211,31 @@
                             "status"
                           ],
                           "additionalProperties": false
+                        },
+                        "email": {
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "ok",
+                                "error",
+                                "disabled"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "status"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
                         "database",
                         "storage",
                         "redis",
-                        "jobs"
+                        "jobs",
+                        "email"
                       ],
                       "additionalProperties": false
                     },
@@ -4429,6 +4447,10 @@
                             "type": "integer",
                             "minimum": 0
                           },
+                          "failing": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
                           "oldestMinutes": {
                             "anyOf": [
                               {
@@ -4448,6 +4470,7 @@
                         "required": [
                           "name",
                           "waiting",
+                          "failing",
                           "oldestMinutes",
                           "dead"
                         ],

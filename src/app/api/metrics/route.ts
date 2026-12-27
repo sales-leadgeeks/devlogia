@@ -34,6 +34,6 @@ export const GET = route(
     if (format === "prometheus") {
       return new Response(renderPrometheus(background), { headers: { "Content-Type": "text/plain; version=0.0.4; charset=utf-8" } });
     }
-    return { ...readRequestMetrics(), isDatabaseUp: background !== null, queues: background?.queues ?? [], jobs: background?.jobs ?? [] };
+    return { ...readRequestMetrics(), isDatabaseUp: background !== null, queues: (background?.queues ?? []).map(({ name, waiting, failing, oldestMinutes, dead }) => ({ name, waiting, failing, oldestMinutes, dead })), jobs: background?.jobs ?? [] };
   },
 );

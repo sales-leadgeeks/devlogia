@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
@@ -50,7 +50,10 @@ describe("storage", () => {
     expect(fileContent).toBe("hello world");
 
     expect(await readObject(result.path)).toEqual(buffer);
+    const before = await readdir(tmpDir);
     expect(await storageHealthCheck()).toEqual({ provider: "stub", status: "ok" });
+    // It writes a file to find a full disk, and leaves nothing behind.
+    expect(await readdir(tmpDir)).toEqual(before);
 
     await removeObject(result.path);
     await expect(stat(storedPath)).rejects.toThrow();

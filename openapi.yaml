@@ -2701,11 +2701,24 @@ paths:
                         required:
                           - status
                         additionalProperties: false
+                      email:
+                        type: object
+                        properties:
+                          status:
+                            type: string
+                            enum:
+                              - ok
+                              - error
+                              - disabled
+                        required:
+                          - status
+                        additionalProperties: false
                     required:
                       - database
                       - storage
                       - redis
                       - jobs
+                      - email
                     additionalProperties: false
                   checkedAt:
                     type: string
@@ -2850,6 +2863,9 @@ paths:
                         waiting:
                           type: integer
                           minimum: 0
+                        failing:
+                          type: integer
+                          minimum: 0
                         oldestMinutes:
                           anyOf:
                             - type: integer
@@ -2861,6 +2877,7 @@ paths:
                       required:
                         - name
                         - waiting
+                        - failing
                         - oldestMinutes
                         - dead
                       additionalProperties: false
