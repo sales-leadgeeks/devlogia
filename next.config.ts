@@ -64,12 +64,15 @@ const gitSha = resolveGitSha();
 const schemaVersion = resolveSchemaVersion();
 
 const nextConfig: NextConfig = {
+  // Next.js would write a hint for agents into AGENTS.md with every build. The file has its own.
+  agentRules: false,
   // For the Dockerfile: a folder with the server and only the packages it uses.
   output: process.env.BUILD_STANDALONE === "1" ? "standalone" : undefined,
   poweredByHeader: false,
   pageExtensions: ["ts", "tsx", "mdx"],
   allowedDevOrigins: ["127.0.0.1"],
   experimental: {
+    agentUpgrade: false,
     optimizePackageImports: ["sonner", "zod"],
   },
   images: {

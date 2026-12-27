@@ -22,6 +22,7 @@
 ## Coding Style & Naming Conventions
 - Follow the style of the file you are in: two spaces, double quotes, semicolons, lines up to about 130 characters. The code is not formatted by Prettier, so do not run `pnpm format:write` on it.
 - ESLint is enforced via `eslint.config.mjs`; keep lint clean before opening a PR.
+- Next.js changes between versions. Read the guide of the installed one in `node_modules/next/dist/docs/` before using one of its APIs.
 - Follow Next.js app router conventions under `src/app/` (route groups like `(public)`/`(admin)`).
 - Tests use `.test.ts`/`.spec.ts` naming and live under `__tests__` or `tests/`.
 

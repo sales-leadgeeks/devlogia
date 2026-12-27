@@ -157,6 +157,8 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 - Requests in the API description come from the handlers (route() keeps its schemas), answers from strict schemas that a test compares with real answers. zod-to-openapi and openapi3-ts were removed: Zod 4 writes JSON Schema itself.
 - Removed because nothing used them: /api/recommend and the recommendation engine, /api/tts, the ETL and shadow-compare scripts for the old site, and four scripts that only printed something. Topics are updated by a daily job now, as the page always claimed.
 - `prisma/seed-production.ts` works with a local database too (one server for everything is a documented setup), and lets a locked-out owner back in
+- The weekly and per-PR package check is `pnpm audit` over the whole lockfile instead of GitHub's dependency review, which this repository's settings refuse
+- The CodeQL finding about the hash of API keys stays open for the owner instead of switching the rule off
 
 ## Owner actions
 
@@ -165,7 +167,7 @@ Things only the owner can do, in this order. `CHANGELOG.md` has the upgrade note
 **Now**
 
 1. **Change the login that is in git history.** Two deleted scripts contained a personal login, and the repository is public (see `CHANGELOG.md`).
-2. **Enable GitHub Actions** for this fork (Actions tab, "I understand my workflows, go ahead and enable them"). The API reports no registered workflows, so CI has never run for this branch. Everything it does was run by hand instead, see the gate results. Then look at the first run before merging.
+2. **Look at the CodeQL findings** (Security tab, or the check "CodeQL" of the pull request). One is left on purpose: it takes API keys for passwords and wants a slow hash (`src/lib/security/api-keys.ts`). Keys have 192 random bits, which cannot be guessed, so SHA-256 is right. Dismiss it as a false positive. Turning the rule off would also turn it off for real passwords.
 
 **Before the deployment**
 
