@@ -60,6 +60,9 @@ export function readGhost(source: string, siteUrl: string | null): ImportContent
   const { posts, posts_meta, tags, posts_tags, users, posts_authors, settings } = parsed.data;
 
   const base = siteUrl?.replace(/\/+$/, "") ?? null;
+  if (!base && posts.some((post) => /__GHOST_URL__/.test(`${post.html}${post.feature_image}`))) {
+    throw new ImportFileError("Pictures and links in this export need the address of the old site. Enter it above and upload the file again.");
+  }
   // Ghost writes this instead of its own address.
   const resolve = (value: string) => value.replaceAll("__GHOST_URL__", base ?? "");
   const meta = new Map((posts_meta ?? []).map((row) => [row.post_id, row]));
@@ -97,9 +100,6 @@ export function readGhost(source: string, siteUrl: string | null): ImportContent
           ...(isMembersOnly ? ["It was for members only, so it becomes a draft."] : []),
           ...(!post.html && (post.plaintext ?? "").trim() ? ["The export has no HTML for it. Copy the text by hand."] : []),
           ...(hosts.length > 0 ? [`Embedded content became a link: ${hosts.join(", ")}.`] : []),
-          ...(!base && /__GHOST_URL__/.test(`${post.html}${post.feature_image}`)
-            ? ["Its pictures need the address of the old site. Import the file again and enter it."]
-            : []),
         ],
       }),
     ];

@@ -172,8 +172,10 @@ describe("Ghost", () => {
   });
 
   test("says when the address of the old site is needed", () => {
-    const [entry] = readGhost(file([post({ html: '<img src="__GHOST_URL__/a.png">' })]), null).entries;
-    expect(entry.notes[0]).toMatch(/address of the old site/);
+    const withPicture = file([post({ html: '<img src="__GHOST_URL__/a.png">' })]);
+    // A second import would skip what is there, so the first one must not leave broken pictures behind.
+    expect(() => readGhost(withPicture, null)).toThrow(/address of the old site/);
+    expect(readGhost(withPicture, "https://old.example.com/").entries[0].contentMdx).toContain("https://old.example.com/a.png");
   });
 
   test("refuses other files", () => {
@@ -223,6 +225,11 @@ describe("Markdown", () => {
     expect(broken.contentMdx).toContain("Use \\{ name and");
     expect(broken.contentMdx).toContain("const a = { b: 1 };");
     expect(broken.contentMdx).toContain("- [x] done");
+  });
+
+  test("a file whose first lines cannot be read becomes a draft: they may have said so", () => {
+    const [entry] = readMarkdown(Buffer.from("---\ntitle: Internal: never said\ndraft: true\n---\nNot for readers."), "layoffs.md").entries;
+    expect(entry).toMatchObject({ isPublished: false, notes: [expect.stringContaining("so it becomes a draft")] });
   });
 
   test("backslashes inside braces stay", () => {

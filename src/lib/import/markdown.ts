@@ -110,7 +110,8 @@ function readEntry(name: string, source: string, { findFile, authors }: Context)
   const title = readText(fields, "title") ?? heading ?? fileSlug.replaceAll("-", " ");
   const address = readText(fields, "slug", "permalink", "url")?.replace(/^https?:\/\/[^/]+/, "").replace(/\/+$/, "").split("/").pop();
   const status = readText(fields, "status")?.toLowerCase();
-  const isDraft = fields.draft === true || fields.published === false || (status !== undefined && status !== "published");
+  // Nobody knows what the unreadable lines said. They may have said that this is a draft.
+  const isDraft = isBroken || fields.draft === true || fields.published === false || (status !== undefined && status !== "published");
   const isPage = [readText(fields, "type"), readText(fields, "layout")].includes("page") || /(?:^|\/)pages\//.test(name);
 
   const missing: string[] = [];
@@ -148,7 +149,7 @@ function readEntry(name: string, source: string, { findFile, authors }: Context)
     sourceUrl: readText(fields, "url", "canonical", "canonicalUrl"),
     series: series ? { title: series.slice(0, 180), position: Number(readText(fields, "seriesPosition")) || null } : null,
     notes: [
-      ...(isBroken ? ["The lines between --- at the top could not be read."] : []),
+      ...(isBroken ? ["The lines between --- at the top could not be read, so it becomes a draft."] : []),
       ...notes,
       ...(missing.length > 0 ? [`Pictures that are not in the archive: ${missing.slice(0, 5).join(", ")}${missing.length > 5 ? " and more" : ""}.`] : []),
     ],
