@@ -64,6 +64,7 @@ export const ENV_SCHEMA = {
   SUBSCRIBE_RATE_LIMIT: number(),
   SUBSCRIBE_RATE_LIMIT_WINDOW_MS: number(),
   EMAIL_PROVIDER: oneOf("resend", "log", "none"),
+  NEWSLETTER_DELAY_MINUTES: number({ min: 0, max: 1440 }),
   NEWSLETTER_PROVIDER: oneOf("buttondown", "resend", "none"),
   STORAGE_DRIVER: oneOf("supabase", "s3", "local"),
   SUPABASE_URL: web,

@@ -10,6 +10,8 @@ import { prisma } from "@/lib/prisma";
 const BATCH = 200;
 /** Leaves room in the request for the other parts of the job. The next run continues. */
 const TIME_BUDGET_MS = 15_000;
+/** Time to notice a mistake and stop it. Emails cannot be taken back. */
+const DEFAULT_DELAY_MINUTES = 10;
 const WEEK_MS = 7 * 86_400_000;
 const MAX_DIGEST_POSTS = 10;
 
@@ -25,8 +27,9 @@ const listHeaders = (subscriberId: string) => ({
  */
 export async function advanceAnnouncements(now = new Date()) {
   const deadline = Date.now() + TIME_BUDGET_MS;
+  const delay = process.env.NEWSLETTER_DELAY_MINUTES?.trim() ? Number(process.env.NEWSLETTER_DELAY_MINUTES) : DEFAULT_DELAY_MINUTES;
   const pending = await prisma.announcement.findMany({
-    where: { sentAt: null, canceledAt: null, post: publiclyVisible(now) },
+    where: { sentAt: null, canceledAt: null, createdAt: { lte: new Date(now.getTime() - delay * 60_000) }, post: publiclyVisible(now) },
     orderBy: { createdAt: "asc" },
     include: { post: { select: newsletterPostSelect } },
   });

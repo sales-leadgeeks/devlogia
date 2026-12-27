@@ -147,9 +147,27 @@ describe("announcing posts", () => {
     expect(await publish()).not.toBeNull();
     expect(await publish(new Date(Date.now() - 10 * DAY))).toBeNull();
 
+    // The scheduler stood still for three days. Somebody planned this post, so it is news.
+    const late = await createPost(admin, { status: "SCHEDULED", publishedAt: new Date(Date.now() - 3 * DAY) });
+    await posts.publishDue(late.id, new Date());
+    expect(await prisma.announcement.findUnique({ where: { postId: late.id } })).not.toBeNull();
+
     await writeSettings("newsletter", { announcePosts: false }, admin.id);
     expect(await publish()).toBeNull();
     await writeSettings("newsletter", { announcePosts: true }, admin.id);
+  });
+
+  test("waits a little, so that somebody can still stop it", async () => {
+    vi.stubEnv("NEWSLETTER_DELAY_MINUTES", "");
+    const admin = await createUser("admin");
+    const post = await createPost(admin, { status: "PUBLISHED", publishedAt: new Date() });
+    const { id, createdAt } = await prisma.announcement.create({ data: { postId: post.id } });
+    const isSent = async () => (await prisma.announcement.findUniqueOrThrow({ where: { id } })).sentAt !== null;
+    await advanceAnnouncements(new Date(createdAt.getTime() + 9 * 60_000));
+    expect(await isSent()).toBe(false);
+    await advanceAnnouncements(new Date(createdAt.getTime() + 11 * 60_000));
+    expect(await isSent()).toBe(true);
+    vi.unstubAllEnvs();
   });
 
   test("an administrator can start and stop it", async () => {
