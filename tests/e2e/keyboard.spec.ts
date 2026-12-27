@@ -220,13 +220,10 @@ test("a form that was sent hands the focus to its answer", async ({ page }) => {
 });
 
 test("an address that the browser accepts and the site does not is explained in the language of the page", async ({ page }) => {
-  await page.goto("/id/contact");
-  await page.getByLabel("Nama Anda").fill("Budi");
-  const email = page.getByLabel("Alamat email Anda");
+  await page.goto("/id/subscribe");
+  const email = page.getByRole("main").getByLabel("Alamat email");
   await email.fill("budi@gmail");
-  await page.getByRole("textbox", { name: "Pesan" }).fill("Halo, ini pesan saya.");
-  await page.keyboard.press("Tab");
-  await page.getByRole("button", { name: "Kirim pesan" }).click();
+  await page.keyboard.press("Enter");
   await expect(page.getByRole("alert").filter({ hasText: "nama@contoh.com" })).toBeVisible();
   await expect(email).toHaveAttribute("aria-invalid", "true");
 });
