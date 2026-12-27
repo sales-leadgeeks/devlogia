@@ -33,9 +33,10 @@ export function RootDocument({ locale = DEFAULT_LOCALE, children }: RootDocument
       <body className="bg-background font-sans text-foreground antialiased">
         <I18nProvider locale={locale} messages={locale === DEFAULT_LOCALE ? undefined : messagesFor(locale)}>
           <ThemeProvider>
+            {/* First, because leaving its last button gives the focus back. At the end of the page that was a circle. */}
+            <Toaster />
             <SkipLink label={translatorFor(locale)("nav.skip")} />
             {children}
-            <Toaster />
           </ThemeProvider>
         </I18nProvider>
       </body>

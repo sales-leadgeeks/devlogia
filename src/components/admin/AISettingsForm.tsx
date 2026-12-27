@@ -59,7 +59,7 @@ export function AISettingsForm({ initial, isConfigured }: AISettingsFormProps) {
         </p>
       </div>
       <FormError>{error}</FormError>
-      <Button type="submit" disabled={isPending}>
+      <Button type="submit" isBusy={isPending}>
         {isPending ? "Saving…" : "Save AI settings"}
       </Button>
     </form>

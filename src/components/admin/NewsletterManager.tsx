@@ -63,12 +63,12 @@ export function AnnouncementList({ posts, canManage }: { readonly posts: readonl
             <div className="flex items-center gap-2">
               {post.state === "waiting" ? <Badge variant="warning">Waiting</Badge> : null}
               {canManage && post.state === "waiting" ? (
-                <Button type="button" size="sm" variant="outline" disabled={isPending} onClick={() => void change(post, "DELETE", "It will not be sent")}>
+                <Button type="button" size="sm" variant="outline" isBusy={isPending} onClick={() => void change(post, "DELETE", "It will not be sent")}>
                   Do not send
                 </Button>
               ) : null}
               {canManage && (post.state === "none" || (post.state === "canceled" && post.recipients === 0)) ? (
-                <Button type="button" size="sm" variant="outline" disabled={isPending} onClick={() => setChosen(post)}>
+                <Button type="button" size="sm" variant="outline" isBusy={isPending} onClick={() => setChosen(post)}>
                   Send<span className="sr-only"> “{post.title}”</span>
                 </Button>
               ) : null}

@@ -11,13 +11,12 @@ const OPTIONS: ReadonlyArray<{ value: SubscriptionFrequency; label: MessageKey; 
 type FrequencyFieldProps = {
   readonly value: SubscriptionFrequency;
   readonly onChange: (value: SubscriptionFrequency) => void;
-  readonly isDisabled?: boolean;
 };
 
-export function FrequencyField({ value, onChange, isDisabled }: FrequencyFieldProps) {
+export function FrequencyField({ value, onChange }: FrequencyFieldProps) {
   const t = useTranslator();
   return (
-    <fieldset disabled={isDisabled} className="space-y-2">
+    <fieldset className="space-y-2">
       <legend className="mb-2 text-sm font-medium">{t("newsletter.howOften")}</legend>
       <div className="grid gap-2 sm:grid-cols-2">
         {OPTIONS.map((option) => (

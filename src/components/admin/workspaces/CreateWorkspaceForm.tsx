@@ -30,7 +30,7 @@ export function CreateWorkspaceForm({ tenantId }: { readonly tenantId: string })
       <Label htmlFor="workspace-name">New workspace</Label>
       <div className="flex max-w-md gap-2">
         <Input id="workspace-name" required minLength={3} maxLength={191} placeholder="Engineering" value={name} onChange={(event) => setName(event.target.value)} />
-        <Button type="submit" disabled={isPending}>
+        <Button type="submit" isBusy={isPending}>
           Create
         </Button>
       </div>

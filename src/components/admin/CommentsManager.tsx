@@ -103,14 +103,14 @@ export function CommentsManager({ comments, canDelete }: CommentsManagerProps) {
                     type="button"
                     size="sm"
                     variant={action === "approve" ? "default" : "outline"}
-                    disabled={isPending}
+                    isBusy={isPending}
                     onClick={() => void moderate([comment.id], action, done)}
                   >
                     {label}
                   </Button>
                 ))}
                 {canDelete ? (
-                  <Button type="button" size="sm" variant="outline" disabled={isPending} onClick={() => setIdsToDelete([comment.id])}>
+                  <Button type="button" size="sm" variant="outline" isBusy={isPending} onClick={() => setIdsToDelete([comment.id])}>
                     Delete
                   </Button>
                 ) : null}
@@ -129,12 +129,12 @@ export function CommentsManager({ comments, canDelete }: CommentsManagerProps) {
           <span className="text-xs font-semibold">{count(selected.length)} selected</span>
           <div className="flex flex-wrap gap-2">
             {ACTIONS.map(({ action, label, done }) => (
-              <Button key={action} type="button" size="sm" variant="outline" disabled={isPending} onClick={() => void moderate(selected, action, done)}>
+              <Button key={action} type="button" size="sm" variant="outline" isBusy={isPending} onClick={() => void moderate(selected, action, done)}>
                 {label}
               </Button>
             ))}
             {canDelete ? (
-              <Button type="button" size="sm" variant="outline" disabled={isPending} onClick={() => setIdsToDelete(selected)}>
+              <Button type="button" size="sm" variant="outline" isBusy={isPending} onClick={() => setIdsToDelete(selected)}>
                 Delete
               </Button>
             ) : null}

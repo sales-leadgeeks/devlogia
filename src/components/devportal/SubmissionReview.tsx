@@ -62,13 +62,13 @@ export function SubmissionReview({ submission }: { readonly submission: Submissi
       </div>
       <FormError>{error}</FormError>
       <div className="flex flex-wrap gap-2">
-        <Button type="button" size="sm" disabled={isPending} onClick={() => void decide("approved")}>
+        <Button type="button" size="sm" isBusy={isPending} onClick={() => void decide("approved")}>
           Approve
         </Button>
-        <Button type="button" size="sm" variant="outline" disabled={isPending || !notes.trim()} onClick={() => void decide("draft")}>
+        <Button type="button" size="sm" variant="outline" isBusy={isPending} disabled={!notes.trim()} onClick={() => void decide("draft")}>
           Ask for changes
         </Button>
-        <Button type="button" size="sm" variant="outline" disabled={isPending} onClick={() => void decide("rejected")}>
+        <Button type="button" size="sm" variant="outline" isBusy={isPending} onClick={() => void decide("rejected")}>
           Reject
         </Button>
       </div>

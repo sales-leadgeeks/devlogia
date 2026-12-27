@@ -58,7 +58,7 @@ export function RetentionSettingsForm({ initial }: { readonly initial: Retention
         </div>
       ))}
       <FormError>{error}</FormError>
-      <Button type="submit" disabled={isPending}>
+      <Button type="submit" isBusy={isPending}>
         {isPending ? "Saving…" : "Save times"}
       </Button>
     </form>

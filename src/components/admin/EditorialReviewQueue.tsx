@@ -149,7 +149,7 @@ export function EditorialReviewQueue({ items, user, aiEnabled }: EditorialReview
                     Open editor
                   </Link>
                   {aiEnabled && item.kind === "post" && can(user, "ai:review_post") ? (
-                    <Button type="button" size="sm" variant="outline" disabled={isBusy} onClick={() => void askAi(item)}>
+                    <Button type="button" size="sm" variant="outline" isBusy={isBusy} onClick={() => void askAi(item)}>
                       {aiReview ? "Refresh AI review" : "AI review"}
                     </Button>
                   ) : null}
@@ -159,7 +159,7 @@ export function EditorialReviewQueue({ items, user, aiEnabled }: EditorialReview
                       type="button"
                       size="sm"
                       variant={action.action === "approve" || (action.action === "publish" && !action.needsOverride) ? "default" : "outline"}
-                      disabled={isBusy}
+                      isBusy={isBusy}
                       onClick={() => start(item, action)}
                     >
                       {actionLabel(action.action, item.status)}

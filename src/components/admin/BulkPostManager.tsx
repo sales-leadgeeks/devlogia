@@ -193,6 +193,7 @@ export function BulkPostManager({ posts, user }: BulkPostManagerProps) {
         <div
           role="region"
           aria-label="Actions for selected posts"
+          data-bottom-bar=""
           className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-3 shadow-xl"
         >
           <span className="text-xs font-semibold">{count(selected.length)} selected</span>
@@ -203,7 +204,7 @@ export function BulkPostManager({ posts, user }: BulkPostManagerProps) {
                 type="button"
                 size="sm"
                 variant={action === "publish" ? "default" : "outline"}
-                disabled={isBusy}
+                isBusy={isBusy}
                 onClick={() => (action === "submit" ? void run(action) : setPending(action))}
               >
                 {LABELS[action].button}

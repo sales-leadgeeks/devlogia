@@ -6,6 +6,7 @@ import { FormError } from "@/components/account/AuthCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ResultMessage } from "@/components/ui/result-message";
 import { Textarea } from "@/components/ui/textarea";
 import { useTranslator } from "@/i18n/client";
 import { sendJson } from "@/lib/client/fetch-json";
@@ -26,9 +27,9 @@ export function ContactForm() {
 
   if (sentFrom) {
     return (
-      <p role="status" className="break-words rounded-2xl border border-border p-6">
-        {t("contact.sent", { email: sentFrom })}
-      </p>
+      <ResultMessage className="break-words rounded-2xl border border-border p-6">
+        <p>{t("contact.sent", { email: sentFrom })}</p>
+      </ResultMessage>
     );
   }
   return (
@@ -61,7 +62,7 @@ export function ContactForm() {
         <input id="contact-website" name="website" tabIndex={-1} autoComplete="off" />
       </div>
       <FormError>{error}</FormError>
-      <Button type="submit" disabled={isPending}>
+      <Button type="submit" isBusy={isPending}>
         {t(isPending ? "sending" : "contact.send")}
       </Button>
     </form>

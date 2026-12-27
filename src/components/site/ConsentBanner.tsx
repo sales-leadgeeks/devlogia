@@ -30,6 +30,7 @@ export function ConsentBanner({ script }: { readonly script: StatisticsScript })
   return (
     <section
       aria-label={t("cookies.title")}
+      data-bottom-bar=""
       className="fixed inset-x-3 bottom-3 z-40 mx-auto max-w-2xl rounded-2xl border border-border bg-card p-4 shadow-xl sm:p-5"
     >
       <p className="text-sm leading-6">{t("cookies.bannerText", { service: script.service })}</p>

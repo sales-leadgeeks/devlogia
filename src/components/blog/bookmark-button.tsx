@@ -86,7 +86,7 @@ export function BookmarkButton({ postId, postTitle, slug, className }: BookmarkB
     <Button
       type="button"
       variant={isBookmarked ? "default" : "outline"}
-      disabled={isSaving}
+      isBusy={isSaving}
       aria-label={isBookmarked ? `${t("post.saved")}${t("post.unsave", { title: postTitle })}` : undefined}
       className={className}
       onClick={() => void handleToggleBookmark()}

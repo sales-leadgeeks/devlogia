@@ -166,7 +166,7 @@ export function ContentField({ value, onChange, field }: ContentFieldProps) {
           ) : null}
         </div>
       ) : (
-        <div className="rounded-lg border border-border bg-background/70 shadow-sm focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/20">
+        <div className="rounded-lg border border-input bg-background/70 shadow-sm has-[textarea:focus-visible]:border-primary has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-primary/60">
           <div role="group" aria-label="Formatting" className="flex gap-0.5 overflow-x-auto border-b border-border p-1">
             {COMMANDS.filter(({ symbol }) => symbol).map((command) => (
               <button

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { FormError } from "@/components/account/AuthCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -63,12 +64,17 @@ export function WebhookTester() {
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setIsSubmitting(true);
+    let parsedPayload: unknown;
     try {
-      let parsedPayload: unknown = null;
-      if (payload.trim()) {
-        parsedPayload = JSON.parse(payload);
-      }
+      parsedPayload = JSON.parse(payload);
+    } catch (cause) {
+      setError(`The payload is not valid JSON. ${cause instanceof Error ? cause.message : ""}`);
+      return;
+    }
+    setIsSubmitting(true);
+    setError(null);
+    setResult(null);
+    try {
       const additionalHeaders = headers
         .split("\n")
         .map((line) => line.trim())
@@ -124,7 +130,7 @@ export function WebhookTester() {
           <select
             value={template}
             onChange={(event) => selectTemplate(event.target.value as TemplateKey)}
-            className="rounded-md border border-border bg-background px-3 py-2 text-sm"
+            className="rounded-md border border-input bg-background px-3 py-2 text-sm"
           >
             {Object.keys(templates).map((key) => (
               <option key={key} value={key}>
@@ -146,12 +152,15 @@ export function WebhookTester() {
           <Textarea value={payload} onChange={(event) => setPayload(event.target.value)} rows={8} required />
         </label>
         <div className="flex justify-end">
-          <Button type="submit" disabled={isSubmitting}>
+          <Button type="submit" isBusy={isSubmitting}>
             {isSubmitting ? "Sending…" : "Send test event"}
           </Button>
         </div>
       </form>
-      {error ? <p className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-2 text-sm text-destructive">{error}</p> : null}
+      <FormError>{error}</FormError>
+      <p role="status" className="sr-only">
+        {result ? `The server answered with status ${result.status}.` : ""}
+      </p>
       {result ? (
         <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm">

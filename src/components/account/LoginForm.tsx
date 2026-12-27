@@ -91,7 +91,7 @@ export function LoginForm({ callbackPath, providers, errorCode, notice }: LoginF
             />
           </div>
           <FormError>{error}</FormError>
-          <Button type="submit" className="h-12 w-full rounded-xl" disabled={isPending}>
+          <Button type="submit" className="h-12 w-full rounded-xl" isBusy={isPending}>
             {isPending ? "Checking…" : "Continue"}
           </Button>
           <button
@@ -134,7 +134,7 @@ export function LoginForm({ callbackPath, providers, errorCode, notice }: LoginF
         </div>
         <PasswordField label="Password" value={password} onChange={setPassword} className="h-12 rounded-xl" />
         <FormError>{error}</FormError>
-        <Button type="submit" className="h-12 w-full rounded-xl" disabled={isPending}>
+        <Button type="submit" className="h-12 w-full rounded-xl" isBusy={isPending}>
           {isPending ? "Signing in…" : "Sign in"}
         </Button>
         <p className="text-sm">

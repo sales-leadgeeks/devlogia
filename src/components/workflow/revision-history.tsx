@@ -201,7 +201,7 @@ function RevisionDialog({ url, revision, current, canRestore, onRestore, onClose
             Close
           </Button>
           {canRestore ? (
-            <Button type="button" disabled={isRestoring || version === null} onClick={() => void restore()}>
+            <Button type="button" isBusy={isRestoring} disabled={version === null} onClick={() => void restore()}>
               {isRestoring ? "Restoring…" : "Restore this version"}
             </Button>
           ) : null}

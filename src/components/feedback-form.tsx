@@ -50,7 +50,7 @@ export function FeedbackForm({ postId }: { readonly postId: string }) {
           className="min-h-28 rounded-xl bg-background/80"
         />
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" disabled={isPending} className="rounded-full px-5">
+          <Button type="submit" isBusy={isPending} className="rounded-full px-5">
             {t(isPending ? "sending" : "feedback.send")}
           </Button>
           <p role="status" className="text-sm">

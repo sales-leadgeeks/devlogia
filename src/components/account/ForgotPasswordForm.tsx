@@ -6,6 +6,7 @@ import { FormError } from "@/components/account/AuthCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ResultMessage } from "@/components/ui/result-message";
 import { fetchJson } from "@/lib/client/fetch-json";
 
 export function ForgotPasswordForm() {
@@ -33,13 +34,13 @@ export function ForgotPasswordForm() {
 
   if (sentTo) {
     return (
-      <div role="status" className="space-y-3 text-sm">
+      <ResultMessage className="space-y-3 text-sm">
         <p>
           If <span className="font-medium">{sentTo}</span> has an account, an email with a link is on its way. The link
           works for 30 minutes.
         </p>
         <p className="text-muted-foreground">Nothing there? Look in the spam folder, or ask an administrator.</p>
-      </div>
+      </ResultMessage>
     );
   }
   return (
@@ -58,7 +59,7 @@ export function ForgotPasswordForm() {
         />
       </div>
       <FormError>{error}</FormError>
-      <Button type="submit" className="h-12 w-full rounded-xl" disabled={isPending}>
+      <Button type="submit" className="h-12 w-full rounded-xl" isBusy={isPending}>
         {isPending ? "Sending…" : "Send reset link"}
       </Button>
     </form>

@@ -40,7 +40,7 @@ export function OutlinePanel({ post, field, onBudget }: OutlinePanelProps) {
 
   return (
     <Tool title="Outline" hint="Headings and points to write about, from your title, summary and notes.">
-      <Button type="button" size="sm" variant="outline" disabled={isPending || post.title.trim().length < 3} onClick={() => void suggest()}>
+      <Button type="button" size="sm" variant="outline" isBusy={isPending} disabled={post.title.trim().length < 3} onClick={() => void suggest()}>
         {isPending ? "Thinking…" : "Suggest an outline"}
       </Button>
       {post.title.trim().length < 3 ? <p className="text-xs text-muted-foreground">Write a title first.</p> : null}

@@ -37,7 +37,7 @@ export function NewsletterSettingsForm({ initial }: { readonly initial: Settings
         </span>
       </label>
       <FormError>{error}</FormError>
-      <Button type="submit" disabled={isPending}>
+      <Button type="submit" isBusy={isPending}>
         Save newsletter settings
       </Button>
     </form>

@@ -136,7 +136,7 @@ export function AuthorSection({ name, profile: saved }: AuthorSectionProps) {
           />
         </div>
         <FormError>{picture.error ?? error}</FormError>
-        <Button type="submit" variant="outline" disabled={isPending || !hasChanges}>
+        <Button type="submit" variant="outline" isBusy={isPending} disabled={!hasChanges}>
           Save author page
         </Button>
       </form>

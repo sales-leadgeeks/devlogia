@@ -7,9 +7,9 @@ import { toast } from "sonner";
 import { FormError } from "@/components/account/AuthCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmedSelect } from "@/components/ui/confirmed-select";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select } from "@/components/ui/select";
 import { fetchJson, sendJson } from "@/lib/client/fetch-json";
 import { useAction } from "@/lib/hooks/use-action";
 import { usePresence } from "@/lib/hooks/use-presence";
@@ -105,23 +105,18 @@ export function WorkspaceMembers({ workspaceId, currentUserId, canManage, member
               </div>
               <div className="flex items-center gap-2">
                 {canManage ? (
-                  <Select
-                    aria-label={`Role of ${name ?? address}`}
+                  <ConfirmedSelect
+                    label={`Role of ${name ?? address}`}
                     value={role}
-                    disabled={isPending}
-                    onChange={(event) => void change(() => sendJson("PATCH", url, { userId, role: event.target.value }), `${name ?? address} has another role now`)}
-                  >
-                    {Object.entries(ROLES).map(([value, label]) => (
-                      <option key={value} value={value}>
-                        {label}
-                      </option>
-                    ))}
-                  </Select>
+                    options={Object.entries(ROLES).map(([value, label]) => ({ value: value as typeof role, label }))}
+                    isBusy={isPending}
+                    onConfirm={(next) => void change(() => sendJson("PATCH", url, { userId, role: next }), `${name ?? address} has another role now`)}
+                  />
                 ) : (
                   <span className="text-sm text-muted-foreground">{ROLES[role]}</span>
                 )}
                 {canManage || userId === currentUserId ? (
-                  <Button type="button" size="sm" variant="outline" disabled={isPending} onClick={() => void remove(member)}>
+                  <Button type="button" size="sm" variant="outline" isBusy={isPending} onClick={() => void remove(member)}>
                     {userId === currentUserId ? "Leave" : "Remove"}
                   </Button>
                 ) : null}
@@ -136,7 +131,7 @@ export function WorkspaceMembers({ workspaceId, currentUserId, canManage, member
           <Label htmlFor="member-email">Add somebody who has an account</Label>
           <div className="flex max-w-md gap-2">
             <Input id="member-email" type="email" required placeholder="name@example.com" value={email} onChange={(event) => setEmail(event.target.value)} />
-            <Button type="submit" variant="outline" disabled={isPending}>
+            <Button type="submit" variant="outline" isBusy={isPending}>
               Add
             </Button>
           </div>

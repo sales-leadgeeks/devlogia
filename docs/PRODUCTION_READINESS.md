@@ -125,18 +125,18 @@ Four independent auditors used a production build with their own database: an at
 | O8 | Newsletter for posts that were published late | done | a planned post is new however late the scheduler comes: `newsletter.test.ts` |
 | O9 | Limits without Redis | done | forgotten after a day, and old entries leave the memory: `ratelimit.test.ts` |
 | O10 | Number of database connections | done | one pool per process: 9 connections instead of 14 |
-| K1 | Role changes with the keyboard | todo | |
-| K2 | Messages while a dialog is open | todo | |
-| K3 | Bulk bar over the focus | todo | |
-| K4 | Skip link under the header | todo | |
-| K5 | Cookie question over the focus | todo | |
-| K6 | Selection in the command palette | todo | |
-| K7 | Focus after actions | todo | |
-| K8 | Phone menus and the focus | todo | |
-| K9 | Messages of the webhook tester | todo | |
-| K10 | Titles of the developer pages | todo | |
-| K11 | Contrast of toasts, buttons and fields | todo | |
-| K12 | Toast focus, names of buttons, deleting notes, high contrast, text spacing | todo | |
+| K1 | Role changes with the keyboard | done | a button confirms the choice: `keyboard.spec.ts` |
+| K2 | Messages while a dialog is open | done | dialogs repeat messages that appear while they are open: `keyboard.spec.ts` |
+| K3 | Bulk bar over the focus | done | space is kept when the page scrolls to the focus, and in low windows the bar stays in its place: `keyboard.spec.ts` at three sizes |
+| K4 | Skip link under the header | done | above the header: `keyboard.spec.ts` |
+| K5 | Cookie question over the focus | done | same rule as K3, and the question comes first in the page |
+| K6 | Selection in the command palette | done | scrolls along, with an outline: `keyboard.spec.ts` |
+| K7 | Focus after actions | done | busy buttons keep the focus (`button.test.tsx`), answers of forms take it, after a deletion it goes to the list: `keyboard.spec.ts` |
+| K8 | Phone menus and the focus | done | close when the focus leaves, and scroll in low windows: `keyboard.spec.ts` |
+| K9 | Messages of the webhook tester | done | errors and results are announced, and name the field |
+| K10 | Titles of the developer pages | done | every page has its own |
+| K11 | Contrast of toasts, buttons and fields | done | toasts, red buttons, field edges at 3:1 and more |
+| K12 | Toast focus, names of buttons, deleting notes, high contrast, text spacing | done | no circle, the name has the visible word, notes ask before they are deleted, chosen things have an outline in high contrast |
 
 ## Decisions
 

@@ -148,7 +148,7 @@ export function TranslationEditor({ original, locale, initial, user, aiEnabled }
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {saved && can(user, "post:delete", original) ? (
-            <Button type="button" variant="outline" disabled={isPending} onClick={() => setDialog("delete")}>
+            <Button type="button" variant="outline" isBusy={isPending} onClick={() => setDialog("delete")}>
               Delete
             </Button>
           ) : null}
@@ -157,14 +157,14 @@ export function TranslationEditor({ original, locale, initial, user, aiEnabled }
               key={action}
               type="button"
               variant="outline"
-              disabled={isPending || (!saved && !hasNewText)}
+              isBusy={isPending} disabled={(!saved && !hasNewText)}
               onClick={() => (needsOverride || action === "unpublish" ? setDialog(action) : void save(action))}
             >
               {ACTIONS[action].label}
             </Button>
           ))}
           {lockedReason ? null : (
-            <Button type="button" disabled={isPending || (!hasNewText && !isOutdated)} onClick={() => void save()}>
+            <Button type="button" isBusy={isPending} disabled={(!hasNewText && !isOutdated)} onClick={() => void save()}>
               {status === "PUBLISHED" ? "Update translation" : "Save translation"}
             </Button>
           )}

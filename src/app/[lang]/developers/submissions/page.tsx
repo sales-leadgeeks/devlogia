@@ -1,4 +1,7 @@
+import type { Metadata } from "next";
 import { SubmissionsConsole } from "@/components/devportal/SubmissionsConsole";
+
+export const metadata: Metadata = { title: "Submit a plugin", description: "Send a plugin for the catalogue." };
 
 export default function SubmissionsPage() {
   return (

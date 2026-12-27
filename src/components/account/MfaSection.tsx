@@ -65,12 +65,23 @@ export function MfaSection({ isEnabled, recoveryCodesLeft }: MfaSectionProps) {
   );
 }
 
-function CodeInput({ value, onChange }: { readonly value: string; readonly onChange: (value: string) => void }) {
+type CodeInputProps = {
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+  /** The second step of a dialog: takes the focus of the first one, and names what helps to fill it in. */
+  readonly describedBy?: string;
+};
+
+const takeFocus = (input: HTMLInputElement | null) => input?.focus();
+
+function CodeInput({ value, onChange, describedBy }: CodeInputProps) {
   return (
     <div className="space-y-2">
       <Label htmlFor="mfa-code">Code from the app</Label>
       <Input
         id="mfa-code"
+        ref={describedBy ? takeFocus : undefined}
+        aria-describedby={describedBy}
         required
         autoComplete="one-time-code"
         autoCapitalize="none"
@@ -115,7 +126,7 @@ function EnableDialog({ onClose }: { readonly onClose: () => void }) {
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" form="mfa-form" disabled={isPending}>
+          <Button type="submit" form="mfa-form" isBusy={isPending}>
             {setup ? "Turn on" : "Continue"}
           </Button>
         </>
@@ -137,13 +148,13 @@ function EnableDialog({ onClose }: { readonly onClose: () => void }) {
               className="mx-auto w-48 overflow-hidden rounded-lg bg-white p-2"
               dangerouslySetInnerHTML={{ __html: renderSVG(setup.uri, { border: 1 }) }}
             />
-            <p className="text-xs text-muted-foreground">
+            <p id="mfa-key" className="text-xs text-muted-foreground">
               Cannot scan it? Enter this key by hand:{" "}
               <code data-testid="mfa-secret" className="break-all font-mono text-foreground">
                 {setup.secret.replace(/(.{4})(?=.)/g, "$1 ")}
               </code>
             </p>
-            <CodeInput value={code} onChange={setCode} />
+            <CodeInput value={code} onChange={setCode} describedBy="mfa-key" />
           </>
         ) : (
           <PasswordField label="Your password" value={password} onChange={setPassword} />
@@ -204,7 +215,7 @@ function ConfirmDialog({ purpose, onClose }: { readonly purpose: "disable" | "co
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" form="mfa-confirm-form" disabled={isPending}>
+          <Button type="submit" form="mfa-confirm-form" isBusy={isPending}>
             {copy.submit}
           </Button>
         </>

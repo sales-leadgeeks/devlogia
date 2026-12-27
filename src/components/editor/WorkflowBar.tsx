@@ -136,7 +136,7 @@ export function WorkflowBar(props: WorkflowBarProps) {
                 type="button"
                 size="sm"
                 variant={available.action === primary ? "default" : "outline"}
-                disabled={isBusy}
+                isBusy={isBusy}
                 onClick={() => start(available)}
               >
                 {actionLabel(available.action, post.status)}

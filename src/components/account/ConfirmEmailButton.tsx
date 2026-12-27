@@ -44,7 +44,7 @@ export function ConfirmEmailButton({ token }: { readonly token: string }) {
   return (
     <div className="space-y-5">
       <FormError>{error}</FormError>
-      <Button type="button" className="h-12 w-full rounded-xl" disabled={isPending} onClick={() => void confirm()}>
+      <Button type="button" className="h-12 w-full rounded-xl" isBusy={isPending} onClick={() => void confirm()}>
         {isPending ? "Confirming…" : "Confirm this address"}
       </Button>
     </div>

@@ -131,7 +131,7 @@ function SeriesDialog({ series, onClose }: { readonly series: ManagedSeries; rea
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" form="series-form" disabled={isPending}>
+          <Button type="submit" form="series-form" isBusy={isPending}>
             Save
           </Button>
         </>

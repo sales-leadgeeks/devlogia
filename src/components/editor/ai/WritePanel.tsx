@@ -157,16 +157,16 @@ export function WritePanel({ post, field, onBudget }: WriteToolsProps) {
   return (
     <Tool title="Write and rewrite" hint="A first draft from your title, summary and notes, the next paragraphs, or another version of the text you select.">
       <div className="flex flex-wrap gap-2">
-        <Button type="button" size="sm" variant="outline" disabled={isWriting || post.title.trim().length < 3} onClick={() => writer.write({ action: "draft" })}>
+        <Button type="button" size="sm" variant="outline" isBusy={isWriting} disabled={post.title.trim().length < 3} onClick={() => writer.write({ action: "draft" })}>
           Write a first draft
         </Button>
-        <Button type="button" size="sm" variant="outline" disabled={isWriting || post.contentMdx.trim().length < 20} onClick={() => writer.write({ action: "continue" })}>
+        <Button type="button" size="sm" variant="outline" isBusy={isWriting} disabled={post.contentMdx.trim().length < 20} onClick={() => writer.write({ action: "continue" })}>
           Continue my text
         </Button>
       </div>
       <div role="group" aria-label="For the selected text" className="flex flex-wrap gap-2">
         {SELECTION_ACTIONS.map(({ action, label }) => (
-          <Button key={action} type="button" size="sm" variant="outline" disabled={isWriting || !hasSelection} onClick={() => writer.write({ action })}>
+          <Button key={action} type="button" size="sm" variant="outline" isBusy={isWriting} disabled={!hasSelection} onClick={() => writer.write({ action })}>
             {label}
           </Button>
         ))}

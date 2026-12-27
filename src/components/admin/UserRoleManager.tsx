@@ -8,6 +8,7 @@ import { FormError } from "@/components/account/AuthCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { ConfirmedSelect } from "@/components/ui/confirmed-select";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -159,7 +160,7 @@ export function UserRoleManager(props: UserRoleManagerProps) {
                   type="button"
                   size="sm"
                   variant="outline"
-                  disabled={isPending || !assignableRoles.includes(invite.role)}
+                  isBusy={isPending} disabled={!assignableRoles.includes(invite.role)}
                   onClick={() => void change(() => sendJson("DELETE", `/api/admin/invites/${invite.id}`), "Invite withdrawn", invite.email)}
                 >
                   Withdraw
@@ -198,43 +199,32 @@ export function UserRoleManager(props: UserRoleManagerProps) {
                   {isReadOnly ? (
                     <span className="text-xs text-muted-foreground">{ROLE_LABELS[user.role]}</span>
                   ) : (
-                    <Select
-                      className="h-9 w-40"
-                      aria-label={`Role for ${user.email}`}
+                    <ConfirmedSelect
+                      label={`Role for ${user.email}`}
                       value={user.role}
-                      disabled={isPending}
-                      onChange={(event) => {
-                        const role = event.target.value as Role;
-                        void change(
-                          () => sendJson("PATCH", `/api/admin/users/${user.id}`, { role }),
-                          "Role updated",
-                          `${user.email} is now ${ROLE_LABELS[role]}.`,
-                        );
-                      }}
-                    >
-                      {assignableRoles.map((role) => (
-                        <option key={role} value={role}>
-                          {ROLE_LABELS[role]}
-                        </option>
-                      ))}
-                    </Select>
+                      options={assignableRoles.map((role) => ({ value: role, label: ROLE_LABELS[role] }))}
+                      isBusy={isPending}
+                      onConfirm={(role) =>
+                        void change(() => sendJson("PATCH", `/api/admin/users/${user.id}`, { role }), "Role updated", `${user.email} is now ${ROLE_LABELS[role]}.`)
+                      }
+                    />
                   )}
                 </div>
                 {isReadOnly ? null : (
                   <div className="flex flex-wrap gap-2">
-                    <Button type="button" size="sm" variant="outline" disabled={isPending} onClick={() => void createResetLink(user)}>
+                    <Button type="button" size="sm" variant="outline" isBusy={isPending} onClick={() => void createResetLink(user)}>
                       Reset link
                     </Button>
-                    <Button type="button" size="sm" variant="outline" disabled={isPending} onClick={() => setConfirmation({ action: "sign_out", user })}>
+                    <Button type="button" size="sm" variant="outline" isBusy={isPending} onClick={() => setConfirmation({ action: "sign_out", user })}>
                       Sign out
                     </Button>
                     {user.hasMfa ? (
-                      <Button type="button" size="sm" variant="outline" disabled={isPending} onClick={() => setConfirmation({ action: "reset_mfa", user })}>
+                      <Button type="button" size="sm" variant="outline" isBusy={isPending} onClick={() => setConfirmation({ action: "reset_mfa", user })}>
                         Reset two-factor
                       </Button>
                     ) : null}
                     {user.isActive ? (
-                      <Button type="button" size="sm" variant="outline" disabled={isPending} onClick={() => setConfirmation({ action: "deactivate", user })}>
+                      <Button type="button" size="sm" variant="outline" isBusy={isPending} onClick={() => setConfirmation({ action: "deactivate", user })}>
                         Deactivate
                       </Button>
                     ) : (
@@ -242,14 +232,14 @@ export function UserRoleManager(props: UserRoleManagerProps) {
                         type="button"
                         size="sm"
                         variant="outline"
-                        disabled={isPending}
+                        isBusy={isPending}
                         onClick={() => void change(() => sendJson("PATCH", `/api/admin/users/${user.id}`, { isActive: true }), "Account activated", user.email)}
                       >
                         Activate
                       </Button>
                     )}
                     {canDelete ? (
-                      <Button type="button" size="sm" variant="outline" disabled={isPending} onClick={() => setConfirmation({ action: "delete", user })}>
+                      <Button type="button" size="sm" variant="outline" isBusy={isPending} onClick={() => setConfirmation({ action: "delete", user })}>
                         Delete
                       </Button>
                     ) : null}
@@ -326,7 +316,7 @@ function InviteForm({ roles, onInvited }: { readonly roles: readonly Role[]; rea
             ))}
           </Select>
         </div>
-        <Button type="submit" disabled={isPending}>
+        <Button type="submit" isBusy={isPending}>
           {isPending ? "Sending…" : "Send invite"}
         </Button>
         <p id="invite-role-hint" aria-live="polite" className="text-xs text-muted-foreground sm:col-span-3">

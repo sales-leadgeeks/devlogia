@@ -28,7 +28,7 @@ export function FeedbackDialog({ isBusy, onSend, onClose }: FeedbackDialogProps)
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="button" disabled={isBusy || !feedback} onClick={() => onSend(feedback)}>
+          <Button type="button" isBusy={isBusy} disabled={!feedback} onClick={() => onSend(feedback)}>
             Send feedback
           </Button>
         </>

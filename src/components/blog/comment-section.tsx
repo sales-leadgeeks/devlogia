@@ -250,7 +250,7 @@ function CommentForm({ url, parentId, canNotify, onSent }: CommentFormProps) {
         {result === "pending" ? t("comments.pending") : null}
         {result === "approved" ? t("comments.approved") : null}
       </p>
-      <Button type="submit" disabled={isPending}>
+      <Button type="submit" isBusy={isPending}>
         {t(isPending ? "sending" : parentId ? "comments.sendReply" : "comments.send")}
       </Button>
     </form>

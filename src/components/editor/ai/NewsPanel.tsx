@@ -56,7 +56,7 @@ export function NewsPanel({ post, field, onBudget }: NewsPanelProps) {
               }
             }}
           />
-          <Button type="button" size="sm" variant="outline" disabled={isPending || query.trim().length < 3} onClick={() => void search()}>
+          <Button type="button" size="sm" variant="outline" isBusy={isPending} disabled={query.trim().length < 3} onClick={() => void search()}>
             {isPending ? "Searching…" : "Search"}
           </Button>
         </div>

@@ -42,7 +42,7 @@ export function ContactSettingsForm({ initial, isEmailEnabled }: ContactSettings
         </p>
       </div>
       <FormError>{error}</FormError>
-      <Button type="submit" disabled={isPending}>
+      <Button type="submit" isBusy={isPending}>
         Save contact settings
       </Button>
     </form>

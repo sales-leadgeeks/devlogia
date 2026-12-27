@@ -30,7 +30,7 @@ export function RunJobButton({ name }: { readonly name: string }) {
   }
 
   return (
-    <Button type="button" size="sm" variant="outline" disabled={isPending} onClick={() => void start()}>
+    <Button type="button" size="sm" variant="outline" isBusy={isPending} onClick={() => void start()}>
       {isPending ? "Running…" : "Run now"}
       <span className="sr-only"> {name}</span>
     </Button>

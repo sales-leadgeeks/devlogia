@@ -81,7 +81,7 @@ export function PluginDialog({ plugin, organizations, onClose }: PluginDialogPro
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" disabled={isPending}>
+          <Button type="submit" isBusy={isPending}>
             {plugin ? "Save changes" : "Add plugin"}
           </Button>
         </div>

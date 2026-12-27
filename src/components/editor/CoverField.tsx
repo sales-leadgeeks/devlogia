@@ -43,7 +43,7 @@ export function CoverField({ value, onChange }: CoverFieldProps) {
         onChange={(event) => onChange(event.target.value)}
       />
       <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="outline" size="sm" disabled={isUploading} onClick={() => fileInput.current?.click()}>
+        <Button type="button" variant="outline" size="sm" isBusy={isUploading} onClick={() => fileInput.current?.click()}>
           {isUploading ? "Uploading…" : "Upload file"}
         </Button>
         <Button type="button" variant="outline" size="sm" onClick={() => setIsPickerOpen(true)}>

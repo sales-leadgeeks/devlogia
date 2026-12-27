@@ -47,5 +47,6 @@ test("a visit is counted, with how far somebody read, and the author gets their 
   const entry = page.getByRole("listitem").filter({ hasText: note });
   await expect(entry.getByRole("link", { name: title })).toBeVisible();
   await entry.getByRole("button", { name: /^Delete/ }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete note" }).click();
   await expect(entry).toHaveCount(0);
 });

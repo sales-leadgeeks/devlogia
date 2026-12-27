@@ -28,7 +28,7 @@ export function MobileNav({ links }: { readonly links: readonly NavLink[] }) {
   }, [isOpen]);
 
   return (
-    <div className="md:hidden">
+    <div className="md:hidden" onBlur={(event) => event.relatedTarget && !event.currentTarget.contains(event.relatedTarget) && close()}>
       <button
         ref={triggerRef}
         type="button"
@@ -45,7 +45,7 @@ export function MobileNav({ links }: { readonly links: readonly NavLink[] }) {
       {isOpen ? (
         <div
           id="mobile-menu"
-          className="absolute inset-x-0 top-full border-b border-border/60 bg-background px-4 pb-6 pt-3 shadow-lg sm:px-6"
+          className="absolute inset-x-0 top-full max-h-[calc(100dvh-100%)] overflow-y-auto border-b border-border/60 bg-background px-4 pb-6 pt-3 shadow-lg sm:px-6"
         >
           <nav aria-label={t("nav.main")}>
             <ul className="flex flex-col gap-1">

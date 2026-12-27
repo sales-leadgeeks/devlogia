@@ -105,10 +105,10 @@ export function ImportRun({ initial }: { readonly initial: ImportSummary }) {
           </fieldset>
           <p className="text-xs text-muted-foreground">Subscribers get no emails about imported posts, and webhooks are not called.</p>
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" disabled={isPending}>
+            <Button type="submit" isBusy={isPending}>
               Start import
             </Button>
-            <Button type="button" variant="outline" disabled={isPending} onClick={() => void send({ action: "cancel" })}>
+            <Button type="button" variant="outline" isBusy={isPending} onClick={() => void send({ action: "cancel" })}>
               Discard
             </Button>
           </div>
@@ -121,14 +121,14 @@ export function ImportRun({ initial }: { readonly initial: ImportSummary }) {
             <p className="text-xs text-muted-foreground">
               Keep this page open, or come back later: the job runner goes on every five minutes.
             </p>
-            <Button type="button" size="sm" variant="outline" disabled={isPending} onClick={() => void send({ action: "cancel" })}>
+            <Button type="button" size="sm" variant="outline" isBusy={isPending} onClick={() => void send({ action: "cancel" })}>
               Stop
             </Button>
           </div>
         </div>
       ) : null}
       {status === "DONE" && counts.FAILED > 0 ? (
-        <Button type="button" variant="outline" disabled={isPending} onClick={() => void send({ action: "retry" })}>
+        <Button type="button" variant="outline" isBusy={isPending} onClick={() => void send({ action: "retry" })}>
           Try the failed ones again
         </Button>
       ) : null}

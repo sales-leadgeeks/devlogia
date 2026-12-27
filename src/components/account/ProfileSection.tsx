@@ -54,7 +54,7 @@ export function ProfileSection({ name: savedName, email, isEmailVerified, canSen
               value={name}
               onChange={(event) => setName(event.target.value)}
             />
-            <Button type="submit" variant="outline" disabled={isPending || name.trim() === savedName}>
+            <Button type="submit" variant="outline" isBusy={isPending} disabled={name.trim() === savedName}>
               Save
             </Button>
           </div>
@@ -101,7 +101,7 @@ function EmailDialog({ currentEmail, onClose }: { readonly currentEmail: string;
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" form="email-form" disabled={isPending}>
+          <Button type="submit" form="email-form" isBusy={isPending}>
             Send link
           </Button>
         </>

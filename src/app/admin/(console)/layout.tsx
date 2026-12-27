@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { AdminNavigation, ConsoleMenu } from "@/components/admin/admin-navigation";
+import { FocusKeeper } from "@/components/admin/focus-keeper";
 import { SignOutButton } from "@/components/forms/sign-out-button";
 import { CommandPalette, CommandPaletteTrigger } from "@/components/navigation/CommandPalette";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
@@ -35,7 +36,7 @@ export default async function AdminLayout({ children }: { readonly children: Rea
         <span className="block truncate font-medium">{session?.user?.name ?? "Your account"}</span>
         <span className="block truncate text-xs text-background/70">{session?.user?.email}</span>
       </Link>
-      <div className="flex items-center justify-between gap-1 pl-3">
+      <div className="flex flex-wrap items-center justify-between gap-1 pl-3">
         <ThemeToggle />
         <SignOutButton />
       </div>
@@ -45,6 +46,7 @@ export default async function AdminLayout({ children }: { readonly children: Rea
   return (
     <div className="bg-background lg:fixed lg:inset-0 lg:overflow-hidden">
       <CommandPalette links={links} />
+      <FocusKeeper />
       <div className="mx-auto flex w-full max-w-[100rem] flex-col lg:h-full lg:flex-row lg:gap-6 lg:p-6">
         <header className="sticky top-0 z-40 flex h-16 items-center justify-between gap-3 bg-foreground px-4 text-background lg:hidden">
           {brand}

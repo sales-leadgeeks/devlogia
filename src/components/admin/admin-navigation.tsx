@@ -59,7 +59,7 @@ export function ConsoleMenu({ children }: { readonly children: ReactNode }) {
   }, [isOpen]);
 
   return (
-    <>
+    <div onBlur={(event) => event.relatedTarget && !event.currentTarget.contains(event.relatedTarget) && setOpenedAt(null)}>
       <button
         ref={button}
         type="button"
@@ -87,6 +87,6 @@ export function ConsoleMenu({ children }: { readonly children: ReactNode }) {
           {children}
         </div>
       ) : null}
-    </>
+    </div>
   );
 }

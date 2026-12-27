@@ -62,7 +62,7 @@ export function SessionsSection({ sessions }: { readonly sessions: readonly Acco
                 type="button"
                 size="sm"
                 variant="outline"
-                disabled={isPending}
+                isBusy={isPending}
                 aria-label={`Sign out ${session.device}`}
                 onClick={() => void end(session)}
               >

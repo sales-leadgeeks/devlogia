@@ -25,7 +25,7 @@ export function ReplayButton({ id }: { readonly id: string }) {
   }
 
   return (
-    <Button type="button" size="sm" variant="outline" disabled={isBusy} onClick={() => void replay()}>
+    <Button type="button" size="sm" variant="outline" isBusy={isBusy} onClick={() => void replay()}>
       Send again
     </Button>
   );

@@ -73,7 +73,7 @@ export function CommentSettingsForm({ initial }: { readonly initial: CommentSett
         </span>
       </label>
       <FormError>{error}</FormError>
-      <Button type="submit" disabled={isPending}>
+      <Button type="submit" isBusy={isPending}>
         {isPending ? "Saving…" : "Save comment settings"}
       </Button>
     </form>

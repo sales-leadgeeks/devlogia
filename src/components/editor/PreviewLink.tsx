@@ -44,7 +44,7 @@ export function PreviewLink({ kind, id }: PreviewLinkProps) {
 
   return (
     <>
-      <Button type="button" variant="outline" disabled={isLoading} onClick={() => void create()}>
+      <Button type="button" variant="outline" isBusy={isLoading} onClick={() => void create()}>
         Share draft preview
       </Button>
       {link ? (

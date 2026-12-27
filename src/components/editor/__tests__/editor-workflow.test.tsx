@@ -7,7 +7,7 @@ import { EMPTY_POST } from "@/components/editor/lib/document";
 import type { EditorPost } from "@/components/editor/types";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() }, useSonner: () => ({ toasts: [] }) }));
 vi.mock("@/components/editor/AiPanels", () => ({ AiPanels: () => null }));
 
 const writer = { id: "w1", role: "writer" } as const;

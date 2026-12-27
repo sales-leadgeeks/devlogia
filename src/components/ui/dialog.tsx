@@ -2,6 +2,7 @@
 
 import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
 
+import { DialogMessages } from "@/components/ui/dialog-messages";
 import { useTranslator } from "@/i18n/client";
 import { cn } from "@/lib/utils";
 
@@ -88,6 +89,7 @@ export function Dialog({ title, description, onClose, children, footer, size = "
           </button>
         </header>
         {children ? <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 text-sm">{children}</div> : null}
+        <DialogMessages />
         {footer ? (
           <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-5 py-3">{footer}</footer>
         ) : null}

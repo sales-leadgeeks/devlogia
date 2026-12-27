@@ -49,15 +49,15 @@ export function PluginActions({ plugin, tenantId, organizations, canSell }: Plug
     <div className="space-y-2">
       <div className="flex flex-wrap gap-2">
         {isInstalled ? (
-          <Button type="button" size="sm" variant="outline" disabled={isPending} onClick={() => void change(() => sendJson("DELETE", `/api/plugins/${id}/install`, { tenantId }), `${name} is no longer in use`)}>
+          <Button type="button" size="sm" variant="outline" isBusy={isPending} onClick={() => void change(() => sendJson("DELETE", `/api/plugins/${id}/install`, { tenantId }), `${name} is no longer in use`)}>
             Remove
           </Button>
         ) : canInstall ? (
-          <Button type="button" size="sm" disabled={isPending} onClick={() => void change(() => sendJson("POST", `/api/plugins/${id}/install`, { tenantId }), `${name} is in use`)}>
+          <Button type="button" size="sm" isBusy={isPending} onClick={() => void change(() => sendJson("POST", `/api/plugins/${id}/install`, { tenantId }), `${name} is in use`)}>
             Use it
           </Button>
         ) : canSell ? (
-          <Button type="button" size="sm" disabled={isPending} onClick={() => void buy()}>
+          <Button type="button" size="sm" isBusy={isPending} onClick={() => void buy()}>
             Buy for {formatMoney(price!.cents, price!.currency)}
           </Button>
         ) : (
@@ -151,7 +151,7 @@ function PriceDialog({ name, price, isPending, error, onClose, onSave }: PriceDi
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" disabled={isPending}>
+          <Button type="submit" isBusy={isPending}>
             Save price
           </Button>
         </div>

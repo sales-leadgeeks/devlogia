@@ -97,7 +97,7 @@ export function MediaPicker({ purpose, onPick, onClose }: MediaPickerProps) {
               }
             }}
           />
-          <Button type="button" variant="outline" disabled={isUploading} onClick={() => fileInput.current?.click()}>
+          <Button type="button" variant="outline" isBusy={isUploading} onClick={() => fileInput.current?.click()}>
             {isUploading ? "Uploading…" : "Upload"}
           </Button>
         </div>
@@ -119,7 +119,7 @@ export function MediaPicker({ purpose, onPick, onClose }: MediaPickerProps) {
               placeholder="https://"
             />
           </div>
-          <Button type="submit" variant="outline" disabled={isUploading || !remoteUrl.trim()}>
+          <Button type="submit" variant="outline" isBusy={isUploading} disabled={!remoteUrl.trim()}>
             Copy
           </Button>
         </form>

@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
 import { getDeveloperDocNav } from "@/lib/devportal/docs";
+
+export const metadata: Metadata = { title: "Developers", description: "Guides and tools for working with this site." };
 
 const TOOLS = [
   { href: "/developers/playground", title: "API playground", text: "Send requests from your browser and see the answers." },

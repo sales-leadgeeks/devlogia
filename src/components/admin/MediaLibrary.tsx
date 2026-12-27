@@ -100,7 +100,7 @@ export function MediaLibrary({ media }: { readonly media: readonly MediaLibraryI
                   <Label htmlFor={`media-alt-${asset.id}`}>Alt text</Label>
                   <div className="flex gap-2">
                     <Input id={`media-alt-${asset.id}`} name="alt" maxLength={256} placeholder="What the image shows" defaultValue={asset.alt ?? ""} />
-                    <Button type="submit" variant="outline" disabled={pendingId === asset.id}>
+                    <Button type="submit" variant="outline" isBusy={pendingId === asset.id}>
                       Save
                     </Button>
                   </div>
@@ -114,7 +114,7 @@ export function MediaLibrary({ media }: { readonly media: readonly MediaLibraryI
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={pendingId === asset.id}
+                  isBusy={pendingId === asset.id}
                   aria-label={`Delete ${name}`}
                   onClick={() => setDeleted(asset)}
                 >

@@ -63,7 +63,7 @@ export function ImprovePanel({ post, field, onBudget }: ImprovePanelProps) {
           ))}
         </Select>
       </div>
-      <Button type="button" size="sm" variant="outline" disabled={isPending || post.contentMdx.trim().length < 20} onClick={() => void look()}>
+      <Button type="button" size="sm" variant="outline" isBusy={isPending} disabled={post.contentMdx.trim().length < 20} onClick={() => void look()}>
         {isPending ? "Reading your text…" : "Look for sentences"}
       </Button>
       <FormError>{error}</FormError>

@@ -73,7 +73,7 @@ export function NewPasswordForm({ purpose, token, email }: NewPasswordFormProps)
       ) : null}
       <PasswordField label="New password" isNew email={email} value={password} onChange={setPassword} className="h-12 rounded-xl" />
       <FormError>{error}</FormError>
-      <Button type="submit" className="h-12 w-full rounded-xl" disabled={isPending}>
+      <Button type="submit" className="h-12 w-full rounded-xl" isBusy={isPending}>
         {isPending ? "Saving…" : submit}
       </Button>
     </form>

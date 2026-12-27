@@ -142,7 +142,7 @@ export function SubmissionsConsole() {
           </div>
           <FormError>{error}</FormError>
           <div className="flex gap-2">
-            <Button type="submit" disabled={isPending}>
+            <Button type="submit" isBusy={isPending}>
               {isPending ? "Sending…" : "Send for review"}
             </Button>
             {draft.id ? (

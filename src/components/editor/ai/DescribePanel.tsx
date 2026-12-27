@@ -66,7 +66,7 @@ export function DescribePanel({ post, onChange, onBudget }: DescribePanelProps) 
 
   return (
     <Tool title="Title, summary and tags" hint="Suggestions for what people see in lists and search results.">
-      <Button type="button" size="sm" variant="outline" disabled={isPending || post.contentMdx.trim().length < 100} onClick={() => void suggest()}>
+      <Button type="button" size="sm" variant="outline" isBusy={isPending} disabled={post.contentMdx.trim().length < 100} onClick={() => void suggest()}>
         {isPending ? "Reading your text…" : "Suggest"}
       </Button>
       {post.contentMdx.trim().length < 100 ? <p className="text-xs text-muted-foreground">Write a few paragraphs first.</p> : null}
@@ -93,7 +93,7 @@ export function DescribePanel({ post, onChange, onBudget }: DescribePanelProps) 
                   <Choice
                     key={tag}
                     text={tag}
-                    label={`Add the tag “${tag}”`}
+                    label={`Use the tag “${tag}”`}
                     isUsed={post.tags.some((own) => own.toLowerCase() === tag.toLowerCase())}
                     onUse={() => addTag(tag)}
                   />

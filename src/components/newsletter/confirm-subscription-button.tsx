@@ -30,7 +30,7 @@ export function ConfirmSubscriptionButton({ token }: { readonly token: string })
       <p>{t("newsletter.confirmIntro")}</p>
       <Button
         type="button"
-        disabled={isPending}
+        isBusy={isPending}
         onClick={async () => setIsDone(Boolean(await run(() => sendJson("POST", "/api/subscribe/confirm", { token }))))}
       >
         {t("newsletter.confirm")}

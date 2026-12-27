@@ -14,7 +14,7 @@
   --color-card: hsl(var(--card));
   --color-card-foreground: hsl(var(--card-foreground));
   --color-ring: hsl(var(--ring));
-  --color-input: hsl(var(--border));
+  --color-input: hsl(var(--input));
   --color-destructive: hsl(var(--destructive));
   --color-chart-1: var(--chart-1);
 }
@@ -26,6 +26,8 @@
   --muted: 216 28% 94%;
   --muted-foreground: 218 15% 40%;
   --border: 216 24% 86%;
+  /* The edge of a field is all that shows where it is, so it needs 3:1. */
+  --input: 216 14% 53%;
   --primary: 224 76% 48%;
   --primary-foreground: 210 40% 98%;
   --secondary: 171 43% 92%;
@@ -56,6 +58,7 @@
   --muted: 224 35% 15%;
   --muted-foreground: 216 18% 72%;
   --border: 222 30% 25%;
+  --input: 222 18% 46%;
   --primary: 199 92% 66%;
   --primary-foreground: 224 47% 8%;
   --secondary: 165 39% 18%;
@@ -78,13 +81,35 @@ body {
 }
 
 /* Keep in-page anchor targets clear of the sticky site header. */
+/*
+ * Bars at the bottom edge must not cover what has the focus. Browsers keep this much space when they
+ * scroll to it. The console scrolls inside its main element, the site as a whole. In windows that are
+ * this low, for example with a zoom of 400%, a bar would leave no room, so it stays in its place.
+ */
+@media (min-height: 30.0625rem) {
+  html:has([data-bottom-bar]),
+  html:has([data-bottom-bar]) #main-content {
+    scroll-padding-bottom: 11rem;
+  }
+}
+@media (max-height: 30rem) {
+  [data-bottom-bar] {
+    position: static;
+  }
+}
+
+/* What is chosen is marked by its background, which these systems replace. */
+@media (forced-colors: active) {
+  [aria-current]:not([aria-current="false"]),
+  [aria-selected="true"],
+  [aria-pressed="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
 html {
   scroll-padding-top: 6rem;
-
-  /* Fields that get the focus must not end up behind the notice at the bottom. */
-  &:has([data-save-problem]) {
-    scroll-padding-bottom: 9rem;
-  }
 }
 
 body {

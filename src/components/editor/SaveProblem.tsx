@@ -18,7 +18,7 @@ export function SaveProblem({ saveState, path }: SaveProblemProps) {
   const problem = saveState.status === "error" ? saveState : null;
   return (
     <div
-      data-save-problem=""
+      data-bottom-bar=""
       className="sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-500/60 bg-background p-4 text-sm shadow-lg"
     >
       <p>

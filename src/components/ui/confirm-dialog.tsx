@@ -34,7 +34,7 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
             type="button"
             variant={props.isDestructive ? "destructive" : "default"}
             onClick={props.onConfirm}
-            disabled={props.isBusy}
+            isBusy={props.isBusy}
           >
             {props.confirmLabel}
           </Button>

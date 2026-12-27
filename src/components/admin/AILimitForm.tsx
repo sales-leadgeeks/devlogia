@@ -45,7 +45,7 @@ export function AILimitForm({ userId, name, limit, siteLimit }: AILimitFormProps
           value={value}
           onChange={(event) => setValue(event.target.value)}
         />
-        <Button type="submit" size="sm" variant="outline" disabled={isPending || value === (limit === null ? "" : String(limit))}>
+        <Button type="submit" size="sm" variant="outline" isBusy={isPending} disabled={value === (limit === null ? "" : String(limit))}>
           Save
         </Button>
       </div>

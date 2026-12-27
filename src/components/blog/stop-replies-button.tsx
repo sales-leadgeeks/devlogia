@@ -21,7 +21,7 @@ export function StopRepliesButton({ token, email }: { readonly token: string; re
       {error ? <p role="alert">{error}</p> : null}
       <Button
         type="button"
-        disabled={isPending}
+        isBusy={isPending}
         onClick={async () => setIsDone((await run(() => sendJson("POST", "/api/unsubscribe/replies", { token }))) !== null)}
       >
         {t("replies.stop")}

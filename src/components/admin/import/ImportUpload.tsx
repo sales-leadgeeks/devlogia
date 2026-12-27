@@ -95,7 +95,7 @@ export function ImportUpload() {
       ) : null}
       <FormError>{error}</FormError>
       <div className="flex flex-wrap items-center gap-4">
-        <Button type="submit" disabled={isPending}>
+        <Button type="submit" isBusy={isPending}>
           {isPending ? "Reading…" : "Upload and check"}
         </Button>
         {progress === null ? null : (

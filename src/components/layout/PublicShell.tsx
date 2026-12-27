@@ -34,6 +34,8 @@ export function PublicShell({ t, children }: PublicShellProps) {
     <>
       <CommandPalette links={paletteLinks} />
       <div className="flex min-h-screen w-full flex-col">
+        {/* Early, so that people who move with the keyboard meet the question before the page behind it. */}
+        <VisitStatistics />
         <SiteHeader t={t} links={links} />
         <main id="main-content" className="flex-1">
           <div className="mx-auto w-full max-w-[90rem] px-4 py-8 sm:px-6 sm:py-12 lg:px-10 lg:py-16">{children}</div>
@@ -41,7 +43,6 @@ export function PublicShell({ t, children }: PublicShellProps) {
         <SiteFooter t={t} />
         <JsonLd id="organization-jsonld" data={buildOrganizationJsonLd()} />
         <VisitCounter />
-        <VisitStatistics />
       </div>
     </>
   );

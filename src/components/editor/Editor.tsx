@@ -154,7 +154,8 @@ export function PostEditor({ kind = "post", initialPost, user, aiEnabled, newsEn
           {reason ? null : (
             <Button
               type="button"
-              disabled={draft.saveState.status === "saving" || draft.conflict !== null || (!draft.isDirty && post.id !== null)}
+              isBusy={draft.saveState.status === "saving" || (!draft.isDirty && post.id !== null)}
+              disabled={draft.conflict !== null}
               onClick={() => void save()}
             >
               {saveLabel}

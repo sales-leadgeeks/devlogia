@@ -29,6 +29,7 @@ test("superadmin can invite, update, deactivate and delete users", async ({ page
   await page.reload();
   const row = page.getByTestId("user-table").getByRole("listitem").filter({ hasText: email });
   await row.getByLabel(`Role for ${email}`).selectOption("writer");
+  await row.getByRole("button", { name: `Change Role for ${email}` }).click();
   await expect(page.getByText(/Role updated/i)).toBeVisible();
 
   await row.getByRole("button", { name: "Deactivate" }).click();

@@ -37,7 +37,7 @@ export function PasswordSection({ email }: { readonly email: string }) {
         <PasswordField label="Current password" name="current-password" value={currentPassword} onChange={setCurrentPassword} />
         <PasswordField label="New password" name="new-password" isNew email={email} value={password} onChange={setPassword} />
         <FormError>{error}</FormError>
-        <Button type="submit" variant="outline" disabled={isPending || !currentPassword || !password || passwordProblem(password, email) !== null}>
+        <Button type="submit" variant="outline" isBusy={isPending} disabled={!currentPassword || !password || passwordProblem(password, email) !== null}>
           {isPending ? "Saving…" : "Change password"}
         </Button>
       </form>

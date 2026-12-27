@@ -21,6 +21,9 @@ type PaletteDialogProps = { readonly links: readonly PaletteLink[]; readonly onC
 const SEARCH_DELAY_MS = 200;
 const MAX_RESULTS = 8;
 
+/** Long lists scroll, and the arrow keys must not leave the visible part. */
+const showActive = (element: HTMLElement | null) => element?.scrollIntoView?.({ block: "nearest" });
+
 const matches = (label: string, query: string) => label.toLowerCase().includes(query.toLowerCase());
 
 export default function PaletteDialog({ links, onClose }: PaletteDialogProps) {
@@ -103,7 +106,8 @@ export default function PaletteDialog({ links, onClose }: PaletteDialogProps) {
               onMouseDown={(event) => event.preventDefault()}
               onMouseMove={() => setSelected(options.indexOf(option))}
               onClick={() => open(option)}
-              className={cn("cursor-pointer rounded-lg px-3 py-2", option === active && "bg-muted")}
+              ref={option === active ? showActive : undefined}
+              className={cn("cursor-pointer rounded-lg px-3 py-2", option === active && "bg-muted outline-2 -outline-offset-2 outline-primary")}
             >
               <span className="block truncate font-medium">{option.label}</span>
               {option.detail ? <span className="block truncate text-xs text-muted-foreground">{option.detail}</span> : null}

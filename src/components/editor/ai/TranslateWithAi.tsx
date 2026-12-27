@@ -81,7 +81,7 @@ export function TranslateWithAi({ postId, original, locale, hasText, onTranslate
 
   return (
     <div className="space-y-2">
-      <Button type="button" size="sm" variant="outline" disabled={isPending} onClick={() => (hasText ? setIsAsking(true) : void translate())}>
+      <Button type="button" size="sm" variant="outline" isBusy={isPending} onClick={() => (hasText ? setIsAsking(true) : void translate())}>
         {progress ? `Translating, ${progress.done} of ${progress.of} parts done…` : error ? "Go on with AI" : "Translate with AI"}
       </Button>
       <FormError>{error}</FormError>

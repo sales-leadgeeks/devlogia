@@ -17,7 +17,7 @@ export function ConnectButton({ tenantId, label }: { readonly tenantId: string; 
 
   return (
     <div className="space-y-2">
-      <Button type="button" variant="outline" disabled={isPending} onClick={() => void connect()}>
+      <Button type="button" variant="outline" isBusy={isPending} onClick={() => void connect()}>
         {label}
       </Button>
       <FormError>{error}</FormError>

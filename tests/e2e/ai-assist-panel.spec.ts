@@ -60,7 +60,7 @@ test("sentences, titles and an outline are offered one by one", async ({ page })
   await help.getByText("Title, summary and tags").click();
   await help.getByRole("button", { name: "Suggest", exact: true }).click();
   await help.getByRole("button", { name: "Use this summary" }).click();
-  await help.getByRole("button", { name: "Add the tag “ai-tag”" }).click();
+  await help.getByRole("button", { name: "Use the tag “ai-tag”" }).click();
   await expect(page.getByLabel("Summary", { exact: true })).toHaveValue("A summary from the AI.");
   await expect(page.getByLabel("Tags")).toHaveValue("ai-tag");
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue(post.title);

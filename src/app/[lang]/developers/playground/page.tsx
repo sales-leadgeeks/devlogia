@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 
 import { PlaygroundClient } from "@/components/devportal/PlaygroundClient";
 import { Button } from "@/components/ui/button";
+
+export const metadata: Metadata = { title: "API playground", description: "Try the API of this site from your browser." };
 
 export default function PlaygroundPage() {
   return (

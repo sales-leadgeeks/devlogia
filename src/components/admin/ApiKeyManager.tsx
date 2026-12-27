@@ -253,7 +253,7 @@ function IssueDialog({ grantableScopes, onClose, onIssued }: IssueDialogProps) {
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" form="issue-key" disabled={isPending || scopes.length === 0}>
+          <Button type="submit" form="issue-key" isBusy={isPending} disabled={scopes.length === 0}>
             {isPending ? "Issuing…" : "Issue key"}
           </Button>
         </>

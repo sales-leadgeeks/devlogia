@@ -36,7 +36,7 @@ export function ReleaseDialog(props: ReleaseDialogProps) {
   const isBlocked = items.some((item) => item.isRequired && !item.isDone);
   const isScheduling = action === "schedule";
   const hasValidTime = !isScheduling || isFuture(publishAt);
-  const canConfirm = !isBusy && !isBlocked && hasValidTime && (!needsOverride || isOverrideAccepted);
+  const canConfirm = !isBlocked && hasValidTime && (!needsOverride || isOverrideAccepted);
 
   return (
     <Dialog
@@ -50,6 +50,7 @@ export function ReleaseDialog(props: ReleaseDialogProps) {
           </Button>
           <Button
             type="button"
+            isBusy={isBusy}
             disabled={!canConfirm}
             onClick={() =>
               onConfirm({

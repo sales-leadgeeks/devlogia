@@ -29,7 +29,7 @@ export function SendAgainButton({ queue, count }: SendAgainButtonProps) {
   }
 
   return (
-    <Button type="button" size="sm" variant="outline" aria-disabled={isPending} onClick={() => !isPending && void sendAgain()}>
+    <Button type="button" size="sm" variant="outline" isBusy={isPending} onClick={() => void sendAgain()}>
       Send {count} again<span className="sr-only">, {queue}</span>
     </Button>
   );
