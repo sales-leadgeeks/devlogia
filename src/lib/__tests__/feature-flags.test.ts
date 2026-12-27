@@ -90,7 +90,7 @@ describe("resolveBetaModule", () => {
   it.each([
     ["/admin/workspaces", "workspaces"],
     ["/api/workspaces/abc/members", "workspaces"],
-    ["/api/collab/ws1", "workspaces"],
+    ["/api/workspaces/ws1/presence", "workspaces"],
     ["/admin/marketplace", "marketplace"],
     ["/api/billing/checkout", "marketplace"],
     ["/api/webhooks/stripe", "marketplace"],

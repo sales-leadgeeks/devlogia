@@ -1,60 +1,36 @@
 import { z } from "zod";
 
-import { conflict, notFound } from "@/lib/api/errors";
 import { route } from "@/lib/api/handler";
-import { recordAuditLog } from "@/lib/audit";
-import { findPage } from "@/lib/pagination";
-import { prisma } from "@/lib/prisma";
-import { idParams, idSchema, pageQuery } from "@/lib/validations/common";
+import { emailSchema } from "@/lib/validations/account";
+import { idParams, idSchema } from "@/lib/validations/common";
+import { addMember, changeMember, getWorkspace, removeMember } from "@/lib/workspaces";
 
-const include = { user: { select: { id: true, email: true, isActive: true } } } as const;
+const roleSchema = z.enum(["OWNER", "EDITOR", "VIEWER"]);
 
-export const GET = route(
-  { access: "workspace:view", params: idParams, query: z.object(pageQuery) },
-  async ({ params: { id }, query }) => {
-    const { items, nextCursor } = await findPage({
-      ...query,
-      sortBy: "joinedAt",
-      find: (page) => prisma.workspaceMember.findMany({ ...page, where: { ...page.where, workspaceId: id }, include }),
-    });
-    return { members: items, nextCursor };
-  },
-);
-
-const addSchema = z.object({ userId: idSchema, role: z.enum(["OWNER", "EDITOR", "VIEWER"]).default("EDITOR") });
+export const GET = route({ access: "workspace:view", params: idParams }, async ({ user, params: { id } }) => ({ members: (await getWorkspace(user, id)).members }));
 
 export const POST = route(
-  { access: "workspace:manage", params: idParams, body: addSchema },
-  async ({ user, params: { id }, body }) => {
-    const [workspace, invitee, existing] = await Promise.all([
-      prisma.workspace.findUnique({ where: { id }, select: { id: true } }),
-      prisma.user.findUnique({ where: { id: body.userId, deletedAt: null }, select: { id: true } }),
-      prisma.workspaceMember.findFirst({ where: { workspaceId: id, userId: body.userId }, select: { id: true } }),
-    ]);
-    if (!workspace) {
-      throw notFound("Workspace not found");
-    }
-    if (!invitee) {
-      throw notFound("User not found");
-    }
-    if (existing) {
-      throw conflict("User is already a member");
-    }
-
-    const member = await prisma.workspaceMember.create({ data: { workspaceId: id, ...body }, include });
-    await recordAuditLog({ userId: user.id, action: "workspace:add_member", targetId: id, meta: body });
-    return Response.json({ member }, { status: 201 });
+  {
+    access: "workspace:view",
+    params: idParams,
+    body: z
+      .object({ userId: idSchema.optional(), email: emailSchema.optional(), role: roleSchema.default("EDITOR") })
+      .refine(({ userId, email }) => userId || email, { path: ["email"], message: "Enter the address of an account" }),
+    // Answers whether an address has an account, so nobody should be able to try many.
+    rateLimit: { name: "workspace-member", limit: 30, windowMs: 10 * 60_000, by: "user" },
   },
+  async ({ user, params: { id }, body }) => Response.json({ member: await addMember(user, id, body) }, { status: 201 }),
 );
 
-export const DELETE = route(
-  { access: "workspace:manage", params: idParams, body: z.object({ userId: idSchema }) },
-  async ({ user, params: { id }, body }) => {
-    const { count } = await prisma.workspaceMember.deleteMany({ where: { workspaceId: id, userId: body.userId } });
-    if (count === 0) {
-      throw notFound("Member not found");
-    }
-    await recordAuditLog({ userId: user.id, action: "workspace:remove_member", targetId: id, meta: body });
+export const PATCH = route(
+  { access: "workspace:view", params: idParams, body: z.object({ userId: idSchema, role: roleSchema }) },
+  async ({ user, params: { id }, body: { userId, role } }) => {
+    await changeMember(user, id, userId, role);
     return { success: true };
   },
 );
+
+export const DELETE = route({ access: "workspace:view", params: idParams, body: z.object({ userId: idSchema }) }, async ({ user, params: { id }, body }) => {
+  await removeMember(user, id, body.userId);
+  return { success: true };
+});

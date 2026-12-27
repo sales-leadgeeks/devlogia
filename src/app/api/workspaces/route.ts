@@ -1,22 +1,22 @@
 import { z } from "zod";
 
 import { route } from "@/lib/api/handler";
-import { createWorkspace, listWorkspaces } from "@/lib/collaboration/workspace";
+import { findOrganization } from "@/lib/organizations";
 import { idSchema, pageQuery } from "@/lib/validations/common";
+import { createWorkspace, listWorkspaces } from "@/lib/workspaces";
 
+const nameSchema = z.string().trim().min(3).max(191);
+
+/** Managers see every workspace, everybody else those they belong to. */
 export const GET = route(
-  { access: "workspace:view", query: z.object({ tenantId: idSchema, ...pageQuery }) },
-  async ({ query }) => listWorkspaces(query),
+  { access: "workspace:view", query: z.object({ tenantId: idSchema.optional(), search: z.string().trim().max(191).optional(), ...pageQuery }) },
+  ({ user, query }) => listWorkspaces(user, query),
 );
 
-const createSchema = z.object({
-  tenantId: idSchema,
-  name: z.string().trim().min(3).max(191),
-  slug: z.string().trim().min(3).max(191).optional(),
-  createdBy: idSchema.optional(),
-});
-
-export const POST = route({ access: "workspace:manage", body: createSchema }, async ({ user, body }) => {
-  const workspace = await createWorkspace({ ...body, createdBy: body.createdBy ?? user.id });
-  return Response.json({ workspace }, { status: 201 });
-});
+export const POST = route(
+  { access: "workspace:manage", body: z.object({ tenantId: idSchema.optional(), name: nameSchema, slug: nameSchema.optional() }) },
+  async ({ user, body: { tenantId, ...workspace } }) => {
+    const organization = await findOrganization(tenantId);
+    return Response.json({ workspace: await createWorkspace(user, { tenantId: organization.id, ...workspace }) }, { status: 201 });
+  },
+);

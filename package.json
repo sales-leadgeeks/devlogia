@@ -46,11 +46,6 @@
     "metrics:report": "tsx scripts/metrics/metrics-report.ts",
     "ai:sync": "tsx scripts/ai/ai-sync-usage.ts",
     "ai:moderation-report": "tsx scripts/ai/ai-moderation-report.ts",
-    "workspace:seed": "tsx scripts/tenants/workspace-seed.ts",
-    "tenants:seed": "tsx scripts/tenants/tenants-seed.ts",
-    "tenants:migrate": "tsx scripts/tenants/tenants-migrate.ts",
-    "federation:publish": "tsx scripts/federation/federation-publish.ts",
-    "federation:cron": "tsx scripts/federation/federation-cron.ts",
     "billing:onboard": "tsx scripts/billing/billing-onboard.ts",
     "billing:sync": "tsx scripts/billing/billing-sync.ts",
     "billing:settle": "tsx scripts/billing/billing-settle.ts",
@@ -73,10 +68,8 @@
     "sdk:publish": "pnpm --filter @devlogia/sdk publish --access public",
     "deploy:staging": "node scripts/deploy/deploy-staging.mjs",
     "deploy:promote": "node scripts/deploy/deploy-promote.mjs",
-    "devportal:seed": "tsx scripts/devportal/devportal-seed.ts",
     "devportal:openapi": "pnpm openapi:generate && pnpm openapi:validate",
     "devportal:links": "tsx scripts/devportal/docs-links-validate.ts",
-    "devportal:playground:test": "tsx scripts/devportal/playground-smoke.ts",
     "devportal:webhook:test": "tsx scripts/devportal/webhook-test.ts"
   },
   "dependencies": {

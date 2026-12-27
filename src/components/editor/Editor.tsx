@@ -17,6 +17,7 @@ import { SeoFields } from "@/components/editor/SeoFields";
 import { SeriesField } from "@/components/editor/SeriesField";
 import { TagsField } from "@/components/editor/TagsField";
 import type { EditorPost } from "@/components/editor/types";
+import { PresenceNotice } from "@/components/editor/PresenceNotice";
 import { WorkflowBar, type ReviewFeedback } from "@/components/editor/WorkflowBar";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -172,6 +173,7 @@ export function PostEditor({ kind = "post", initialPost, user, aiEnabled, newsEn
         lastSavedAt={draft.lastSavedAt}
         persist={persist}
       />
+      {post.id ? <PresenceNotice kind={kind} id={post.id} isEditing={draft.isDirty} /> : null}
 
       {reason ? <p className="rounded-xl border border-border bg-muted/40 p-4 text-sm">{reason}</p> : null}
 
