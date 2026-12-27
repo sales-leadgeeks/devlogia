@@ -1,6 +1,8 @@
 import { applyContentEffects } from "@/lib/cms/effects";
 import { publishDueContent } from "@/lib/cms/scheduled-publishing";
 import { processBulkEmails, processEmails } from "@/lib/email";
+import { isBetaModuleEnabled } from "@/lib/feature-flags";
+import { publishFederationIndex } from "@/lib/federation/indexer";
 import { continueImports } from "@/lib/import/run";
 import { cleanUp } from "@/lib/jobs/cleanup";
 import { isDue, runJob, type Job, type JobOutcome } from "@/lib/jobs/runner";
@@ -60,6 +62,11 @@ export const JOBS = {
     description: "Adds up visits per day",
     everyMinutes: 30,
     run: async () => ({ days: await updateStatistics() }),
+  },
+  federation: {
+    description: "Sends public articles to the federation index, when this site takes part in one",
+    everyMinutes: 30,
+    run: async () => ({ sent: isBetaModuleEnabled("federation") ? ((await publishFederationIndex())?.sent ?? 0) : 0 }),
   },
   cleanup: {
     description: "Deletes old visits, sent emails and other things that are no longer needed",

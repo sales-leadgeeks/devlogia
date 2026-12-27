@@ -2,9 +2,9 @@ import { z } from "zod";
 
 import { badRequest, unauthorized, unavailable } from "@/lib/api/errors";
 import { invalidInput, readBodyBytes, route } from "@/lib/api/handler";
-import { queryFederationRecommendations } from "@/lib/federation/query";
+import { federationConfig } from "@/lib/federation/config";
+import { queryFederation } from "@/lib/federation/query";
 import { verifyFederationSignature } from "@/lib/security/federation-signature";
-import { tenantConfig } from "@/lib/tenant";
 
 const bodySchema = z.object({
   query: z.string().max(300).optional(),
@@ -31,7 +31,7 @@ export const POST = route(
     if (!verifyFederationSignature({ method: request.method, path, timestamp, signature, body: raw })) {
       throw unauthorized("Invalid or expired federation signature");
     }
-    if (!tenantConfig.federation.indexUrl) {
+    if (!federationConfig()) {
       throw unavailable("Federation index unavailable");
     }
 
@@ -46,10 +46,7 @@ export const POST = route(
       throw invalidInput(parsed.error);
     }
 
-    const result = await queryFederationRecommendations({
-      ...parsed.data,
-      tenantSlug: process.env.TENANT_SLUG ?? "default",
-    });
+    const result = (await queryFederation(parsed.data))!;
     return Response.json(result, {
       headers: {
         "X-Federation-Latency": result.latencyMs.toFixed(0),
