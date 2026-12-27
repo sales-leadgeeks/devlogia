@@ -64,7 +64,7 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 | 5.3  | Site pages and consent | done | `afa5ef0`, `site-pages.spec.ts` (4), `consent.test.tsx`, `contact.test.ts` | Legal texts are templates and say so; the owner has to complete them |
 | 5.4  | Languages | done | `afa5ef0`, `translations.test.ts` (7), `feeds.test.ts`, `languages.spec.ts` | The console and the developer pages are in English only. Emails about comment replies are in English |
 | 5.5  | Import and export | done | `readers.test.ts` (16), `import.test.ts` (11), `import-export.spec.ts` | Ghost exports leave out the address of the site, so the form asks for it. Users are matched by email, not created |
-| 5.6  | Analytics                                       | todo   |          |       |
+| 5.6  | Analytics | done | `5d65459`; `tests/integration/statistics.test.ts`, `visits.test.ts`, `time-chart.test.tsx`, `admin-analytics.spec.ts`; 1641 tests, verify-migrations pass | Old numbers were formulas; statistics start at the upgrade |
 | 5.7  | AI                                              | todo   |          |       |
 | 5.8  | PWA                                             | todo   |          |       |
 | 5.9  | GDPR                                            | todo   |          |       |
@@ -130,6 +130,9 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 - No pricing section on the front page: the billing plans belong to a beta module that is off by default
 - Imported posts belong to the account with the author's email address, or to the person who imports. Accounts are only created by invitation
 - New dependencies for the importer: `fast-xml-parser`, `fflate` and the remark/rehype packages that MDX already uses
+- The personalization engine, engagement scores and AI predictions are removed: they were formulas, or read events that nothing recorded. Their tables stay until a contract step.
+- Visits are counted by the site itself with a visitor code whose secret changes every day; no cookie, no address, DNT and GPC respected. Daily sums stay, single visits are deleted by retention (5.9).
+- Editors and admins may see analytics; before, only the owner could. One small SVG chart replaces recharts.
 
 ## Owner actions
 

@@ -36,6 +36,8 @@ type ContentEditorProps = {
   readonly initialPost?: EditorPost;
   readonly user: LifecycleActor;
   readonly aiEnabled: boolean;
+  /** Whether a news service is configured. */
+  readonly newsEnabled?: boolean;
   /** What the last reviewer asked for. */
   readonly feedback?: ReviewFeedback | null;
 };
@@ -58,9 +60,8 @@ function readOnlyReason(kind: ContentKind, user: LifecycleActor, post?: EditorPo
 }
 
 /** The editor for posts and pages. Pages are posts without a summary, cover, tags and AI help. */
-export function PostEditor({ kind = "post", initialPost, user, aiEnabled, feedback = null }: ContentEditorProps) {
+export function PostEditor({ kind = "post", initialPost, user, aiEnabled, newsEnabled = false, feedback = null }: ContentEditorProps) {
   const router = useRouter();
-  const [keywords, setKeywords] = useState<string[]>([]);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
 
@@ -256,16 +257,16 @@ export function PostEditor({ kind = "post", initialPost, user, aiEnabled, feedba
             {kind === "post" ? (
               <>
                 <CoverField value={post.coverUrl} onChange={(coverUrl) => updateFields({ coverUrl })} />
-                <TagsField value={post.tags} suggestions={keywords} onChange={(tags) => updateFields({ tags })} />
+                <TagsField value={post.tags} onChange={(tags) => updateFields({ tags })} />
                 <SeriesField title={post.series} position={post.seriesPosition} onChange={updateFields} />
                 <SeoFields post={post} onChange={updateFields} />
                 <AiPanels
                   isEnabled={aiEnabled}
+                  hasNews={newsEnabled}
                   user={user}
                   post={post}
                   field={field}
                   onChange={updateFields}
-                  onKeywords={setKeywords}
                 />
               </>
             ) : null}

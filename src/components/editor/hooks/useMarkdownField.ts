@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { applyChange, type TextChange, type TextState } from "@/components/editor/lib/text-edit";
 
@@ -19,6 +19,17 @@ export function useMarkdownField(value: string, onChange: (value: string) => voi
     }
   }, []);
 
+  // The handles on phones change a selection without a key or a mouse button, so nothing else reports it.
+  useEffect(() => {
+    const handleChange = () => {
+      if (document.activeElement === ref.current) {
+        trackSelection();
+      }
+    };
+    document.addEventListener("selectionchange", handleChange);
+    return () => document.removeEventListener("selectionchange", handleChange);
+  }, [trackSelection]);
+
   /** The field is unmounted while the preview shows; then the last known selection counts. */
   const read = useCallback((): TextState => {
     const field = ref.current;
@@ -27,10 +38,14 @@ export function useMarkdownField(value: string, onChange: (value: string) => voi
       : { value, start: Math.min(selection.start, value.length), end: Math.min(selection.end, value.length) };
   }, [selection, value]);
 
+  /** Applies a change. False when the command found nothing to change. */
   const edit = useCallback(
-    (command: (state: TextState) => TextChange) => {
+    (command: (state: TextState) => TextChange | null): boolean => {
       const state = read();
       const change = command(state);
+      if (!change) {
+        return false;
+      }
       const next = applyChange(state, change);
       const field = ref.current;
       if (field) {
@@ -46,12 +61,13 @@ export function useMarkdownField(value: string, onChange: (value: string) => voi
         onChange(next.value);
       }
       setSelection({ start: next.start, end: next.end });
+      return true;
     },
     [onChange, read],
   );
 
   const { start, end } = selection;
-  return { ref, trackSelection, edit, selectedText: value.slice(start, end), cursor: start };
+  return { ref, trackSelection, edit, selectedText: value.slice(start, end), selectionStart: start, cursor: start };
 }
 
 export type MarkdownField = ReturnType<typeof useMarkdownField>;

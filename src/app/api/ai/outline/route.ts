@@ -1,49 +1,36 @@
 import { z } from "zod";
 
+import { completeJson } from "@/lib/ai/client";
+import { outlinePrompt } from "@/lib/ai/prompts";
 import { authorizeAIPost, requireAI, runAITask } from "@/lib/ai/task";
-import type { OutlineResult } from "@/lib/ai/types";
 import { route } from "@/lib/api/handler";
-import { aiRelatedPostsSchema, aiSummarySchema, aiTagsSchema, aiTitleSchema } from "@/lib/validations/ai";
-import { idSchema } from "@/lib/validations/common";
+import { AI_MAX_BODY_BYTES, outlineSchema } from "@/lib/validations/ai";
 
-const bodySchema = z.object({
-  postId: idSchema.optional(),
-  topic: aiTitleSchema,
-  summary: aiSummarySchema,
-  tags: aiTagsSchema,
-  relatedPosts: aiRelatedPostsSchema,
-});
+export const maxDuration = 60;
 
+const line = z.string().trim().min(1);
+const answerSchema = z.object({ sections: z.array(z.object({ heading: line, points: z.array(line) })).min(1) });
+type Section = z.infer<typeof answerSchema>["sections"][number];
+
+const singleLine = (text: string) => text.replace(/\s+/g, " ").replace(/^#+\s*/, "");
+const toMarkdown = (sections: readonly Section[]) =>
+  sections
+    .map(({ heading, points }) => [`## ${singleLine(heading)}`, points.map((point) => `- ${singleLine(point)}`).join("\n")].filter(Boolean).join("\n\n"))
+    .join("\n\n");
+
+/** An outline as Markdown headings and points. */
 export const POST = route(
-  { access: "ai:use", apiKeyScope: "ai:use", precondition: requireAI, body: bodySchema },
-  async ({ user, body }) => {
-    await authorizeAIPost(user, body.postId);
-    const { result, cached, headers } = await runAITask({
+  { access: "ai:use", apiKeyScope: "ai:use", precondition: requireAI, body: outlineSchema, maxBodyBytes: AI_MAX_BODY_BYTES },
+  async ({ user, body: { postId, ...post } }) => {
+    await authorizeAIPost(user, postId);
+    const { result, budget } = await runAITask({
       user,
-      postId: body.postId,
+      postId,
       task: "outline",
-      prompt: `${body.topic}\n${body.summary ?? ""}`,
-      run: (provider) => provider.generateOutline(body),
-      output: ({ outline }) => outlineToMdx(outline),
-      cache: { input: body, ttlSeconds: 6 * 3600 },
+      input: `${post.title}\n${post.summary ?? ""}`,
+      run: () => completeJson("outline", answerSchema, outlinePrompt(post)),
+      output: ({ data }) => toMarkdown(data.sections),
     });
-
-    return Response.json(
-      { outline: result.outline, mdx: outlineToMdx(result.outline), usage: result.usage, cached },
-      { headers },
-    );
+    return { mdx: toMarkdown(result.data.sections), sections: result.data.sections, usage: result.usage, budget };
   },
 );
-
-function outlineToMdx(outline: OutlineResult) {
-  const sections = outline.sections
-    .map((section) => {
-      const heading = `## ${section.heading}`;
-      const bullets = section.bullets.map((item) => `- ${item}`).join("\n");
-      return `${heading}\n\n${bullets ? `${bullets}\n\n` : ""}`;
-    })
-    .join("\n");
-  const intro = outline.introduction ? `${outline.introduction}\n\n` : "";
-  const conclusion = outline.conclusion ? `\n## Conclusion\n\n- ${outline.conclusion}` : "";
-  return `${intro}${sections}${conclusion}`.trim();
-}

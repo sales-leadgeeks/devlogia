@@ -6,6 +6,7 @@ import { DatabaseNotice } from "@/components/admin/DatabaseNotice";
 import { EditorialReviewQueue, type ReviewItem } from "@/components/admin/EditorialReviewQueue";
 import { LocalTime } from "@/components/ui/local-time";
 import { LOCALE_NAMES, toLocale } from "@/i18n/config";
+import { isAIEnabled } from "@/lib/ai/task";
 import { requirePageAccess } from "@/lib/auth/page-guard";
 import { latestFeedbackFor } from "@/lib/cms/feedback";
 import { listTranslationsInReview } from "@/lib/cms/translations";
@@ -69,7 +70,7 @@ export default async function EditorialReviewsPage() {
       <PageHeader title="Editorial Review Queue">
         Work that was submitted waits here until somebody other than its author approves it.
       </PageHeader>
-      <EditorialReviewQueue items={items} user={{ id: user.id, role: user.role }} />
+      <EditorialReviewQueue items={items} user={{ id: user.id, role: user.role }} aiEnabled={await isAIEnabled()} />
       {translations.length > 0 ? (
         <section aria-labelledby="translations" className="space-y-3">
           <h2 id="translations" className="text-lg font-semibold">

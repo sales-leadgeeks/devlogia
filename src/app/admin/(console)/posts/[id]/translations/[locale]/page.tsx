@@ -5,9 +5,11 @@ import { DatabaseNotice } from "@/components/admin/DatabaseNotice";
 import { TranslationEditor } from "@/components/editor/TranslationEditor";
 import { isLocale, LOCALE_NAMES } from "@/i18n/config";
 import { HttpError } from "@/lib/api/errors";
+import { isAIEnabled } from "@/lib/ai/task";
 import { requirePageAccess } from "@/lib/auth/page-guard";
 import { loadTranslation } from "@/lib/cms/translations";
 import { isDatabaseEnabled } from "@/lib/prisma";
+import { can } from "@/lib/rbac";
 import { buildMetadata } from "@/lib/seo";
 
 type PageProps = { readonly params: Promise<{ id: string; locale: string }> };
@@ -46,6 +48,7 @@ export default async function TranslationPage({ params }: PageProps) {
       locale={locale}
       initial={translation && { ...text(translation), updatedAt: translation.updatedAt.toISOString() }}
       user={{ id: user.id, role: user.role }}
+      aiEnabled={can(user, "ai:use") && (await isAIEnabled())}
     />
   );
 }

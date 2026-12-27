@@ -1,85 +1,48 @@
 import { z } from "zod";
 
+import { completeJson } from "@/lib/ai/client";
+import { metadataPrompt } from "@/lib/ai/prompts";
 import { authorizeAIPost, requireAI, runAITask } from "@/lib/ai/task";
-import type { SeoSuggestion, SEOValidation } from "@/lib/ai/types";
 import { route } from "@/lib/api/handler";
 import { ensureUniqueSlug } from "@/lib/cms/slugs";
-import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
-import { textSimilarity } from "@/lib/search/text";
 import { slugify } from "@/lib/utils";
-import { AI_MAX_BODY_BYTES, aiContentSchema, aiSummarySchema, aiTitleSchema } from "@/lib/validations/ai";
-import { idSchema } from "@/lib/validations/common";
+import { AI_MAX_BODY_BYTES, metadataSchema } from "@/lib/validations/ai";
 
-const bodySchema = z.object({
-  postId: idSchema.optional(),
-  title: aiTitleSchema,
-  summary: aiSummarySchema,
-  content: aiContentSchema.min(20),
-  language: z.string().max(35).optional(),
+export const maxDuration = 60;
+
+const line = z.string().trim().min(1);
+const answerSchema = z.object({
+  titles: z.array(line.max(180)).min(1),
+  summary: line.max(320),
+  slug: line,
+  tags: z.array(z.string()),
 });
 
-/** Titles that share this much of their letters compete for the same searches. */
-const SIMILAR_TITLE_THRESHOLD = 0.6;
-const COMPARED_TITLES = 50;
-
+/** Titles, a summary, an address and tags for an article. The address is one that is still free. */
 export const POST = route(
-  {
-    access: "ai:use",
-    apiKeyScope: "ai:use",
-    precondition: requireAI,
-    body: bodySchema,
-    maxBodyBytes: AI_MAX_BODY_BYTES,
-  },
-  async ({ user, body }) => {
-    await authorizeAIPost(user, body.postId);
-    const { result, cached, headers } = await runAITask({
+  { access: "ai:use", apiKeyScope: "ai:use", precondition: requireAI, body: metadataSchema, maxBodyBytes: AI_MAX_BODY_BYTES },
+  async ({ user, body: { postId, ...post } }) => {
+    await authorizeAIPost(user, postId);
+    const { result, budget } = await runAITask({
       user,
-      postId: body.postId,
+      postId,
       task: "seo",
-      prompt: `${body.title}\n${body.summary ?? ""}\n${body.content}`,
-      run: (provider) => provider.optimizeSeo(body),
-      output: ({ suggestion }) => `${suggestion.title}\n${suggestion.metaDescription}\n${suggestion.faqs.join("\n")}`,
-      cache: { input: body, ttlSeconds: 12 * 3600 },
+      input: `${post.title}\n${post.summary ?? ""}\n${post.content}`,
+      run: () => completeJson("metadata", answerSchema, metadataPrompt(post)),
+      output: ({ data }) => [...data.titles, data.summary, ...data.tags].join("\n"),
     });
-
-    // Never cached: whether a slug is free changes with every post.
-    const suggestion = await validateSuggestion(result.suggestion, body.postId);
-    return Response.json({ suggestion, usage: result.usage, cached }, { headers });
+    const { titles, summary, slug, tags } = result.data;
+    const wanted = (slugify(slug) || slugify(titles[0])).slice(0, 80);
+    return {
+      suggestion: {
+        titles: [...new Set(titles)].slice(0, 5),
+        summary,
+        slug: wanted ? await ensureUniqueSlug(prisma.post, wanted, postId ?? undefined) : "",
+        tags: [...new Set(tags.map((tag) => tag.replace(/^#/, "").trim()).filter((tag) => tag && tag.length <= 100))].slice(0, 6),
+      },
+      usage: result.usage,
+      budget,
+    };
   },
 );
-
-async function validateSuggestion(suggestion: SeoSuggestion, postId: string | undefined) {
-  const slug = slugify(suggestion.slug || suggestion.title).slice(0, 80);
-  const availableSlug = slug ? await ensureUniqueSlug(prisma.post, slug, postId) : slug;
-  const validation: SEOValidation = {
-    slugAvailable: availableSlug === slug,
-    conflictingTitles: await findSimilarTitles(suggestion.title, postId),
-  };
-
-  return {
-    ...suggestion,
-    title: suggestion.title.slice(0, 60),
-    metaDescription: suggestion.metaDescription.slice(0, 155),
-    slug: availableSlug,
-    validation,
-  };
-}
-
-async function findSimilarTitles(title: string, postId: string | undefined) {
-  try {
-    const posts = await prisma.post.findMany({
-      where: postId ? { id: { not: postId } } : undefined,
-      select: { id: true, title: true },
-      orderBy: { updatedAt: "desc" },
-      take: COMPARED_TITLES,
-    });
-    return posts
-      .map((post) => ({ ...post, similarity: Number(textSimilarity(title, post.title).toFixed(3)) }))
-      .filter((post) => post.similarity >= SIMILAR_TITLE_THRESHOLD);
-  } catch (error) {
-    // Only a hint for the author, so the suggestion is still useful without it.
-    logger.warn({ err: error }, "Could not compare titles for the SEO suggestion");
-    return [];
-  }
-}

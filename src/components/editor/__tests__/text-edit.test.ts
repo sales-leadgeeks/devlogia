@@ -6,6 +6,7 @@ import {
   imageMarkdown,
   insertBlock,
   insertLink,
+  replaceKnown,
   slashQuery,
   togglePrefix,
   toggleWrap,
@@ -113,4 +114,23 @@ it("counts the words a reader sees", () => {
   expect(countWords("It's a well-known **fact**.")).toBe(4);
   expect(countWords("[Two words](https://example.com/not/counted)\n\n```ts\nconst no = 1;\n```")).toBe(2);
   expect(countWords("Héllo wörld 日本語")).toBe(3);
+});
+
+describe("replaceKnown", () => {
+  const replace = (value: string, known: { text: string; start?: number }) => {
+    const state = { value, start: 0, end: 0 };
+    const change = replaceKnown(state, known, "NEW");
+    return change && applyChange(state, change).value;
+  };
+
+  it("prefers the place it was read from, and follows the text when it moved", () => {
+    expect(replace("a b a", { text: "a", start: 4 })).toBe("a b NEW");
+    expect(replace("in front, old text", { text: "old text", start: 0 })).toBe("in front, NEW");
+  });
+
+  it("changes nothing when the text is gone or not unique", () => {
+    expect(replace("something else", { text: "old", start: 0 })).toBeNull();
+    expect(replace("x a b a", { text: "a", start: 0 })).toBeNull();
+    expect(replace("abc", { text: "" })).toBeNull();
+  });
 });

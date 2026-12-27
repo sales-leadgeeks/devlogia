@@ -6,6 +6,7 @@ import { DatabaseNotice } from "@/components/admin/DatabaseNotice";
 import { PostEditor } from "@/components/editor/Editor";
 import { toEditorPost } from "@/components/editor/lib/document";
 import { isAIEnabled } from "@/lib/ai/task";
+import { isNewsConfigured } from "@/lib/news";
 import { requirePageAccess } from "@/lib/auth/page-guard";
 import { latestFeedback } from "@/lib/cms/feedback";
 import { isDatabaseEnabled, prisma } from "@/lib/prisma";
@@ -45,7 +46,8 @@ export default async function EditPostPage({ params }: PageProps) {
     <PostEditor
       initialPost={toEditorPost(post)}
       user={{ id: user.id, role: user.role }}
-      aiEnabled={isAIEnabled()}
+      aiEnabled={await isAIEnabled()}
+      newsEnabled={isNewsConfigured()}
       feedback={post.status === "CHANGES_REQUESTED" ? await latestFeedback("post", id) : null}
     />
   );

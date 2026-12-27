@@ -23,6 +23,20 @@ export function insertText({ start, end }: TextState, text: string): TextChange 
   return { from: start, to: end, text, start: start + text.length, end: start + text.length };
 }
 
+/**
+ * Replaces a text that was read earlier, wherever it is now. Null when it was changed since, or when
+ * it is there more than once and nobody can tell which one was meant.
+ */
+export function replaceKnown({ value }: TextState, known: { readonly text: string; readonly start?: number }, replacement: string): TextChange | null {
+  const { text, start } = known;
+  const isInPlace = start !== undefined && value.startsWith(text, start);
+  const from = isInPlace ? start : value.indexOf(text);
+  if (!text || from === -1 || (!isInPlace && value.indexOf(text, from + 1) !== -1)) {
+    return null;
+  }
+  return { from, to: from + text.length, text: replacement, start: from, end: from + replacement.length };
+}
+
 /** Puts a block, such as an image or a table, on lines of its own. */
 export function insertBlock(state: TextState, block: string): TextChange {
   const before = state.value.slice(0, state.start);

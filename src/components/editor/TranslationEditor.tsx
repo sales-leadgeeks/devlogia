@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { FormError } from "@/components/account/AuthCard";
+import { TranslateWithAi } from "@/components/editor/ai/TranslateWithAi";
 import { ContentField } from "@/components/editor/ContentField";
 import { useMarkdownField } from "@/components/editor/hooks/useMarkdownField";
 import { TRANSLATION_STATUS } from "@/components/editor/LanguageFields";
@@ -43,6 +44,7 @@ type TranslationEditorProps = {
   readonly locale: Locale;
   readonly initial: EditorTranslation | null;
   readonly user: LifecycleActor;
+  readonly aiEnabled: boolean;
 };
 
 const EMPTY: Text = { title: "", summary: "", contentMdx: "", seoTitle: "", seoDescription: "" };
@@ -65,10 +67,11 @@ function toText(row: Record<keyof Text, string | null>): Text {
 }
 
 /** The original on the left, the translation on the right. */
-export function TranslationEditor({ original, locale, initial, user }: TranslationEditorProps) {
+export function TranslationEditor({ original, locale, initial, user, aiEnabled }: TranslationEditorProps) {
   const router = useRouter();
   const [saved, setSaved] = useState(initial);
   const [text, setText] = useState<Text>(() => (initial ? toText(initial) : EMPTY));
+  const [isFromAi, setIsFromAi] = useState(false);
   const [dialog, setDialog] = useState<TranslationAction | "delete" | null>(null);
   const { isPending, error, run } = useAction();
 
@@ -108,6 +111,7 @@ export function TranslationEditor({ original, locale, initial, user }: Translati
     if (result) {
       setSaved(result.translation);
       setText(toText(result.translation));
+      setIsFromAi(false);
       toast.success(action ? ACTIONS[action].done : "Translation saved");
     }
   }
@@ -171,6 +175,11 @@ export function TranslationEditor({ original, locale, initial, user }: Translati
           The original has changed since this was translated. Compare both texts, then save to mark the translation as up to date.
         </p>
       ) : null}
+      {isFromAi ? (
+        <p role="status" className="rounded-xl border border-border bg-muted/40 p-4 text-sm">
+          This translation comes from the AI and is not saved. Read it, correct it, then save it.
+        </p>
+      ) : null}
       {lockedReason ? <p className="rounded-xl border border-border bg-muted/40 p-4 text-sm">{lockedReason}</p> : null}
       <FormError>{error}</FormError>
 
@@ -181,9 +190,23 @@ export function TranslationEditor({ original, locale, initial, user }: Translati
               Original in {LOCALE_NAMES[original.locale]}
             </h2>
             {lockedReason ? null : (
-              <Button type="button" size="sm" variant="outline" disabled={FIELDS.some((name) => text[name])} onClick={() => setText(toText(original))}>
-                Start with a copy
-              </Button>
+              <div className="flex flex-wrap items-start gap-2">
+                <Button type="button" size="sm" variant="outline" disabled={FIELDS.some((name) => text[name])} onClick={() => setText(toText(original))}>
+                  Start with a copy
+                </Button>
+                {aiEnabled ? (
+                  <TranslateWithAi
+                    postId={original.id}
+                    original={toText(original)}
+                    locale={locale}
+                    hasText={FIELDS.some((name) => text[name])}
+                    onTranslated={(translated) => {
+                      setText(translated);
+                      setIsFromAi(true);
+                    }}
+                  />
+                ) : null}
+              </div>
             )}
           </div>
           <div lang={original.locale} className="space-y-4 text-sm leading-6">

@@ -130,6 +130,8 @@ model User {
   mfaEnabledAt         DateTime?
   /// Time step of the last accepted code, so that no code works twice.
   mfaLastStep          Int?
+  /// Tokens this person may use for AI per month. Null uses the limit in the settings, 0 means none.
+  aiMonthlyTokens      Int?
   sessions             UserSession[]
   accountTokens        AccountToken[]    @relation("AccountTokenUser")
   invitesSent          AccountToken[]    @relation("AccountTokenInviter")
@@ -617,6 +619,7 @@ model AIUsage {
 
   @@index([userId, createdAt])
   @@index([postId, createdAt])
+  @@index([createdAt])
 }
 
 model AIAuditLog {

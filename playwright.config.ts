@@ -32,18 +32,30 @@ export default defineConfig({
     screenshot: "only-on-failure",
     trace: "retain-on-failure",
   },
-  webServer: {
-    command: process.env.CI
-      ? "pnpm start"
-      : "pnpm exec next dev --hostname 0.0.0.0 --port 3001",
-    port: 3001,
-    reuseExistingServer: !process.env.CI,
-    timeout: 120 * 1000,
-    env: {
-      ...process.env,
-      NEXTAUTH_URL: "http://127.0.0.1:3001",
+  webServer: [
+    {
+      command: "node tests/e2e/support/ai-server.mjs",
+      url: "http://127.0.0.1:3002/health",
+      reuseExistingServer: !process.env.CI,
     },
-  },
+    {
+      command: process.env.CI
+        ? "pnpm start"
+        : "pnpm exec next dev --hostname 0.0.0.0 --port 3001",
+      port: 3001,
+      reuseExistingServer: !process.env.CI,
+      timeout: 120 * 1000,
+      env: {
+        ...process.env,
+        NEXTAUTH_URL: "http://127.0.0.1:3001",
+        // The AI tools talk to the stand-in above, never to a real provider.
+        AI_PROVIDER: "openai",
+        AI_API_KEY: "e2e",
+        AI_OPENAI_BASE_URL: "http://127.0.0.1:3002/v1",
+        AI_FALLBACK_PROVIDERS: "",
+      },
+    },
+  ],
   projects: [
     {
       // Default unauthenticated project (public pages, login page)

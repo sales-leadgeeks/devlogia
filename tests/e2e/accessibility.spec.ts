@@ -36,7 +36,7 @@ const PUBLIC_PAGES = [
   "/admin/forgot-password",
 ];
 const CONSOLE_PAGES = [
-  "dashboard", "posts", "posts/new", "reviews", "series", "pages", "pages/new", "comments", "media", "analytics",
+  "dashboard", "posts", "posts/new", "reviews", "series", "pages", "pages/new", "comments", "media", "analytics", "ai-usage",
   "feedback", "topics", "newsletter", "system", "import", "users", "audit", "api-keys", "webhooks", "workspaces", "federation", "settings",
   "account", "ai/extensions", "marketplace/revenue", "no-such-page",
 ].map((path) => `/admin/${path}`);

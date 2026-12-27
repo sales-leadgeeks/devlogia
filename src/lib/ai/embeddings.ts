@@ -1,15 +1,17 @@
+import { z } from "zod";
+
+import { aiConnections, type AIConnection } from "@/lib/ai/config";
 import { fetchWithRetry } from "@/lib/ai/request";
 import { logger } from "@/lib/logger";
 
-const OPENAI_EMBEDDING_ENDPOINT = "https://api.openai.com/v1/embeddings";
-const HF_EMBEDDING_ENDPOINT = "https://api-inference.huggingface.co/embeddings";
+const HF_EMBEDDING_ENDPOINT = "https://router.huggingface.co/hf-inference/models";
 
 export type EmbeddingVector = number[];
 
 export type EmbeddingResponse = {
   vector: EmbeddingVector;
   model: string;
-  provider: "openai" | "hf";
+  provider: string;
 };
 
 export type EmbeddingOptions = {
@@ -29,103 +31,32 @@ function sanitizeText(text: string) {
   return text.replace(/\s+/g, " ").trim();
 }
 
-function pickModel(defaultModel: string) {
-  const envModel = process.env.AI_MODEL?.trim();
-  return envModel && envModel.length > 1 ? envModel : defaultModel;
-}
+const vectorSchema = z.array(z.number()).min(1);
 
-async function requestOpenAIEmbedding(text: string, options?: EmbeddingOptions): Promise<EmbeddingResponse> {
-  const apiKey = process.env.AI_API_KEY || process.env.OPENAI_API_KEY || "";
-  if (!apiKey) {
-    throw new Error("Missing OpenAI API key. Set AI_API_KEY or OPENAI_API_KEY.");
-  }
-
-  const model = options?.model ?? pickModel("text-embedding-3-small");
+/** Asks a provider for one vector. OpenAI's protocol and Hugging Face's answer in different forms. */
+async function requestEmbedding({ provider, baseUrl, apiKey }: AIConnection, model: string, text: string, signal?: AbortSignal) {
+  const isHF = provider === "hf";
   const response = await fetchWithRetry(
-    OPENAI_EMBEDDING_ENDPOINT,
+    isHF ? `${HF_EMBEDDING_ENDPOINT}/${model}/pipeline/feature-extraction` : `${baseUrl}/embeddings`,
     {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      signal: options?.signal,
-      body: JSON.stringify({
-        input: text,
-        model,
-      }),
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+      signal,
+      body: JSON.stringify(isHF ? { inputs: text } : { input: text, model }),
     },
     { timeoutMs: 20_000, retries: 2 },
   );
-
   if (!response.ok) {
-    const message = await response.text().catch(() => response.statusText);
-    throw new Error(`OpenAI embedding failed: ${response.status} ${message}`);
+    throw new Error(`Status ${response.status}`);
   }
-
-  const data = (await response.json()) as {
-    data?: Array<{ embedding: number[] }>;
-    model?: string;
-  };
-
-  const embedding = data.data?.[0]?.embedding;
-  if (!embedding) {
-    throw new Error("OpenAI embedding response missing vector");
-  }
-
-  return {
-    vector: normalizeVector(embedding),
-    model: data.model ?? model,
-    provider: "openai",
-  };
+  const data = (await response.json()) as { data?: Array<{ embedding?: unknown }> } | unknown[];
+  return vectorSchema.parse(Array.isArray(data) ? (Array.isArray(data[0]) ? data[0] : data) : data.data?.[0]?.embedding);
 }
 
-async function requestHFEmbedding(text: string, options?: EmbeddingOptions): Promise<EmbeddingResponse> {
-  const apiKey = process.env.HF_API_KEY || process.env.AI_API_KEY || "";
-  if (!apiKey) {
-    throw new Error("Missing Hugging Face API key. Set HF_API_KEY or AI_API_KEY.");
-  }
-
-  const model = options?.model ?? pickModel("sentence-transformers/all-MiniLM-L6-v2");
-  const response = await fetchWithRetry(
-    `${HF_EMBEDDING_ENDPOINT}/${model}`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      signal: options?.signal,
-      body: JSON.stringify({
-        inputs: text,
-      }),
-    },
-    { timeoutMs: 30_000, retries: 2 },
-  );
-
-  if (!response.ok) {
-    const message = await response.text().catch(() => response.statusText);
-    throw new Error(`HF embedding failed: ${response.status} ${message}`);
-  }
-
-  const data = (await response.json()) as { data?: number[] } | number[];
-  const vector = Array.isArray(data) ? data : data.data;
-
-  if (!vector || !Array.isArray(vector)) {
-    throw new Error("HF embedding response missing vector");
-  }
-
-  return {
-    vector: normalizeVector(vector.map((value) => Number(value) || 0)),
-    model,
-    provider: "hf",
-  };
-}
+const embeddingConnection = () => aiConnections().find(({ embeddingModel }) => embeddingModel !== null);
 
 /** Whether a provider that can create embeddings is configured. */
-export function isEmbeddingEnabled() {
-  return ["openai", "hf", "huggingface"].includes((process.env.AI_PROVIDER || "none").toLowerCase());
-}
+export const isEmbeddingEnabled = () => embeddingConnection() !== undefined;
 
 /**
  * The meaning of a text as a vector, or null when no provider is configured or it did not answer.
@@ -134,16 +65,15 @@ export function isEmbeddingEnabled() {
  */
 export async function generateEmbedding(text: string, options?: EmbeddingOptions): Promise<EmbeddingResponse | null> {
   const cleaned = sanitizeText(text);
-  if (!cleaned || !isEmbeddingEnabled()) {
+  const connection = embeddingConnection();
+  const model = options?.model ?? connection?.embeddingModel;
+  if (!cleaned || !connection || !model) {
     return null;
   }
-
   try {
-    return (process.env.AI_PROVIDER ?? "").toLowerCase() === "openai"
-      ? await requestOpenAIEmbedding(cleaned, options)
-      : await requestHFEmbedding(cleaned, options);
+    return { vector: normalizeVector(await requestEmbedding(connection, model, cleaned, options?.signal)), model, provider: connection.provider };
   } catch (error) {
-    logger.warn({ err: error }, "The embedding provider did not answer");
+    logger.warn({ provider: connection.provider, model, reason: (error as Error).message }, "The embedding provider did not answer");
     return null;
   }
 }

@@ -34,6 +34,7 @@ export type ReviewItem = {
 type EditorialReviewQueueProps = {
   readonly items: readonly ReviewItem[];
   readonly user: LifecycleActor;
+  readonly aiEnabled: boolean;
 };
 
 type OpenDialog = { readonly item: ReviewItem; readonly action: AvailableAction };
@@ -41,7 +42,7 @@ type OpenDialog = { readonly item: ReviewItem; readonly action: AvailableAction 
 const TABS: readonly PostStatus[] = ["IN_REVIEW", "CHANGES_REQUESTED", "APPROVED", "SCHEDULED"];
 const keyOf = (item: ReviewItem) => `${item.kind}:${item.id}`;
 
-export function EditorialReviewQueue({ items, user }: EditorialReviewQueueProps) {
+export function EditorialReviewQueue({ items, user, aiEnabled }: EditorialReviewQueueProps) {
   const router = useRouter();
   const [tab, setTab] = useState<PostStatus | "ALL">("ALL");
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
@@ -147,7 +148,7 @@ export function EditorialReviewQueue({ items, user }: EditorialReviewQueueProps)
                   <Link href={`/admin/${item.kind}s/${item.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
                     Open editor
                   </Link>
-                  {item.kind === "post" && can(user, "ai:review_post") ? (
+                  {aiEnabled && item.kind === "post" && can(user, "ai:review_post") ? (
                     <Button type="button" size="sm" variant="outline" disabled={isBusy} onClick={() => void askAi(item)}>
                       {aiReview ? "Refresh AI review" : "AI review"}
                     </Button>

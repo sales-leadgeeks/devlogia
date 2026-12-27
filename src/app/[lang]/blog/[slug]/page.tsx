@@ -13,12 +13,10 @@ import { SeriesNav } from "@/components/blog/series-nav";
 import { TableOfContents } from "@/components/blog/table-of-contents";
 import { FeedbackForm } from "@/components/feedback-form";
 import { JsonLd } from "@/components/json-ld";
-import { KeyHighlights } from "@/components/personalization/KeyHighlights";
 import { PostShareSection } from "@/components/post-share-section";
 import { RelatedPosts } from "@/components/related-posts";
 import { getLocale, getTranslator } from "@/i18n/server";
 import { LOCALE_NAMES, localePath } from "@/i18n/config";
-import { isAIEnabled } from "@/lib/ai/task";
 import { authorHref, postHref, tagHref } from "@/lib/blog/links";
 import { getPost, listPosts, listRelatedPosts } from "@/lib/blog/queries";
 import { isEmailEnabled } from "@/lib/email/transport";
@@ -156,7 +154,6 @@ export default async function BlogPostPage({ params }: PageProps) {
         <div className="min-w-0">
           <div className="mb-10 space-y-4">
             <AudioArticlePlayer title={post.title} articleId={ARTICLE_ID} minutes={post.minutes} />
-            {isAIEnabled() ? <KeyHighlights slug={post.slug} /> : null}
             {post.series ? <SeriesNav t={t} series={post.series} currentSlug={post.slug} /> : null}
             {headings.length > 2 ? (
               <details className="rounded-2xl border border-border bg-card px-4 py-3 lg:hidden">

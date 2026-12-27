@@ -28,6 +28,12 @@ const GROUPS = {
     /** Sends every new post to the subscribers. When off, somebody starts it by hand. */
     announcePosts: z.boolean().default(true),
   }),
+  ai: z.object({
+    /** Turns the AI tools off for everybody, also when a provider is configured. */
+    isEnabled: z.boolean().default(true),
+    /** Tokens per person and month. Null sets no limit. Accounts can have their own. */
+    monthlyTokens: z.number().int().min(0).max(1_000_000_000).nullable().default(500_000),
+  }),
 } as const;
 
 export type SettingsGroup = keyof typeof GROUPS;

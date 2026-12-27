@@ -37,6 +37,7 @@ export const ADMIN_NAVIGATION: readonly AdminNavGroup[] = [
     label: "Site",
     entries: [
       { href: "/admin/users", label: "Users", action: "user:list" },
+      { href: "/admin/ai-usage", label: "AI usage", action: "ai:manage" },
       { href: "/admin/audit", label: "Audit", action: "audit:view" },
       { href: "/admin/api-keys", label: "API keys", action: "api_key:view" },
       { href: "/admin/webhooks", label: "Webhooks", action: "webhook:view" },

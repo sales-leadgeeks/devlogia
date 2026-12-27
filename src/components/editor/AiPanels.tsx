@@ -2,68 +2,32 @@
 
 import { useState } from "react";
 
-import { AssistantPanel } from "@/components/editor/ai/AssistantPanel";
-import { OutlineHeadlinePanel } from "@/components/editor/ai/OutlineHeadlinePanel";
-import { SeoOptimizerPanel } from "@/components/editor/ai/SeoOptimizerPanel";
-import { ToneStylePanel } from "@/components/editor/ai/ToneStylePanel";
+import { DescribePanel } from "@/components/editor/ai/DescribePanel";
+import { ImprovePanel } from "@/components/editor/ai/ImprovePanel";
+import { NewsPanel } from "@/components/editor/ai/NewsPanel";
+import { OutlinePanel } from "@/components/editor/ai/OutlinePanel";
+import { WritePanel } from "@/components/editor/ai/WritePanel";
 import type { MarkdownField } from "@/components/editor/hooks/useMarkdownField";
-import { followTitle } from "@/components/editor/lib/document";
-import { insertBlock, insertText, type TextState } from "@/components/editor/lib/text-edit";
 import type { EditorPost } from "@/components/editor/types";
-import { Button } from "@/components/ui/button";
+import type { AIBudget } from "@/lib/ai/budget";
 import type { LifecycleActor } from "@/lib/cms/lifecycle";
 import { can } from "@/lib/rbac";
-import { slugify } from "@/lib/utils";
 
 type AiPanelsProps = {
   readonly isEnabled: boolean;
+  /** Whether a news service is configured. */
+  readonly hasNews: boolean;
   readonly user: LifecycleActor;
   readonly post: EditorPost;
   readonly field: MarkdownField;
   readonly onChange: (fields: Partial<EditorPost>) => void;
-  readonly onKeywords: (keywords: string[]) => void;
 };
 
-type ApplyMode = "replace-selection" | "append" | "insert" | "replace-all";
+const number = new Intl.NumberFormat("en");
 
-const replaceAll = (state: TextState, text: string) => ({
-  from: 0,
-  to: state.value.length,
-  text,
-  start: text.length,
-  end: text.length,
-});
-
-const atEnd = (state: TextState): TextState => ({ ...state, start: state.value.length, end: state.value.length });
-const atCursor = (state: TextState): TextState => ({ ...state, start: state.end });
-
-/** Every AI feature of the editor. A suggestion changes the text only when somebody applies it. */
-export function AiPanels({ isEnabled, user, post, field, onChange, onKeywords }: AiPanelsProps) {
-  const [previousContent, setPreviousContent] = useState<string | null>(null);
-  const [faqs, setFaqs] = useState<readonly string[]>([]);
-
-  function apply(mode: ApplyMode, text: string) {
-    setPreviousContent(post.contentMdx);
-    field.edit((state) => {
-      switch (mode) {
-        case "append":
-          return insertBlock(atEnd(state), text);
-        case "insert":
-          return insertText(atCursor(state), text);
-        case "replace-all":
-          return replaceAll(state, text);
-        case "replace-selection":
-          return insertText(state, text);
-      }
-    });
-  }
-
-  function undo() {
-    if (previousContent !== null) {
-      field.edit((state) => replaceAll(state, previousContent));
-      setPreviousContent(null);
-    }
-  }
+/** Every AI tool of the editor. A suggestion changes the text only when somebody accepts it. */
+export function AiPanels({ isEnabled, hasNews, user, post, field, onChange }: AiPanelsProps) {
+  const [budget, setBudget] = useState<AIBudget | null>(null);
 
   if (!can(user, "ai:use")) {
     return null;
@@ -74,64 +38,24 @@ export function AiPanels({ isEnabled, user, post, field, onChange, onKeywords }:
   }
 
   return (
-    <>
-      <AssistantPanel
-        disabled={false}
-        postId={post.id}
-        title={post.title}
-        summary={post.summary}
-        tags={post.tags}
-        content={post.contentMdx}
-        selection={{ text: field.selectedText, hasSelection: field.selectedText.length > 0 }}
-        canResearchNews={can(user, "news:research")}
-        onApply={apply}
-      />
-      {previousContent !== null ? (
-        <div className="flex items-center justify-between gap-2 rounded-lg border border-dashed border-border bg-muted/30 px-3 py-2 text-xs">
-          <span className="text-muted-foreground">AI text was added.</span>
-          <Button type="button" size="sm" variant="outline" onClick={undo}>
-            Undo AI insert
-          </Button>
-        </div>
+    <section aria-labelledby="ai-help" className="space-y-3 rounded-xl border border-border bg-muted/20 p-4">
+      <h2 id="ai-help" className="text-sm font-semibold">
+        AI help
+      </h2>
+      <p className="text-xs text-muted-foreground">
+        Only suggestions: your text changes when you accept one. AI can be wrong, so check facts, links and code. What you send goes to the AI provider of this site.
+      </p>
+      <WritePanel post={post} field={field} onBudget={setBudget} />
+      <ImprovePanel post={post} field={field} onBudget={setBudget} />
+      <DescribePanel post={post} onChange={onChange} onBudget={setBudget} />
+      <OutlinePanel post={post} field={field} onBudget={setBudget} />
+      {hasNews && can(user, "news:research") ? <NewsPanel post={post} field={field} onBudget={setBudget} /> : null}
+      {budget ? (
+        <p className="border-t border-border pt-3 text-xs text-muted-foreground">
+          You have used {number.format(budget.used)}
+          {budget.limit === null ? "" : ` of ${number.format(budget.limit)}`} AI tokens this month. 1,000 tokens are about 750 words.
+        </p>
       ) : null}
-      <ToneStylePanel
-        disabled={false}
-        postId={post.id}
-        content={post.contentMdx}
-        onApply={(text) => apply("replace-all", text)}
-      />
-      <SeoOptimizerPanel
-        disabled={false}
-        postId={post.id}
-        title={post.title}
-        summary={post.summary}
-        slug={post.slug}
-        content={post.contentMdx}
-        onApply={({ title, summary, slug }) => onChange({ title, summary, slug: slugify(slug) })}
-        onKeywords={(keywords, questions) => {
-          onKeywords(keywords);
-          setFaqs(questions);
-        }}
-      />
-      {faqs.length > 0 ? (
-        <div className="space-y-1 rounded-lg border border-dashed border-border bg-muted/20 p-3 text-xs">
-          <p className="font-medium">Suggested FAQs</p>
-          <ul className="list-disc space-y-1 pl-4">
-            {faqs.map((faq) => (
-              <li key={faq}>{faq}</li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-      <OutlineHeadlinePanel
-        disabled={false}
-        postId={post.id}
-        title={post.title}
-        summary={post.summary}
-        tags={post.tags}
-        onOutline={(mdx) => (mdx.trim() ? apply("append", mdx) : undefined)}
-        onHeadline={(headline) => onChange(followTitle(post, headline))}
-      />
-    </>
+    </section>
   );
 }

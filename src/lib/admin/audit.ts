@@ -17,6 +17,7 @@ export const AUDIT_AREAS = {
   newsletter: "Newsletter",
   job: "Jobs",
   settings: "Settings",
+  ai: "AI",
   content: "Import and export",
   workspace: "Workspaces",
   plugin: "Plugins",

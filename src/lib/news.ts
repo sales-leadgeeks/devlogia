@@ -22,13 +22,21 @@ export class NewsResearchError extends Error {
   }
 }
 
+function newsProvider(): { readonly name: NewsProvider; readonly apiKey: string } | null {
+  const name = (process.env.NEWS_PROVIDER || "none").toLowerCase();
+  const apiKey = name === "gnews" ? process.env.GNEWS_API_KEY : name === "newsapi" ? process.env.NEWS_API_KEY : undefined;
+  return apiKey ? { name: name as NewsProvider, apiKey } : null;
+}
+
+export const isNewsConfigured = () => newsProvider() !== null;
+
 export async function searchCurrentNews(query: string, limit = 6): Promise<NewsSource[]> {
-  const provider = (process.env.NEWS_PROVIDER || "none").toLowerCase() as NewsProvider | "none";
-  const apiKey = provider === "gnews" ? process.env.GNEWS_API_KEY : provider === "newsapi" ? process.env.NEWS_API_KEY : undefined;
-  if (!apiKey || provider === "none") {
+  const configured = newsProvider();
+  if (!configured) {
     throw new NewsResearchError("News research is not configured", 503);
   }
 
+  const { name: provider, apiKey } = configured;
   const safeLimit = Math.max(1, Math.min(limit, 10));
   const url = new URL(provider === "gnews" ? "https://gnews.io/api/v4/search" : "https://newsapi.org/v2/everything");
   url.searchParams.set("q", query);

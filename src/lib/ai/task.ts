@@ -1,39 +1,37 @@
-import { createHash } from "node:crypto";
-
 import { badGateway, HttpError, notFound, unavailable, unprocessable } from "@/lib/api/errors";
 import { authorize, type SessionUser } from "@/lib/api/handler";
-import {
-  cacheDeterministicResult,
-  enforceCreatorRateLimit,
-  enforceMonthlyBudget,
-  getDeterministicCache,
-  maskSensitiveContent,
-  moderateContent,
-  recordAIUsage,
-  recordAuditLog,
-} from "@/lib/ai/guardrails";
-import { resolveAIProvider } from "@/lib/ai/provider";
-import type { AICompletionUsage } from "@/lib/ai/types";
+import { getAIBudget, isSpent, type AIBudget } from "@/lib/ai/budget";
+import { AIError, estimateTokens, streamText, type AIOutcome, type AIPrompt, type AIUsage } from "@/lib/ai/client";
+import { aiConnections, isAIConfigured } from "@/lib/ai/config";
+import { eventResponse, type AIEvent } from "@/lib/ai/events";
+import { isFlagged, isModerationEnabled, maskSensitiveContent, recordAIUsage, recordAuditLog } from "@/lib/ai/guardrails";
+import { newLinks } from "@/lib/ai/prompts";
+import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
-import { buildRateLimitHeaders } from "@/lib/ratelimit";
+import { buildRateLimitHeaders, checkRateLimit } from "@/lib/ratelimit";
+import { readSettings } from "@/lib/settings";
 
-const CREATOR_LIMIT = 30;
-const BUDGET_WARNING_RATIO = 0.8;
+const LIMIT = 60;
+const WINDOW_MS = 10 * 60_000;
 
-const providerName = () => (process.env.AI_PROVIDER || "none").toLowerCase();
-const modelName = () => process.env.AI_MODEL_WRITER || process.env.AI_MODEL || "gpt-4o-mini";
-
-export const isAIEnabled = () => providerName() !== "none";
+const TURNED_OFF = "The AI tools are not set up on this site.";
+const NO_ANSWER = "The AI provider did not answer. Try again in a moment.";
+const FLAGGED_ANSWER = "The answer did not pass the content check. Try it with other words.";
 
 /** Use as a route's `precondition`: without a provider every AI route answers 503. */
 export function requireAI() {
-  if (!isAIEnabled()) {
-    throw unavailable("AI assistant disabled");
+  if (!isAIConfigured()) {
+    throw unavailable(TURNED_OFF);
   }
 }
 
+/** Whether pages should offer AI tools: a provider is configured, and nobody turned them off. */
+export async function isAIEnabled() {
+  return isAIConfigured() && (await readSettings("ai")).isEnabled;
+}
+
 /** AI tools work on a post the user could edit by hand, never on somebody else's. */
-export async function authorizeAIPost(user: SessionUser, postId: string | undefined) {
+export async function authorizeAIPost(user: SessionUser, postId: string | null | undefined) {
   if (!postId) {
     return;
   }
@@ -44,105 +42,132 @@ export async function authorizeAIPost(user: SessionUser, postId: string | undefi
   authorize(user, "post:update", post);
 }
 
-type Budget = Awaited<ReturnType<typeof enforceMonthlyBudget>>;
-
-function buildHeaders(
-  usage: AICompletionUsage,
-  budget: Budget,
-  rate: Awaited<ReturnType<typeof enforceCreatorRateLimit>>,
-): Record<string, string> {
-  const headers: Record<string, string> = {
-    ...buildRateLimitHeaders(rate, CREATOR_LIMIT),
-    "X-AI-Usage-Tokens-In": String(usage.tokensIn ?? 0),
-    "X-AI-Usage-Tokens-Out": String(usage.tokensOut ?? 0),
-    "X-AI-Cost-USD": usage.costUsd ? usage.costUsd.toFixed(6) : "0",
-    "X-AI-Budget-Limit": String(budget.limit ?? 0),
-    "X-AI-Budget-Remaining": Number.isFinite(budget.remaining)
-      ? String(Math.max(0, Math.round(budget.remaining)))
-      : "-1",
-  };
-  if (!budget.allowed) {
-    headers["X-AI-Budget-Status"] = "exceeded";
-  } else if (budget.limit > 0 && 1 - budget.remaining / budget.limit >= BUDGET_WARNING_RATIO) {
-    headers["X-AI-Budget-Status"] = "warning";
-  }
-  return headers;
-}
-
-type AITask<T> = {
+type Task = {
   readonly user: SessionUser;
   readonly postId?: string | null;
   /** Name stored with usage and audit records. */
   readonly task: string;
-  /** What the user sends to the model. Masked before it is moderated or logged. */
-  readonly prompt: string;
-  readonly run: (provider: ReturnType<typeof resolveAIProvider>, maskedPrompt: string) => Promise<T>;
-  /** The generated text, when it should be moderated before the user sees it. */
-  readonly output?: (result: T) => string;
-  /** Reuses an identical earlier answer. */
-  readonly cache?: { readonly input: unknown; readonly ttlSeconds: number };
+  /** What people wrote, for the content check and the first words in the audit log. */
+  readonly input: string;
 };
 
-/**
- * Runs one AI request with everything that has to surround it: rate limit, budget, moderation of
- * input and output, usage and audit records. The budget is checked before the provider is called,
- * so a user who has spent it cannot spend more.
- */
-export async function runAITask<T extends { usage: AICompletionUsage }>(options: AITask<T>) {
-  const { user, task } = options;
-  const postId = options.postId ?? undefined;
-  const provider = providerName();
-
-  const rate = await enforceCreatorRateLimit(user.id);
+/** Everything that has to be true before a provider is asked: not too often, allowed, and within the budget. */
+async function begin({ user, postId, task, input }: Task) {
+  requireAI();
+  const rate = await checkRateLimit(`ai:${user.id}`, LIMIT, WINDOW_MS);
   if (!rate.success) {
-    throw new HttpError(429, "rate_limited", "AI rate limit exceeded", {
-      headers: { ...buildRateLimitHeaders(rate, CREATOR_LIMIT) },
+    throw new HttpError(429, "rate_limited", "Too many AI requests. Try again in a few minutes.", {
+      headers: { ...buildRateLimitHeaders(rate, LIMIT) },
     });
   }
-
-  const cacheKey =
-    options.cache && `${task}:${createHash("sha256").update(JSON.stringify(options.cache.input)).digest("hex")}`;
-  const cached = cacheKey ? await getDeterministicCache<T>(cacheKey) : null;
-  const budgetBefore = await enforceMonthlyBudget({ userId: user.id, additionalCost: 0 });
-  if (cached) {
-    return { result: cached, cached: true, headers: buildHeaders(cached.usage, budgetBefore, rate) };
+  const [settings, budget] = await Promise.all([readSettings("ai"), getAIBudget(user.id)]);
+  if (!settings.isEnabled) {
+    throw unavailable("The AI tools are turned off on this site.");
   }
-  if (budgetBefore.limit > 0 && budgetBefore.remaining <= 0) {
-    throw new HttpError(402, "budget_exceeded", "Your monthly AI budget is used up. It resets on the first of the month.");
+  if (isSpent(budget)) {
+    throw new HttpError(402, "budget_exceeded", "Your AI budget for this month is used up. It starts again on the first of the month.");
   }
 
-  const prompt = maskSensitiveContent(options.prompt);
-  const audit = (tokens: number, moderated: boolean) =>
-    recordAuditLog({ userId: user.id, postId, task, prompt, model: modelName(), provider, tokens, moderated });
+  const [primary] = aiConnections();
+  const excerpt = maskSensitiveContent(input);
+  const record = async (outcome: Partial<AIOutcome> & { readonly usage: AIUsage }, moderated: boolean): Promise<AIBudget> => {
+    const { usage, provider = primary.provider, model = primary.model } = outcome;
+    const tokens = usage.tokensIn + usage.tokensOut;
+    if (tokens > 0) {
+      await recordAIUsage({ userId: user.id, postId, task, model, provider, usage });
+    }
+    await recordAuditLog({ userId: user.id, postId, task, prompt: excerpt, model, provider, tokens, moderated });
+    return { ...budget, used: budget.used + tokens };
+  };
 
-  if ((await moderateContent(prompt, "prompt")).flagged) {
-    await audit(0, true);
-    throw unprocessable("Request blocked by moderation");
+  if (await isFlagged(input)) {
+    await record({ usage: { tokensIn: 0, tokensOut: 0 } }, true);
+    throw unprocessable("This text did not pass the content check.");
   }
+  return record;
+}
 
+type RunOptions<T> = Task & {
+  readonly run: () => Promise<T>;
+  /** The generated text, for the content check. */
+  readonly output: (result: T) => string;
+};
+
+/** Runs one AI request whose answer is only useful as a whole. */
+export async function runAITask<T extends AIOutcome>({ run, output, ...task }: RunOptions<T>): Promise<{ result: T; budget: AIBudget }> {
+  const record = await begin(task);
   let result: T;
   try {
-    result = await options.run(resolveAIProvider(), prompt);
+    result = await run();
   } catch (error) {
-    if (error instanceof HttpError) {
-      throw error;
+    // Attempts that led nowhere were paid for as well.
+    await record({ usage: error instanceof AIError ? error.usage : { tokensIn: 0, tokensOut: 0 } }, false);
+    throw badGateway(NO_ANSWER, { cause: error });
+  }
+  const isRefused = await isFlagged(output(result));
+  const budget = await record(result, isRefused);
+  if (isRefused) {
+    throw unprocessable(FLAGGED_ANSWER);
+  }
+  return { result, budget };
+}
+
+type StreamOptions = Task & {
+  readonly prompt: AIPrompt;
+  /** Added after the answer, for example a list of sources. */
+  readonly ending?: string;
+};
+
+/** Runs one AI request and sends the answer while it is written. */
+export async function streamAITask({ prompt, ending = "", ...task }: StreamOptions): Promise<Response> {
+  const record = await begin(task);
+  const stop = new AbortController();
+  const isHeldBack = isModerationEnabled();
+
+  async function* write(): AsyncGenerator<AIEvent> {
+    const pieces = streamText(prompt, { signal: stop.signal });
+    let text = "";
+    let isRecorded = false;
+    try {
+      let next = await pieces.next();
+      for (; !next.done; next = await pieces.next()) {
+        text += next.value;
+        if (!isHeldBack) {
+          yield { type: "text", text: next.value };
+        }
+      }
+      const outcome = next.value;
+      const isRefused = await isFlagged(text);
+      isRecorded = true;
+      const budget = await record(outcome, isRefused);
+      if (isRefused) {
+        yield { type: "error", error: FLAGGED_ANSWER };
+        return;
+      }
+      if (isHeldBack) {
+        yield { type: "text", text };
+      }
+      if (ending) {
+        yield { type: "text", text: ending };
+      }
+      yield { type: "done", usage: outcome.usage, budget, isCutOff: outcome.isCutOff, newLinks: newLinks(text, `${prompt.input}\n${ending}`) };
+    } catch (error) {
+      if (!isRecorded) {
+        isRecorded = true;
+        await record({ usage: error instanceof AIError ? error.usage : { tokensIn: 0, tokensOut: 0 } }, false);
+      }
+      if (!stop.signal.aborted) {
+        logger.warn({ reason: (error as Error).message, task: task.task }, "An AI answer failed");
+        yield { type: "error", error: text ? "The connection to the AI provider broke. What is here is not complete." : NO_ANSWER };
+      }
+    } finally {
+      await pieces.return(undefined as never);
+      if (!isRecorded) {
+        // Somebody pressed Stop. The provider counts what it wrote until then.
+        await record({ usage: { tokensIn: estimateTokens(prompt.system + prompt.input), tokensOut: estimateTokens(text) } }, false);
+      }
     }
-    throw badGateway("The AI provider did not answer. Try again in a moment.", { cause: error });
   }
 
-  // The provider charged for the tokens whether or not the answer may be shown.
-  const tokens = result.usage.tokensIn + result.usage.tokensOut;
-  const budget = await enforceMonthlyBudget({ userId: user.id, additionalCost: result.usage.costUsd });
-  await recordAIUsage({ userId: user.id, postId, task, model: modelName(), provider, usage: result.usage });
-
-  if (options.output && (await moderateContent(options.output(result), "completion")).flagged) {
-    await audit(tokens, true);
-    throw unprocessable("Generated output failed moderation");
-  }
-  await audit(tokens, false);
-
-  if (cacheKey && options.cache) {
-    await cacheDeterministicResult(cacheKey, result, options.cache.ttlSeconds);
-  }
-  return { result, cached: false, headers: buildHeaders(result.usage, budget, rate) };
+  return eventResponse(write(), () => stop.abort());
 }

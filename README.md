@@ -82,31 +82,28 @@ pnpm db:fresh          # create, migrate and seed a new local database; prints i
 pnpm dev
 ```
 
-### Editorial AI review
+### AI help
 
-To enable the advisory **AI Review** control for administrators in `/admin/reviews`, configure an OpenAI or OpenAI Responses-compatible provider:
+The editor offers drafts, rewriting, better sentences, titles, summaries, outlines and translations, and administrators can ask for a review of a post. Everything is a suggestion: nothing in a text changes until somebody accepts it. Without a provider these tools are not shown and everything else works the same.
 
 ```bash
-AI_PROVIDER="openai"
+AI_PROVIDER="openai" # or "groq", "hf"
 AI_API_KEY="your-provider-key"
-AI_MODEL="gpt-4o-mini"
-# Optional for a compatible provider. It must expose a /responses endpoint.
-AI_OPENAI_BASE_URL="https://api.example.com/v1"
+# Optional: another model than the default.
+AI_MODEL=""
+# Optional: who answers when the main provider does not. Each needs its own key.
+AI_FALLBACK_PROVIDERS="groq"
+GROQ_API_KEY="your-groq-key"
+# Optional: another server with OpenAI's chat completions protocol, such as Ollama.
+# AI_OPENAI_BASE_URL="http://localhost:11434/v1"
 ```
 
-AI feedback is advisory only. It does not alter a post's workflow status or publish it.
-
-Groq is supported through its OpenAI-compatible Chat Completions API:
-
-```bash
-AI_PROVIDER="groq"
-GROQ_API_KEY="your-groq-api-key"
-GROQ_MODEL="llama-3.3-70b-versatile"
-```
+- `/admin/settings` turns the tools off and sets a limit of tokens per person and month (500,000 by default). `/admin/ai-usage` shows what was used for what, and gives single people their own limit.
+- Providers retire models. When AI stops working after a while, compare `AI_MODEL` with the provider's list first.
 
 ### Source-backed current-news drafting
 
-Administrators can research and select dated sources in the post editor, then use **Draft from selected sources**. Configure exactly one news provider:
+Administrators can search for current articles in the post editor under **Draft from current news** and choose which ones the draft may use. Configure exactly one news provider:
 
 ```bash
 NEWS_PROVIDER="gnews" # or "newsapi"

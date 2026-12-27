@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 
 import { PageHeader } from "@/components/admin/PageHeader";
 import { ContactSettingsForm } from "@/components/admin/ContactSettingsForm";
+import { AISettingsForm } from "@/components/admin/AISettingsForm";
 import { NewsletterSettingsForm } from "@/components/admin/NewsletterSettingsForm";
 import { CommentSettingsForm } from "@/components/admin/CommentSettingsForm";
 import { DatabaseNotice } from "@/components/admin/DatabaseNotice";
 import { Section } from "@/components/account/Section";
+import { isAIConfigured } from "@/lib/ai/config";
 import { requirePageAccess } from "@/lib/auth/page-guard";
 import { isEmailEnabled } from "@/lib/email/transport";
 import { isDatabaseEnabled } from "@/lib/prisma";
@@ -14,7 +16,7 @@ import { readSettings } from "@/lib/settings";
 
 export const metadata: Metadata = buildMetadata({
   title: "Settings",
-  description: "Comments, contact form and newsletter.",
+  description: "Comments, contact form, newsletter and AI.",
 });
 
 export default async function SettingsPage() {
@@ -22,10 +24,11 @@ export default async function SettingsPage() {
     return <DatabaseNotice title="Settings unavailable" />;
   }
   await requirePageAccess("settings:manage");
-  const [comments, contact, newsletter] = await Promise.all([
+  const [comments, contact, newsletter, ai] = await Promise.all([
     readSettings("comments"),
     readSettings("contact"),
     readSettings("newsletter"),
+    readSettings("ai"),
   ]);
 
   return (
@@ -40,6 +43,9 @@ export default async function SettingsPage() {
         </Section>
         <Section title="Newsletter" description="What subscribers get without anybody pressing a button.">
           <NewsletterSettingsForm initial={newsletter} />
+        </Section>
+        <Section id="ai" title="AI tools" description="Who gets help with writing, and how much of it.">
+          <AISettingsForm initial={ai} isConfigured={isAIConfigured()} />
         </Section>
       </div>
     </div>

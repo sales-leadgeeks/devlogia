@@ -1,38 +1,27 @@
-import { z } from "zod";
-
-import { SUPPORTED_LANGUAGES, translateMdxDocument } from "@/lib/ai/mdx-translator";
+import { translateMdxDocument } from "@/lib/ai/mdx-translator";
 import { authorizeAIPost, requireAI, runAITask } from "@/lib/ai/task";
 import { route } from "@/lib/api/handler";
-import { AI_MAX_BODY_BYTES, aiContentSchema, aiSummarySchema } from "@/lib/validations/ai";
-import { idSchema } from "@/lib/validations/common";
+import { AI_MAX_BODY_BYTES, translateSchema } from "@/lib/validations/ai";
 
-const bodySchema = z.object({
-  postId: idSchema.optional(),
-  title: z.string().min(1).max(300),
-  summary: aiSummarySchema,
-  contentMdx: aiContentSchema.min(1),
-  targetLanguage: z.enum(SUPPORTED_LANGUAGES.map(({ code }) => code)),
-});
+export const maxDuration = 60;
 
+/**
+ * Translates a title, a summary, and a part of a text. Long texts are sent part by part (see
+ * `splitMarkdown`), so that no request takes too long and one failure does not cost everything.
+ */
 export const POST = route(
-  {
-    access: "ai:use",
-    apiKeyScope: "ai:use",
-    precondition: requireAI,
-    body: bodySchema,
-    maxBodyBytes: AI_MAX_BODY_BYTES,
-  },
-  async ({ user, body: { postId, ...document } }) => {
+  { access: "ai:use", apiKeyScope: "ai:use", precondition: requireAI, body: translateSchema, maxBodyBytes: AI_MAX_BODY_BYTES },
+  async ({ user, body: { postId, ...texts } }) => {
     await authorizeAIPost(user, postId);
-    const { result, headers } = await runAITask({
+    const { targetLanguage, ...originals } = texts;
+    const { result, budget } = await runAITask({
       user,
       postId,
-      task: `translate_${document.targetLanguage}`,
-      prompt: JSON.stringify(document),
-      run: () => translateMdxDocument(document),
-      output: ({ title, summary, contentMdx }) => `${title}\n${summary}\n${contentMdx}`,
+      task: `translate_${targetLanguage}`,
+      input: Object.values(originals).filter(Boolean).join("\n"),
+      run: () => translateMdxDocument(texts),
+      output: ({ translation }) => Object.values(translation).join("\n"),
     });
-
-    return Response.json(result, { headers });
+    return { ...result.translation, targetLanguage, usage: result.usage, budget };
   },
 );

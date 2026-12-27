@@ -1,54 +1,18 @@
-import { z } from "zod";
-
-import { authorizeAIPost, requireAI, runAITask } from "@/lib/ai/task";
+import { writingPrompt, type NewsSource } from "@/lib/ai/prompts";
+import { authorizeAIPost, requireAI, streamAITask } from "@/lib/ai/task";
 import { badRequest } from "@/lib/api/errors";
 import { authorizeGlobal, route } from "@/lib/api/handler";
 import { verifyResearchSources } from "@/lib/news";
-import {
-  AI_MAX_BODY_BYTES,
-  aiContentSchema,
-  aiGuideSchema,
-  aiRelatedPostsSchema,
-  aiSummarySchema,
-  aiTagsSchema,
-} from "@/lib/validations/ai";
-import { idSchema } from "@/lib/validations/common";
+import { AI_MAX_BODY_BYTES, writerSchema } from "@/lib/validations/ai";
 
-const bodySchema = z.object({
-  postId: idSchema.optional(),
-  action: z.enum([
-    "draft",
-    "continue",
-    "rewrite_clarity",
-    "rewrite_concise",
-    "translate_en",
-    "translate_id",
-    "draft_from_sources",
-  ]),
-  title: z.string().min(1).max(300),
-  summary: aiSummarySchema,
-  tags: aiTagsSchema,
-  content: aiContentSchema.default(""),
-  selection: aiContentSchema.default(""),
-  language: z.enum(["id", "en"]).optional(),
-  targetLanguage: z.enum(["id", "en"]).optional(),
-  toneGuide: aiGuideSchema,
-  styleGuide: aiGuideSchema,
-  relatedPosts: aiRelatedPostsSchema,
-  researchToken: z.string().max(20_000).optional(),
-  sourceUrls: z.array(z.url()).min(1).max(6).optional(),
-});
+/** Long answers take time. The function must not end before they do. */
+export const maxDuration = 60;
 
+/** Writes text for the editor and sends it while it is written. Nothing is saved. */
 export const POST = route(
-  {
-    access: "ai:use",
-    apiKeyScope: "ai:use",
-    precondition: requireAI,
-    body: bodySchema,
-    maxBodyBytes: AI_MAX_BODY_BYTES,
-  },
+  { access: "ai:use", apiKeyScope: "ai:use", precondition: requireAI, body: writerSchema, maxBodyBytes: AI_MAX_BODY_BYTES },
   async ({ user, body: { researchToken, sourceUrls, postId, ...body } }) => {
-    let sources: ReturnType<typeof verifyResearchSources> = null;
+    let sources: NewsSource[] | null = null;
     if (body.action === "draft_from_sources") {
       authorizeGlobal(user, "news:research", "Only administrators can draft from current-news sources");
       sources = verifyResearchSources(researchToken ?? "", sourceUrls ?? []);
@@ -58,53 +22,22 @@ export const POST = route(
     }
     await authorizeAIPost(user, postId);
 
-    const { result, headers } = await runAITask({
+    return streamAITask({
       user,
       postId,
       task: body.action,
-      prompt: JSON.stringify(body),
-      async run(provider) {
-        const completion = await provider.writer({ ...body, researchSources: sources ?? undefined });
-        return sources ? { ...completion, content: withCitations(completion.content, sources) } : completion;
-      },
-      output: ({ content }) => content,
-    });
-
-    return new Response(streamText(result.content), {
-      headers: { ...headers, "Content-Type": "text/plain; charset=utf-8" },
+      input: [body.title, body.summary, body.instructions, body.selection || body.content].filter(Boolean).join("\n"),
+      prompt: writingPrompt({ ...body, sources: sources ?? undefined }),
+      ending: sources ? `\n\n## Sources\n\n${sources.map(formatSource).join("\n")}` : undefined,
     });
   },
 );
 
-/** The model's own source list cannot be trusted, so it is replaced with the verified one. */
-function withCitations(content: string, sources: readonly Parameters<typeof formatSourceCitation>[0][]) {
-  const body = content.replace(/\n*## Sources[\s\S]*$/i, "").trim();
-  return `${body}\n\n## Sources\n${sources.map(formatSourceCitation).join("\n")}`;
-}
+/** Titles and names come from a news service, so they must not contain Markdown or MDX of their own. */
+const plain = (text: string) => text.replace(/[\\[\]<>{}`*_]/g, (character) => `\\${character}`).replace(/\s+/g, " ");
 
-function formatSourceCitation(source: { title: string; url: string; publisher: string; publishedAt: string }) {
-  const title = source.title.replace(/([\\[\]])/g, "\\$1");
-  return `- [${title}](${source.url}) — ${source.publisher}, ${new Date(source.publishedAt).toLocaleDateString("en-CA")}`;
-}
-
-function streamText(content: string) {
-  const encoder = new TextEncoder();
-  const chunks = chunkContent(content);
-  return new ReadableStream<Uint8Array>({
-    start(controller) {
-      for (const chunk of chunks) {
-        controller.enqueue(encoder.encode(chunk));
-      }
-      controller.close();
-    },
-  });
-}
-
-function chunkContent(content: string) {
-  const parts: string[] = [];
-  const step = 256;
-  for (let index = 0; index < content.length; index += step) {
-    parts.push(content.slice(index, index + step));
-  }
-  return parts;
+/** The list comes from here and not from the model, which could change a link. */
+function formatSource({ title, url, publisher, publishedAt }: NewsSource) {
+  const address = new URL(url).href.replace(/[()]/g, (character) => (character === "(" ? "%28" : "%29"));
+  return `- [${plain(title)}](${address}), ${plain(publisher)}, ${new Date(publishedAt).toLocaleDateString("en-CA")}`;
 }

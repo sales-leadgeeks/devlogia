@@ -65,6 +65,7 @@ const MATRIX: Record<Action, string> = {
   "api_key:manage": "AA----",
   "ai:use": "AAAAA-",
   "ai:review_post": "AA----",
+  "ai:manage": "AA----",
   "ai:extensions:view": "AAAA--",
   "ai:extensions:manage": "AAA---",
   "news:research": "AA----",

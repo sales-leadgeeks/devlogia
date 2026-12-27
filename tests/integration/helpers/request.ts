@@ -20,9 +20,15 @@ export async function call(handler: Handler, options: CallOptions = {}) {
   const response = await handler(request, { params: Promise.resolve(options.params ?? {}) } as never);
   const text = await response.text();
 
+  const type = response.headers.get("content-type") ?? "";
   return {
     status: response.status,
     headers: response.headers,
-    body: response.headers.get("content-type")?.includes("json") ? JSON.parse(text) : text,
+    // A stream of events has one JSON object per line.
+    body: type.includes("ndjson")
+      ? text.split("\n").filter(Boolean).map((line) => JSON.parse(line))
+      : type.includes("json")
+        ? JSON.parse(text)
+        : text,
   };
 }

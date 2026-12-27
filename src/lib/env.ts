@@ -76,7 +76,6 @@ export const ENV_SCHEMA = {
   NEXT_PUBLIC_SENTRY_DSN: web,
   LOG_LEVEL: oneOf("fatal", "error", "warn", "info", "debug", "trace", "silent"),
   AI_PROVIDER: oneOf("none", "openai", "groq", "hf", "huggingface"),
-  AI_COST_BUDGET_MONTH_USD: number({ min: 0, integer: false }),
   AI_MAX_TOKENS: number(),
   AI_TEMPERATURE: number({ min: 0, max: 2, integer: false }),
   ANALYTICS_PROVIDER: oneOf("plausible", "umami", "none"),

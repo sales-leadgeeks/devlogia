@@ -82,6 +82,7 @@ const PERMISSIONS = {
 
   "ai:use": { any: AUTHORS },
   "ai:review_post": { any: ADMINS },
+  "ai:manage": { any: ADMINS },
   "ai:extensions:view": { any: EDITORIAL },
   "ai:extensions:manage": { any: MANAGERS },
   "news:research": { any: ADMINS },

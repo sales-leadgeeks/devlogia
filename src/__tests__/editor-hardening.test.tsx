@@ -9,22 +9,6 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }));
 
-vi.mock("@/components/editor/ai/AssistantPanel", () => ({
-  AssistantPanel: () => <div data-testid="assistant-panel" />,
-}));
-
-vi.mock("@/components/editor/ai/ToneStylePanel", () => ({
-  ToneStylePanel: () => <div data-testid="tone-panel" />,
-}));
-
-vi.mock("@/components/editor/ai/SeoOptimizerPanel", () => ({
-  SeoOptimizerPanel: () => <div data-testid="seo-panel" />,
-}));
-
-vi.mock("@/components/editor/ai/OutlineHeadlinePanel", () => ({
-  OutlineHeadlinePanel: () => <div data-testid="outline-panel" />,
-}));
-
 const initialPost = {
   id: "post_1",
   title: "Original title",
