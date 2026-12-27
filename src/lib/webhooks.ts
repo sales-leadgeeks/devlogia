@@ -61,6 +61,18 @@ export function signWebhook(body: string, timestamp: string, secret: string) {
   return `v1=${createHmac("sha256", secret).update(`${timestamp}.${body}`).digest("hex")}`;
 }
 
+/** Everything about a delivery that is not in its body. */
+export function webhookHeaders({ id, type }: Pick<WebhookEvent, "id" | "type">, body: string, timestamp: string, secret: string) {
+  return {
+    "Content-Type": "application/json",
+    "User-Agent": "Devlogia-Webhooks/1.0",
+    "X-Devlogia-Event": type,
+    "X-Devlogia-Event-Id": id,
+    "X-Devlogia-Timestamp": timestamp,
+    "X-Devlogia-Signature": signWebhook(body, timestamp, secret),
+  };
+}
+
 /** What a receiver does. Used by the tests and shown in the docs. */
 export function verifyWebhook(
   input: { body: string; timestamp: string; signature: string },
@@ -89,14 +101,7 @@ export async function sendWebhook(url: string, event: WebhookEvent): Promise<Web
   try {
     const response = await fetch(url, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "User-Agent": "Devlogia-Webhooks/1.0",
-        "X-Devlogia-Event": event.type,
-        "X-Devlogia-Event-Id": event.id,
-        "X-Devlogia-Timestamp": timestamp,
-        "X-Devlogia-Signature": signWebhook(body, timestamp, secret),
-      },
+      headers: webhookHeaders(event, body, timestamp, secret),
       body,
       // A redirect would forward the signed payload to an address nobody configured.
       redirect: "manual",

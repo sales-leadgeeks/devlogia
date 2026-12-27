@@ -195,18 +195,19 @@ export function createContentEngine<Row extends ContentRow, Input>(adapter: Cont
     if (goesLive) {
       await adapter.onPublished?.(tx, after, before);
     }
-    if (goesLive || leavesLive) {
-      await queueEvent(tx, goesLive ? "published" : "unpublished", after);
+    const touchesPublicSite = isLive(after) || Boolean(before && isLive(before));
+    if (touchesPublicSite) {
+      await queueEvent(tx, goesLive ? "published" : leavesLive ? "unpublished" : "updated", after, before);
     }
 
-    const touchesPublicSite = isLive(after) || Boolean(before && isLive(before));
     return {
       paths: touchesPublicSite ? [...new Set([after.slug, before?.slug ?? after.slug])].map(adapter.publicPath) : [],
-      hasEvents: goesLive || leavesLive,
+      hasEvents: touchesPublicSite,
     };
   }
 
-  async function queueEvent(tx: Tx, name: "published" | "unpublished", row: ContentRow) {
+  async function queueEvent(tx: Tx, name: "published" | "updated" | "unpublished", row: ContentRow, before: ContentRow | null) {
+    const urlOf = ({ slug }: ContentRow) => `${siteConfig.url}${adapter.publicPath(slug)}`;
     await tx.outboxEvent.create({
       data: {
         eventType: `${kind}.${name}`,
@@ -216,7 +217,9 @@ export function createContentEngine<Row extends ContentRow, Input>(adapter: Cont
           title: row.title,
           status: row.status,
           publishedAt: row.publishedAt?.toISOString() ?? null,
-          url: `${siteConfig.url}${adapter.publicPath(row.slug)}`,
+          url: urlOf(row),
+          // Whoever keeps a copy finds it under this address.
+          ...(name !== "published" && before && before.slug !== row.slug ? { previousUrl: urlOf(before) } : {}),
         },
       },
     });
@@ -412,7 +415,7 @@ export function createContentEngine<Row extends ContentRow, Input>(adapter: Cont
 
         await adapter.remove(tx, row.id);
         if (isLive(row)) {
-          await queueEvent(tx, "unpublished", { ...row, status: "DRAFT" });
+          await queueEvent(tx, "unpublished", { ...row, status: "DRAFT" }, null);
         }
         await tx.auditLog.create({
           data: {

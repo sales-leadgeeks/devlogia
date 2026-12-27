@@ -1,4 +1,4 @@
-import { createHmac, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { performance } from "node:perf_hooks";
 
 import { z } from "zod";
@@ -8,6 +8,7 @@ import { route } from "@/lib/api/handler";
 import { logger } from "@/lib/logger";
 import { ReplayStoreUnavailableError, registerNonce } from "@/lib/security/replay-store";
 import { OutboundAddressBlockedError, sendGuardedRequest, validateOutboundUrl } from "@/lib/security/outbound-url";
+import { webhookHeaders } from "@/lib/webhooks";
 
 const requestSchema = z.object({
   url: z.url().max(2048),
@@ -65,31 +66,23 @@ export const POST = route({ access: "webhook:test", body: requestSchema, require
     throw new HttpError(500, "internal_error", "Webhook signing key missing", { cause: error });
   }
 
-  const envelope = {
-    event: body.event,
-    payload: body.payload ?? {},
-    timestamp,
-    nonce,
-  };
-  const serialized = JSON.stringify(envelope);
-  const signature = createHmac("sha256", signingKey).update(serialized).digest("hex");
+  // The same as `sendWebhook` sends, except for the key: nobody can pass a test off as a real event.
+  const serialized = JSON.stringify(body.payload ?? {});
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 10_000);
   const started = performance.now();
 
   try {
+    const headers = new Headers(body.headers);
+    for (const [name, value] of Object.entries(webhookHeaders({ id: nonce, type: body.event }, serialized, timestamp, signingKey))) {
+      headers.set(name, value);
+    }
     // http/https.request with a guarded `lookup` hook: the connect address is
     // re-classified (DNS rebinding) and redirects are never followed.
     const response = await sendGuardedRequest(target.url, {
       method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-devlogia-signature": signature,
-        "x-devlogia-timestamp": timestamp,
-        "x-devlogia-nonce": nonce,
-        ...body.headers,
-      },
+      headers: Object.fromEntries(headers),
       body: serialized,
       signal: controller.signal,
     });

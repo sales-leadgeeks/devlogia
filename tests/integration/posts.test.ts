@@ -69,6 +69,31 @@ describe("conflicts", () => {
   });
 });
 
+describe("webhooks", () => {
+  it("say what changed about something that readers can see, with the address it had before", async () => {
+    const post = await postIn("PUBLISHED", await createUser("writer"));
+    signIn(await createUser("editor"));
+    const renamed = await save(post, { title: "Better title" });
+    expect(renamed.status).toBe(200);
+    const moved = await save({ ...post, updatedAt: new Date(renamed.body.post.updatedAt) }, { title: "Better title", slug: `${post.slug}-new` });
+    expect(moved.status).toBe(200);
+    const events = (await prisma.outboxEvent.findMany({ where: { eventType: "post.updated" }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }))
+      .map(({ payload }) => payload as Record<string, unknown>)
+      .filter(({ id }) => id === post.id);
+    expect(events).toHaveLength(2);
+    expect(events[0]).toMatchObject({ title: "Better title", slug: post.slug, status: "PUBLISHED" });
+    expect(events[0]).not.toHaveProperty("previousUrl");
+    expect(events[1]).toMatchObject({ slug: `${post.slug}-new`, previousUrl: expect.stringMatching(new RegExp(`/blog/${post.slug}$`)) });
+  });
+
+  it("keep quiet about drafts", async () => {
+    const post = await postIn("DRAFT", await createUser("writer"));
+    signIn(await createUser("editor"));
+    expect((await save(post, { title: "Another title" })).status).toBe(200);
+    expect(await eventsFor(post)).toEqual([]);
+  });
+});
+
 describe("permissions", () => {
   it("returns forbidden when a writer attempts to publish instead of silently downgrading to draft", async () => {
     const writer = await createUser("writer");
@@ -249,7 +274,7 @@ describe("side effects", () => {
     const slug = unique("renamed");
     await save(post, { slug });
     expect(cacheCalls).toEqual(expect.arrayContaining([`/en/blog/${post.slug}`, `/en/blog/${slug}`]));
-    expect(await eventsFor(post)).toEqual([]);
+    expect(await eventsFor(post)).toEqual(["post.updated"]);
   });
 
   test("deleting a live post announces that it is gone", async () => {

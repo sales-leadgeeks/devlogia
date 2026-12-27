@@ -147,6 +147,21 @@ The body is JSON. The headers say what happened:
 
 Answer with any status from 200 to 299 within ten seconds. Otherwise the site tries again later, with longer and longer breaks.
 
+The events are \`post.published\`, \`post.updated\` and \`post.unpublished\`, and the same three for \`page\`. All of them have this body:
+
+\`\`\`json
+{
+  "id": "cmc1x0a9b0001",
+  "slug": "hello-world",
+  "title": "Hello world",
+  "status": "PUBLISHED",
+  "publishedAt": "2026-07-01T09:00:00.000Z",
+  "url": "https://example.com/blog/hello-world"
+}
+\`\`\`
+
+When the address of something public changes, \`previousUrl\` has the old one.
+
 ## Check the signature
 
 \`\`\`ts
@@ -174,7 +189,7 @@ Without the SDK: the signature is \`v1=\` and the HMAC-SHA256 of the timestamp, 
 
 ## Try it
 
-The [webhook tester](/developers/webhooks/tester) sends a signed message to an address of yours.
+The [webhook tester](/developers/webhooks/tester) sends such a message to an address of yours. It signs with a key of its own, the setting \`WEBHOOK_SIGNING_KEY\`, so that nobody can pass a test off as a real event. Give your receiver that key while you test.
 `,
   },
   {

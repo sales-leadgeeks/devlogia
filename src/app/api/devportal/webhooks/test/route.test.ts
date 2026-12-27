@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
+import { verifyWebhookSignature } from "../../../../../../packages/sdk/src";
 import type MockRedisClass from "../../../../../../tests/mocks/ioredis";
 
 const authMock = vi.fn<() => Promise<{ user: { id: string; role: string } } | null>>();
@@ -96,14 +97,19 @@ describe("POST /api/devportal/webhooks/test", () => {
 
   test("dispatches a signed request and rejects a duplicate nonce with 409 (memory store)", async () => {
     const { POST } = await loadRoute();
-    const first = await POST(post({ url: PUBLIC_TARGET, event: "ping", nonce: "n-1" }));
+    const message = { url: PUBLIC_TARGET, event: "post.published", nonce: "n-1", payload: { id: "p1" }, headers: { "X-Debug": "1", "x-devlogia-signature": "mine" } };
+    const first = await POST(post(message));
     expect(first.status).toBe(200);
     expect((await first.json()).result.status).toBe(200);
     expect(sendMock).toHaveBeenCalledTimes(1);
-    const [targetUrl, init] = sendMock.mock.calls[0] as unknown as [URL, { headers: Record<string, string> }];
+    const [targetUrl, init] = sendMock.mock.calls[0] as unknown as [URL, { headers: Record<string, string>; body: string }];
     expect(targetUrl.href).toBe(PUBLIC_TARGET);
-    expect(init.headers["x-devlogia-nonce"]).toBe("n-1");
-    expect(init.headers["x-devlogia-signature"]).toMatch(/^[a-f0-9]{64}$/);
+    // A receiver that checks real messages with the SDK takes this one as well.
+    const headers = new Headers(init.headers);
+    expect([headers.get("x-devlogia-event"), headers.get("x-devlogia-event-id"), headers.get("x-debug")]).toEqual(["post.published", "n-1", "1"]);
+    const received = { body: init.body, timestamp: headers.get("x-devlogia-timestamp"), signature: headers.get("x-devlogia-signature") };
+    expect(await verifyWebhookSignature(received, "test-signing-key")).toBe(true);
+    expect(JSON.parse(init.body)).toEqual({ id: "p1" });
 
     const second = await POST(post({ url: PUBLIC_TARGET, event: "ping", nonce: "n-1" }));
     expect(second.status).toBe(409);
