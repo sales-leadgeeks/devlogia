@@ -13,6 +13,7 @@ const post = {
   title: "Hello world",
   status: "PUBLISHED",
   publishedAt: "2026-07-01T09:00:00.000Z",
+  changedAt: "2026-07-01T09:00:02.417Z",
   url: "https://example.com/blog/hello-world",
 };
 const page = { ...post, id: "cmc1x0a9b0002", slug: "about", title: "About", url: "https://example.com/about" };

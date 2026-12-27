@@ -4,12 +4,13 @@ import type { PostTranslation, Prisma, TranslationStatus } from "@prisma/client"
 
 import { LOCALE_NAMES, LOCALES, toLocale, type Locale } from "@/i18n/config";
 import { conflict, forbidden, notFound } from "@/lib/api/errors";
-import type { ContentEffects } from "@/lib/cms/engine";
+import { queueContentEvent, type ContentEffects } from "@/lib/cms/engine";
 import type { LifecycleActor } from "@/lib/cms/lifecycle";
 import { planTranslationAction, planTranslationEdit, type TranslationAction } from "@/lib/cms/translation-workflow";
 import { countWords } from "@/lib/markdown/words";
 import { prisma } from "@/lib/prisma";
 import { can } from "@/lib/rbac";
+import { siteConfig } from "@/lib/seo";
 
 type Original = { readonly title: string; readonly summary: string | null; readonly contentMdx: string };
 
@@ -21,6 +22,7 @@ const originalSelect = {
   id: true,
   slug: true,
   status: true,
+  publishedAt: true,
   authorId: true,
   locale: true,
   title: true,
@@ -92,6 +94,22 @@ const STALE = "Somebody else changed this translation in the meantime. Load the 
 
 const isLive = (row: { readonly status: TranslationStatus } | null) => row?.status === "PUBLISHED";
 
+type OriginalRow = Prisma.PostGetPayload<{ select: typeof originalSelect }>;
+
+/** The page of a post changes with every public translation of it, unless the post itself is not public. */
+const isPublic = ({ status }: Pick<OriginalRow, "status">) => status === "PUBLISHED";
+
+async function tellOthers(tx: Prisma.TransactionClient, original: OriginalRow, locale: Locale) {
+  if (isPublic(original)) {
+    await queueContentEvent(tx, "post.updated", original, `${siteConfig.url}/blog/${original.slug}`, { locale });
+  }
+}
+
+const effectsOf = (original: OriginalRow, isVisible: boolean): ContentEffects => ({
+  paths: isVisible ? [`/blog/${original.slug}`] : [],
+  hasEvents: isVisible && isPublic(original),
+});
+
 /** Saves the text and, with an action, moves it on in the same step. */
 export async function saveTranslation(input: SaveInput): Promise<{ row: PostTranslation; effects: ContentEffects }> {
   const { actor, postId, locale, content, sourceHash, expectedUpdatedAt, action } = input;
@@ -146,11 +164,14 @@ export async function saveTranslation(input: SaveInput): Promise<{ row: PostTran
         meta: { slug: original.slug, locale, ...(plan?.isOverride && step.endsWith(action ?? "") ? { override: true } : {}) },
       })),
     });
-    return tx.postTranslation.findUniqueOrThrow({ where: { postId_locale: { postId, locale } } });
+    const saved = await tx.postTranslation.findUniqueOrThrow({ where: { postId_locale: { postId, locale } } });
+    if (isLive(translation) || isLive(saved)) {
+      await tellOthers(tx, original, locale);
+    }
+    return saved;
   });
 
-  const isVisible = isLive(translation) || isLive(row);
-  return { row, effects: { paths: isVisible ? [`/blog/${original.slug}`] : [], hasEvents: false } };
+  return { row, effects: effectsOf(original, isLive(translation) || isLive(row)) };
 }
 
 export async function deleteTranslation(actor: LifecycleActor, postId: string, locale: Locale): Promise<ContentEffects> {
@@ -161,13 +182,16 @@ export async function deleteTranslation(actor: LifecycleActor, postId: string, l
   if (!can(actor, "post:delete", original) || (isLive(translation) && !can(actor, "post:publish"))) {
     throw forbidden("You are not allowed to delete this translation");
   }
-  await prisma.$transaction([
-    prisma.postTranslation.delete({ where: { id: translation.id } }),
-    prisma.auditLog.create({
+  await prisma.$transaction(async (tx) => {
+    await tx.postTranslation.delete({ where: { id: translation.id } });
+    await tx.auditLog.create({
       data: { userId: actor.id, action: "post:translation_delete", targetId: postId, meta: { slug: original.slug, locale, title: translation.title } },
-    }),
-  ]);
-  return { paths: isLive(translation) ? [`/blog/${original.slug}`] : [], hasEvents: false };
+    });
+    if (isLive(translation)) {
+      await tellOthers(tx, original, locale);
+    }
+  });
+  return effectsOf(original, isLive(translation));
 }
 
 /** Translations that wait for somebody to read them. */

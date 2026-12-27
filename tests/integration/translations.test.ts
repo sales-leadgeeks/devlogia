@@ -50,6 +50,9 @@ describe("a translation", () => {
     const published = await put(editor, { ...version(submitted), action: "publish" });
     expect(published.body.translation).toMatchObject({ status: "PUBLISHED", editorId: writer.id, publishedAt: expect.any(String) });
     expect(cacheCalls).toContain(`/id/blog/${post.slug}`);
+    // Other systems hear about the page that readers see.
+    const [event] = (await prisma.outboxEvent.findMany({ where: { eventType: "post.updated" } })).map(({ payload }) => payload as Record<string, unknown>).filter(({ id }) => id === post.id);
+    expect(event).toMatchObject({ locale: "id", url: expect.stringMatching(new RegExp(`/blog/${post.slug}$`)), changedAt: expect.stringMatching(/Z$/) });
 
     // Now it is live, and the writer cannot change what readers see.
     expect((await put(writer, { ...version(published), title: "Diam-diam" })).status).toBe(403);

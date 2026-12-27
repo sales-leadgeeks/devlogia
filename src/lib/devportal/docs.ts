@@ -156,11 +156,14 @@ The events are \`post.published\`, \`post.updated\` and \`post.unpublished\`, an
   "title": "Hello world",
   "status": "PUBLISHED",
   "publishedAt": "2026-07-01T09:00:00.000Z",
+  "changedAt": "2026-07-01T09:00:02.417Z",
   "url": "https://example.com/blog/hello-world"
 }
 \`\`\`
 
-When the address of something public changes, \`previousUrl\` has the old one.
+When the address of something public changes, \`previousUrl\` has the old one. When a translation was published, changed or removed, \`locale\` has its language.
+
+After a failure, messages can arrive in another order than they were sent. Remember \`changedAt\` for each \`id\`, and ignore a message that is older than the last one.
 
 ## Check the signature
 

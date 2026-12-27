@@ -115,6 +115,29 @@ type RecordInput<Row extends ContentRow> = {
   readonly source?: string;
 };
 
+type EventName = "published" | "updated" | "unpublished";
+type EventRow = Pick<ContentRow, "id" | "slug" | "title" | "status" | "publishedAt">;
+
+/** Tells other systems about something that readers see. `docs.ts` describes the body. */
+export async function queueContentEvent(tx: Tx, eventType: string, row: EventRow, url: string, more: Readonly<Record<string, string>> = {}) {
+  await tx.outboxEvent.create({
+    data: {
+      eventType,
+      payload: {
+        id: row.id,
+        slug: row.slug,
+        title: row.title,
+        status: row.status,
+        publishedAt: row.publishedAt?.toISOString() ?? null,
+        // After a failure messages arrive in another order than they were sent.
+        changedAt: new Date().toISOString(),
+        url,
+        ...more,
+      },
+    },
+  });
+}
+
 /** `updatedAt` is the version number of a row, so it has to move even within one millisecond. */
 export function nextUpdatedAt(previous: Date) {
   return new Date(Math.max(Date.now(), previous.getTime() + 1));
@@ -206,23 +229,11 @@ export function createContentEngine<Row extends ContentRow, Input>(adapter: Cont
     };
   }
 
-  async function queueEvent(tx: Tx, name: "published" | "updated" | "unpublished", row: ContentRow, before: ContentRow | null) {
+  function queueEvent(tx: Tx, name: EventName, row: ContentRow, before: ContentRow | null) {
     const urlOf = ({ slug }: ContentRow) => `${siteConfig.url}${adapter.publicPath(slug)}`;
-    await tx.outboxEvent.create({
-      data: {
-        eventType: `${kind}.${name}`,
-        payload: {
-          id: row.id,
-          slug: row.slug,
-          title: row.title,
-          status: row.status,
-          publishedAt: row.publishedAt?.toISOString() ?? null,
-          url: urlOf(row),
-          // Whoever keeps a copy finds it under this address.
-          ...(name !== "published" && before && before.slug !== row.slug ? { previousUrl: urlOf(before) } : {}),
-        },
-      },
-    });
+    // Whoever keeps a copy finds it under this address.
+    const previous: Record<string, string> = name !== "published" && before && before.slug !== row.slug ? { previousUrl: urlOf(before) } : {};
+    return queueContentEvent(tx, `${kind}.${name}`, row, urlOf(row), previous);
   }
 
   async function write(tx: Tx, row: Row, input: Input | null, columns: StatusColumns) {
