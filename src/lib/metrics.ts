@@ -108,7 +108,8 @@ export function renderPrometheus(background: Background | null, now = Date.now()
     STATUS_CLASSES.filter((status) => statuses[status] > 0).map((status): Sample => [{ route, status }, statuses[status]]),
   );
   const { queues, jobs } = background ?? { queues: [], jobs: [] };
-  const ages = jobs.flatMap(({ name: job, startedAt: ranAt }): Sample[] => (ranAt ? [[{ job }, Math.round((now - ranAt.getTime()) / 1_000)]] : []));
+  // A job that never ran is as old as this process. Without a number, an alert for a missing scheduler would stay silent.
+  const ages = jobs.map(({ name: job, startedAt: ranAt }): Sample => [{ job }, Math.round((now - (ranAt?.getTime() ?? startedAt)) / 1_000)]);
   return [
     ...block("devlogia_uptime_seconds", "gauge", "Time since this process started.", [[{}, Math.round((now - startedAt) / 1_000)]]),
     ...block("devlogia_memory_bytes", "gauge", "Resident memory of this process.", [[{}, process.memoryUsage().rss]]),
@@ -119,7 +120,7 @@ export function renderPrometheus(background: Background | null, now = Date.now()
     ...block("devlogia_queue_failing", "gauge", "Of these, how many failed at least once.", queues.map(({ name: queue, failing }) => [{ queue }, failing])),
     ...block("devlogia_queue_oldest_seconds", "gauge", "How long the oldest entry has waited.", queues.map(({ name: queue, oldestMinutes }) => [{ queue }, (oldestMinutes ?? 0) * 60])),
     ...block("devlogia_queue_dead", "gauge", "Given up after all attempts.", queues.map(({ name: queue, dead }) => [{ queue }, dead])),
-    ...block("devlogia_job_age_seconds", "gauge", "Time since a job started last.", ages),
+    ...block("devlogia_job_age_seconds", "gauge", "Time since a job started last, or since this process started when it never did.", ages),
     ...block("devlogia_job_failures", "gauge", "Failures of a job since it last worked.", jobs.map(({ name: job, failures }) => [{ job }, failures])),
     "",
   ].join("\n");

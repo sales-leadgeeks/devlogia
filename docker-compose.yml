@@ -2,13 +2,14 @@
 # docker compose --profile app up --detach      the whole site, see "Docker" in docs/DEPLOYMENT.md
 #
 # The site reads .env, or the file in ENV_FILE. MYSQL_ROOT_PASSWORD and MYSQL_PASSWORD count when the volume is created.
+# MYSQL_DATABASE is the database that the site uses, for example a restored one, see docs/BACKUP_RESTORE.md.
 services:
   mysql:
     image: mysql:8.4
     restart: unless-stopped
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
-      MYSQL_DATABASE: devlogia
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-devlogia}
       MYSQL_USER: devlogia
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:-devlogia}
     command: ["mysqld", "--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
@@ -38,7 +39,7 @@ services:
     image: devlogia-migrate
     build: { context: ., target: migrate, args: &build { NODE_IMAGE: "${NODE_IMAGE:-node:24-alpine}" } }
     environment: &database
-      DATABASE_URL: mysql://devlogia:${MYSQL_PASSWORD:-devlogia}@mysql:3306/devlogia
+      DATABASE_URL: mysql://devlogia:${MYSQL_PASSWORD:-devlogia}@mysql:3306/${MYSQL_DATABASE:-devlogia}
     depends_on:
       mysql: { condition: service_healthy }
 

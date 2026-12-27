@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 const DEFAULT_ENDPOINT = process.env.METRICS_ENDPOINT ?? "http://localhost:3001/api/metrics";
@@ -16,12 +16,26 @@ async function fetchSnapshot(endpoint: string) {
     throw new Error(`Failed to fetch metrics: ${response.status} ${response.statusText}`);
   }
 
-  return (await response.json()) as {
-    generatedAt: string;
-    requestsPerSecond: number;
-    errorRate: number;
-    latencyMs: { p95: number | null };
-  };
+  return (await response.json()) as Snapshot;
+}
+
+type Snapshot = {
+  generatedAt: string;
+  uptimeSeconds: number;
+  requests: number;
+  errors: number;
+  requestsPerSecond: number;
+  errorRate: number;
+  latencyMs: { p95: number | null };
+  isDatabaseUp?: boolean;
+};
+
+/** The site counts from its start. After a month a total failure would hardly move that, so only what is new counts. */
+export function errorRateSince(previous: Snapshot | null, current: Snapshot) {
+  const isSameProcess = previous !== null && previous.uptimeSeconds <= current.uptimeSeconds && previous.requests <= current.requests;
+  const requests = current.requests - (isSameProcess ? previous.requests : 0);
+  const errors = current.errors - (isSameProcess ? previous.errors : 0);
+  return requests > 0 ? errors / requests : 0;
 }
 
 async function sendSlackAlert(message: string) {
@@ -67,7 +81,15 @@ async function main() {
   const snapshot = await fetchSnapshot(endpoint);
   const alerts: string[] = [];
 
-  if (snapshot.errorRate > ERROR_RATE_THRESHOLD) {
+  const outputPath = resolve(process.cwd(), OUTPUT_DIR, "metrics-latest.json");
+  const previous = await readFile(outputPath, "utf8").then((text) => JSON.parse(text) as Snapshot, () => null);
+  const errorRate = errorRateSince(previous, snapshot);
+
+  if (snapshot.isDatabaseUp === false) {
+    alerts.push("the database does not answer");
+  }
+
+  if (errorRate > ERROR_RATE_THRESHOLD) {
     alerts.push(`error-rate>${(ERROR_RATE_THRESHOLD * 100).toFixed(2)}%`);
   }
 
@@ -75,13 +97,12 @@ async function main() {
     alerts.push(`p95>${P95_THRESHOLD}ms`);
   }
 
-  const outputPath = resolve(process.cwd(), OUTPUT_DIR, "metrics-latest.json");
   await mkdir(resolve(process.cwd(), OUTPUT_DIR), { recursive: true });
   await writeFile(outputPath, JSON.stringify(snapshot, null, 2));
   console.log(`Saved metrics snapshot to ${outputPath}`);
 
   if (alerts.length) {
-    const message = buildAlertMessage(endpoint, snapshot, alerts);
+    const message = buildAlertMessage(endpoint, { ...snapshot, errorRate }, alerts);
     await Promise.allSettled([sendSlackAlert(message), sendTelegramAlert(message)]);
     console.warn(`Alerts triggered: ${alerts.join(", ")}`);
     process.exitCode = 2;
@@ -90,7 +111,9 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
-});
+if (process.argv[1]?.endsWith("metrics-sync.ts")) {
+  main().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}

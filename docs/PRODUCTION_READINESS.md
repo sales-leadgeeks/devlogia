@@ -201,6 +201,14 @@ The attacker found no hole: the fixes of round 2, scripts in articles and commen
 | F8 | Dialogs at 400% zoom | done | the whole dialog scrolls in low windows: `keyboard.spec.ts` |
 | F9 | Border of a text field | done | the usual text field |
 | F10 | Words of the price dialog (fix of T7) | done | right name of the button, and the smallest price |
+| N1 | Several processes and Redis (fix of R10) | done | a stream that every process follows, pages are dropped after any gap, and health says when changes do not arrive. Tried with two processes: started without Redis, Redis gone for seconds, a connection cut silently, no rights, two changes at once: `cache-handler.test.ts` |
+| N2 | Batches of newsletters and people who leave (fix of R2) | done | what may have arrived is repeated unchanged, what was refused is not: `newsletter.test.ts` |
+| N3 | Restoring a backup with Docker | done | `MYSQL_DATABASE` chooses the database, and a part for docker compose; every command was run as written against the image |
+| N4 | Limits of the email provider | done | a short pause and another try, up to four times: `newsletter.test.ts` |
+| N5 | Building while the old version runs | done | a folder per version, a name for the old image: `DEPLOYMENT.md` |
+| N6 | A migration that was interrupted | done | `DEPLOYMENT.md`, "When a migration was interrupted" |
+| N7 | Why an email could not be sent | done | the reason is in the queue and in the log: `account.test.ts`, `webhooks.test.ts` |
+| N8 | Cron line and `metrics:sync` | done | the crontab has the value; the script compares with its last call and notices a missing database: `metrics.test.ts` |
 
 ## Decisions
 
@@ -320,6 +328,5 @@ Optional ideas that are deliberately not built.
 - Rendering long articles in a worker thread, instead of a limit on what they may cost.
 - An installed app that starts in the language its reader uses.
 - Search in the comments console with an index: with 100,000 comments it takes about three seconds.
-- `metrics:sync` compares errors since the start of the process, not of the last minutes.
 - WebSocket or SSE presence instead of a request every 15 seconds.
 - Buying plugins by subscription, and settling refunds with authors who have the money already.

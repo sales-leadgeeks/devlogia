@@ -64,8 +64,11 @@ Set up one of these:
 **System cron** (or the `scheduler` service of `docker-compose.yml`, which does the same):
 
 ```
+CRON_SECRET=the-value-from-your-settings
 */5 * * * * curl -fsS -m 120 -X POST -H "Authorization: Bearer $CRON_SECRET" https://blog.example.com/api/cron/run >/dev/null
 ```
+
+Cron does not know the settings of the site, so the first line belongs into the crontab too. A `401` in the log of the site means that this value is missing or wrong.
 
 **GitHub Actions**: set the secrets `APP_URL` and `CRON_SECRET`, then enable the workflow "Scheduled Publishing". GitHub may start it some minutes late.
 
@@ -112,13 +115,13 @@ scrape_configs:
 | `devlogia_queue_oldest_seconds{queue}` | Above 900 for `Emails` or `Scheduled posts`: they are stuck. For `Webhooks`, one broken receiver is enough |
 | `devlogia_queue_failing{queue}` | Waiting, but failed at least once. More than a few emails: the provider has a problem |
 | `devlogia_queue_dead{queue}` | It grows: something was given up after all attempts |
-| `devlogia_job_age_seconds{job}` | `publish-scheduled` is above 900: the scheduler stopped |
+| `devlogia_job_age_seconds{job}` | `publish-scheduled` is above 900: the scheduler stopped, or never ran |
 | `devlogia_job_failures{job}` | Above 2 |
 | `devlogia_database_up` | 0 |
 
 Requests are counted per process, so with several processes add them up. On Vercel, processes are short-lived: use the numbers of the platform for requests, and these for queues and jobs, which come from the database.
 
-`pnpm metrics:sync` reads the endpoint, writes `.reports/metrics-latest.json`, and sends an alert to Slack or Telegram above `METRICS_ERROR_RATE_THRESHOLD` (1%) or `METRICS_P95_THRESHOLD_MS` (800).
+`pnpm metrics:sync` reads the endpoint, writes `.reports/metrics-latest.json`, and sends an alert to Slack or Telegram when the database does not answer, when more than `METRICS_ERROR_RATE_THRESHOLD` (1%) of the requests since the last call failed, or when the 95th percentile since the start is above `METRICS_P95_THRESHOLD_MS` (800). Call it every few minutes. It is meant for one process: with several, use Prometheus.
 
 ## Speed
 

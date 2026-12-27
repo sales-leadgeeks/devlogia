@@ -30,6 +30,12 @@ async function timed(work: () => Promise<Omit<Check, "latencyMs">>, name: string
   }
 }
 
+/** After restoring a backup, this says which database the site really uses. */
+const databaseName = () => {
+  const url = process.env.DATABASE_URL ?? "";
+  return URL.canParse(url) ? new URL(url).pathname.replace(/^\/+/, "") : null;
+};
+
 const checkDatabase = () =>
   timed(async () => {
     if (!isDatabaseEnabled) {
@@ -37,7 +43,7 @@ const checkDatabase = () =>
     }
     await prisma.$queryRaw`SELECT 1`;
     const schema = await readSchemaState();
-    return { status: schema.isCurrent === false || schema.unfinished.length > 0 ? "error" : "ok", details: { schema } };
+    return { status: schema.isCurrent === false || schema.unfinished.length > 0 ? "error" : "ok", details: { name: databaseName(), schema } };
   }, "database");
 
 const checkStorage = () =>

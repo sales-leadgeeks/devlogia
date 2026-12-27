@@ -1,6 +1,7 @@
 import { channel } from "node:diagnostics_channel";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
+import { errorRateSince } from "../../scripts/metrics/metrics-sync";
 import { readRequestMetrics, recordRequest, renderPrometheus, resetMetrics, routeLabel } from "@/lib/metrics";
 
 beforeEach(resetMetrics);
@@ -64,7 +65,8 @@ describe("Prometheus", () => {
     ]) {
       expect(text.split("\n")).toContain(line);
     }
-    expect(text).not.toContain('devlogia_job_age_seconds{job="imports"}');
+    // It never ran. The alert for a missing scheduler needs a number all the same.
+    expect(text).toMatch(/devlogia_job_age_seconds\{job="imports"\} \d+/);
   });
 
   test("says when the database is down", () => {
@@ -85,4 +87,14 @@ test("pages are measured by group, API routes measure themselves", async () => {
   vi.unstubAllEnvs();
   const { routes } = readRequestMetrics();
   expect(Object.fromEntries(routes.map(({ route, requests }) => [route, requests]))).toEqual({ "public pages": 2, "console pages": 1, files: 2 });
+});
+
+test("the alert script looks at what is new, so a failure after a quiet month counts", () => {
+  const snapshot = (uptimeSeconds: number, requests: number, errors: number) => ({ generatedAt: "", uptimeSeconds, requests, errors, requestsPerSecond: 0, errorRate: errors / requests, latencyMs: { p95: null } });
+  const quiet = snapshot(1_000, 30_000, 0);
+  expect(errorRateSince(null, quiet)).toBe(0);
+  expect(errorRateSince(quiet, snapshot(1_300, 30_100, 100))).toBe(1);
+  // Started again in between.
+  expect(errorRateSince(quiet, snapshot(60, 100, 50))).toBe(0.5);
+  expect(errorRateSince(quiet, quiet)).toBe(0);
 });

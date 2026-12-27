@@ -88,9 +88,12 @@ Migrations only add things (`src/__tests__/migrations-additive.test.ts` checks i
 
 1. **Back up**: `pnpm db:backup`, see [Backup](BACKUP_RESTORE.md).
 2. **Look** at what will be applied: `pnpm prisma migrate status`. If `20260801200700_add_page_scheduled_publishing` is still waiting, the database is from before August 2026. Then follow [the update that is not additive](#databases-from-before-20260801200700) instead.
-3. **Build** the new version without sending visitors there. On Vercel: `vercel deploy --prod --skip-domain`. A preview deployment does not work for this, because promoting one builds it again.
-4. **Migrate**: `pnpm prisma migrate deploy`.
-5. **Switch**: `vercel promote <url>`, or restart the server with the new version.
+3. **Build** the new version without sending visitors there.
+   - On Vercel: `vercel deploy --prod --skip-domain`. A preview deployment does not work for this, because promoting one builds it again.
+   - On a server: in a new folder, for example `/srv/devlogia/releases/2027-01-15`, with a copy of `.env`. **Never build in the folder that is being served**: `next build` empties it first, so pages answer 500 and open pages lose their scripts, and afterwards there is no old version to go back to. With `STORAGE_DRIVER=local`, `LOCAL_UPLOAD_DIR` has to be outside of these folders.
+   - With Docker: give the running image a name first, `docker tag devlogia devlogia:before`. Then step 2 of [Docker](#docker) does the rest.
+4. **Migrate**: `pnpm prisma migrate deploy`, from the new folder.
+5. **Switch**: `vercel promote <url>`, or stop the old version and start the one in the new folder. Keep the old folder until the new version has proved itself.
 6. **Check**: `/api/ready` answers 200 (it compares the database with what the build needs), and `/api/health` with `Authorization: Bearer <METRICS_API_KEY>` shows the new commit. Then sign in, publish something, and look at **System** in the console.
 
 This was rehearsed on 27 December 2026 with the version `f830f7d` and a fresh MySQL 8.4:
@@ -102,12 +105,23 @@ This was rehearsed on 27 December 2026 with the version `f830f7d` and a fresh My
 
 ## Going back
 
-1. **Switch back** to the previous version: `vercel rollback`, or start the old build or image. Leave the database as it is. The old version ignores what it does not know.
+1. **Switch back** to the previous version: `vercel rollback`, start the one in the old folder, or with Docker `docker tag devlogia:before devlogia` and `docker compose --profile app up --detach --no-build --no-deps app scheduler`. Leave the database as it is. The old version ignores what it does not know.
 2. Find out what happened with the [logs](OPERATIONS.md#logs) and the request ID.
 
 Do **not** restore the backup for that. It would throw away every article, comment and account since then. Restoring is for lost or damaged data, and always goes into a new database, see [Backup](BACKUP_RESTORE.md).
 
 Go back when `/api/ready` fails three times in a row, when more than 1% of the answers are errors for ten minutes, or when people cannot sign in, publish or read.
+
+## When a migration was interrupted
+
+A lost connection in the middle of a migration leaves it marked as failed. After that, `prisma migrate deploy` stops with `P3009`, and the new version stays at `/api/ready` 503 with the reason `schema`. The old version keeps running. MySQL finishes or skips each statement as a whole, but not the file as a whole, so somebody has to look:
+
+1. `pnpm prisma migrate status` names the migration. Read `prisma/migrations/<name>/migration.sql`.
+2. Compare each statement with the database, for example with `SHOW CREATE TABLE EmailMessage`.
+3. Nothing of it is there: `pnpm prisma migrate resolve --rolled-back <name>`.
+   A part of it is there: run the missing statements by hand, then `pnpm prisma migrate resolve --applied <name>`.
+   All of it is there: `pnpm prisma migrate resolve --applied <name>`.
+4. `pnpm prisma migrate deploy` goes on with the rest.
 
 ## Databases from before `20260801200700`
 
