@@ -1,115 +1,69 @@
-import { HttpClient } from "../client";
+import { DevlogiaError, type HttpClient } from "../client";
 
-export type SdkAIExtension = {
-  id: string;
-  tenantId: string;
-  name: string;
-  provider: string;
-  model: string;
-  capability: string;
-  tokenCost: number;
-  description: string | null;
-  metadata: Record<string, unknown> | null;
-  active: boolean;
-  monthlyTokens: number;
-  monthlyCostCents: number;
-  totalInvocations: number;
+export type AIBudget = { used: number; limit: number | null };
+export type AIUsage = { tokensIn: number; tokensOut: number };
+type Answer = { usage: AIUsage; budget: AIBudget };
+
+export type WriteInput = {
+  action: "draft" | "continue" | "rewrite_clarity" | "rewrite_concise" | "translate_en" | "translate_id";
+  title?: string;
+  summary?: string;
+  content?: string;
+  /** The text to rewrite or translate. */
+  selection?: string;
+  /** Wishes about tone and style. */
+  instructions?: string;
 };
 
-export type SdkQuotaWarning = {
-  level: "warning" | "critical";
-  threshold: number;
-  utilization: number;
-  message: string;
+type WriteEvent = { type: "text"; text: string } | { type: "error"; error: string } | { type: "done" };
+
+export type TranslateInput = {
+  targetLanguage: "id" | "es" | "fr" | "de" | "ja" | "en" | "zh";
+  title?: string;
+  summary?: string;
+  /** At most 6,000 characters. Send longer texts in parts. */
+  contentMdx?: string;
 };
 
-export type SdkQuotaStatus = {
-  limit: number | null;
-  used: number;
-  remaining: number | null;
-  utilization: number;
-  warnings: SdkQuotaWarning[];
-};
-
-export type SdkUsageResponse = {
-  logId: string | null;
-  quota: SdkQuotaStatus;
-  warnings: SdkQuotaWarning[];
-};
-
-export type SdkWorkspaceMember = {
-  id: string;
-  role: string;
-  joinedAt: string;
-  user: { id: string; email: string };
-};
-
-export type SdkPresenceState = {
-  userId: string;
-  status: string;
-  lastSeenAt: string | null;
-};
-
-export type SdkWorkspace = {
-  id: string;
-  name: string;
-  slug: string;
-  createdAt: string;
-  members: SdkWorkspaceMember[];
-  sessions: Array<{
-    id: string;
-    startedAt: string;
-    active: boolean;
-    presence: SdkPresenceState[];
-  }>;
-};
-
+/** Every method needs the scope `ai:use`, and counts towards the limit of the account of the key. */
 export class AIModule {
-  private readonly client: HttpClient;
+  constructor(private readonly client: HttpClient) {}
 
-  constructor(client: HttpClient) {
-    this.client = client;
-  }
-
-  async listExtensions(options: { tenantId: string; includeInactive?: boolean } | { tenantId: string }) {
-    const params = new URLSearchParams({ tenantId: options.tenantId });
-    if ("includeInactive" in options && options.includeInactive) {
-      params.set("includeInactive", "true");
+  /** Text while it is written: `for await (const piece of sdk.ai.write(...))`. */
+  async *write(input: WriteInput, options: { signal?: AbortSignal } = {}): AsyncGenerator<string> {
+    const response = await this.client.send("POST", "/api/ai/writer", { body: input, signal: options.signal });
+    const decoder = new TextDecoder();
+    let rest = "";
+    for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
+      rest += decoder.decode(chunk, { stream: true });
+      const lines = rest.split("\n");
+      rest = lines.pop() ?? "";
+      for (const line of lines.filter(Boolean)) {
+        const event = JSON.parse(line) as WriteEvent;
+        if (event.type === "text") {
+          yield event.text;
+        } else if (event.type === "error") {
+          throw new DevlogiaError(event.error, 502, "bad_gateway");
+        }
+      }
     }
-    const response = await this.client.request<{ extensions: SdkAIExtension[] }>(`/api/ai/extensions?${params.toString()}`);
-    return response.extensions;
   }
 
-  async createExtension(payload: Record<string, unknown>) {
-    const response = await this.client.request<{ extension: SdkAIExtension }>(`/api/ai/extensions`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    return response.extension;
+  /** Sentences that could be better, each with a replacement. */
+  improve(input: { content: string; style?: "guide" | "devlog" | "note" }) {
+    return this.client.request<Answer & { suggestions: Array<{ before: string; after: string; reason: string }> }>("POST", "/api/ai/improve", { body: input });
   }
 
-  async logUsage(payload: Record<string, unknown>) {
-    const response = await this.client.request<SdkUsageResponse>(`/api/ai/usage`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    return response;
+  outline(input: { title: string; summary?: string; tags?: string[]; content?: string }) {
+    return this.client.request<Answer & { mdx: string; sections: Array<{ heading: string; points: string[] }> }>("POST", "/api/ai/outline", { body: input });
   }
 
-  async listWorkspaces(options: { tenantId: string }) {
-    const params = new URLSearchParams({ tenantId: options.tenantId });
-    const response = await this.client.request<{ workspaces: SdkWorkspace[] }>(`/api/workspaces?${params.toString()}`);
-    return response.workspaces;
+  /** Titles, a summary, a free address and tags for an article. */
+  describe(input: { title?: string; summary?: string; content: string }) {
+    return this.client.request<Answer & { suggestion: { titles: string[]; summary: string; slug: string; tags: string[] } }>("POST", "/api/ai/seo", { body: input });
   }
 
-  async createWorkspace(payload: Record<string, unknown>) {
-    const response = await this.client.request<{ workspace: SdkWorkspace }>(`/api/workspaces`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    return response.workspace;
+  translate(input: TranslateInput) {
+    return this.client.request<Answer & { title?: string; summary?: string; contentMdx?: string }>("POST", "/api/ai/translate", { body: input });
   }
 }

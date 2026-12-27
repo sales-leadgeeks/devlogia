@@ -42,11 +42,8 @@ export function EditorialCover({
       <div className="absolute -bottom-20 -left-12 h-60 w-60 rounded-full border-[32px] border-white/10" />
       <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-slate-950/50 to-transparent" />
       <div className="absolute inset-0 flex flex-col justify-between p-6 sm:p-8">
-        <div className="flex items-center justify-between gap-4 text-[11px] font-semibold uppercase tracking-[0.22em] text-white/75">
+        <div className="text-[11px] font-semibold uppercase tracking-[0.22em] text-white/75">
           <span>{eyebrow}</span>
-          <span className="rounded-full border border-white/25 bg-white/10 px-3 py-1 backdrop-blur">
-            Ideas that ship
-          </span>
         </div>
         <p
           className={cn(

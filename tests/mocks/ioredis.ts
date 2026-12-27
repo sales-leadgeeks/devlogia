@@ -77,6 +77,37 @@ export default class MockRedis {
     return Promise.resolve("OK");
   }
 
+  private hash(key: string): Record<string, string> {
+    return JSON.parse(this.read(key)?.value ?? "{}") as Record<string, string>;
+  }
+
+  private writeHash(key: string, fields: Record<string, string>) {
+    MockRedis.store.set(key, { value: JSON.stringify(fields), expiresAt: this.read(key)?.expiresAt ?? null });
+  }
+
+  hdel(key: string, ...names: string[]) {
+    const failure = this.track("hdel");
+    if (failure) return failure;
+    this.writeHash(key, Object.fromEntries(Object.entries(this.hash(key)).filter(([name]) => !names.includes(name))));
+    return Promise.resolve(names.length);
+  }
+
+  /** The commands of a transaction run at once, when `exec` is called. */
+  multi() {
+    const work: Array<() => unknown> = [];
+    const add = (command: () => unknown) => {
+      work.push(command);
+      return chain;
+    };
+    const chain = {
+      hset: (key: string, name: string, value: string) => add(() => this.writeHash(key, { ...this.hash(key), [name]: value })),
+      expire: (key: string, seconds: number) => add(() => MockRedis.store.set(key, { value: this.read(key)!.value, expiresAt: Date.now() + seconds * 1000 })),
+      hgetall: (key: string) => add(() => this.hash(key)),
+      exec: () => this.track("exec") ?? Promise.resolve(work.map((command) => [null, command()])),
+    };
+    return chain;
+  }
+
   get(key: string) {
     return this.track("get") ?? Promise.resolve(this.read(key)?.value ?? null);
   }

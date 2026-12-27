@@ -1,0 +1,7 @@
+[extend]
+useDefault = true
+
+# Tests need values that look like keys.
+[[allowlists]]
+targetRules = ["generic-api-key"]
+paths = ['''(^|/)(__tests__|tests)/''']

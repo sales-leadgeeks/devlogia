@@ -1,53 +1,25 @@
-import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 
-import { forbidden, unauthorized } from "@/lib/api/responses";
-import { auth } from "@/lib/auth";
-import { buildRevenueReport, getRevenueSummary } from "@/lib/billing/revenue";
-import { logger } from "@/lib/logger";
-import { can } from "@/lib/rbac";
+import { route } from "@/lib/api/handler";
+import { listOrders, orderRows, revenueTotals } from "@/lib/billing/revenue";
+import { csvResponse } from "@/lib/csv";
+import { idSchema, pageQuery } from "@/lib/validations/common";
 
-export const dynamic = "force-dynamic";
+const dateSchema = z.union([z.iso.date(), z.iso.datetime()]).transform((value) => new Date(value));
 
-export async function GET(request: NextRequest) {
-  const session = await auth();
-  if (!session?.user) {
-    return unauthorized();
+const querySchema = z.object({
+  tenantId: idSchema.optional(),
+  format: z.enum(["json", "csv"]).default("json"),
+  from: dateSchema.optional(),
+  to: dateSchema.optional(),
+  ...pageQuery,
+});
+
+/** Sales per currency, and the orders behind them. */
+export const GET = route({ access: "billing:view", query: querySchema }, async ({ query: { format, cursor, limit, ...filter } }) => {
+  if (format === "csv") {
+    return csvResponse("sales.csv", orderRows(filter));
   }
-
-  if (!can(session.user, "billing:manage") && !can(session.user, "billing:view")) {
-    return forbidden();
-  }
-
-  const url = new URL(request.url);
-  const tenantId = url.searchParams.get("tenantId");
-  const format = (url.searchParams.get("format") ?? "json").toLowerCase();
-  const from = url.searchParams.get("from");
-  const to = url.searchParams.get("to");
-
-  const fromDate = from ? new Date(from) : null;
-  const toDate = to ? new Date(to) : null;
-
-  try {
-    const summary = await getRevenueSummary({
-      tenantId: tenantId ?? undefined,
-      from: fromDate && !Number.isNaN(fromDate.getTime()) ? fromDate : undefined,
-      to: toDate && !Number.isNaN(toDate.getTime()) ? toDate : undefined,
-    });
-
-    if (format === "csv" || format === "pdf") {
-      const report = buildRevenueReport(summary, format as "csv" | "pdf");
-      return new NextResponse(report.buffer, {
-        status: 200,
-        headers: {
-          "content-type": report.contentType,
-          "content-disposition": `attachment; filename=devlogia-revenue.${format}`,
-        },
-      });
-    }
-
-    return NextResponse.json({ summary }, { status: 200 });
-  } catch (error) {
-    logger.error({ error }, "Failed to generate revenue summary");
-    return NextResponse.json({ error: "Unable to load revenue summary" }, { status: 500 });
-  }
-}
+  const [totals, page] = await Promise.all([revenueTotals(filter), listOrders(filter, { cursor, limit })]);
+  return { totals, ...page };
+});

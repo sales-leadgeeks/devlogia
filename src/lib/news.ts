@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 import { fetchWithRetry } from "@/lib/ai/request";
+import { authSecret } from "@/lib/security/auth-secret";
 
 export type NewsSource = {
   title: string;
@@ -22,13 +23,21 @@ export class NewsResearchError extends Error {
   }
 }
 
+function newsProvider(): { readonly name: NewsProvider; readonly apiKey: string } | null {
+  const name = (process.env.NEWS_PROVIDER || "none").toLowerCase();
+  const apiKey = name === "gnews" ? process.env.GNEWS_API_KEY : name === "newsapi" ? process.env.NEWS_API_KEY : undefined;
+  return apiKey ? { name: name as NewsProvider, apiKey } : null;
+}
+
+export const isNewsConfigured = () => newsProvider() !== null;
+
 export async function searchCurrentNews(query: string, limit = 6): Promise<NewsSource[]> {
-  const provider = (process.env.NEWS_PROVIDER || "none").toLowerCase() as NewsProvider | "none";
-  const apiKey = provider === "gnews" ? process.env.GNEWS_API_KEY : provider === "newsapi" ? process.env.NEWS_API_KEY : undefined;
-  if (!apiKey || provider === "none") {
+  const configured = newsProvider();
+  if (!configured) {
     throw new NewsResearchError("News research is not configured", 503);
   }
 
+  const { name: provider, apiKey } = configured;
   const safeLimit = Math.max(1, Math.min(limit, 10));
   const url = new URL(provider === "gnews" ? "https://gnews.io/api/v4/search" : "https://newsapi.org/v2/everything");
   url.searchParams.set("q", query);
@@ -63,7 +72,7 @@ export async function searchCurrentNews(query: string, limit = 6): Promise<NewsS
 }
 
 export function signResearchSources(sources: NewsSource[]) {
-  const secret = signingSecret();
+  const secret = authSecret();
   if (!secret) throw new NewsResearchError("News research signing is not configured", 503);
   const payload = Buffer.from(JSON.stringify({ expiresAt: Date.now() + 15 * 60_000, sources } satisfies SignedResearch)).toString("base64url");
   const signature = createHmac("sha256", secret).update(payload).digest("base64url");
@@ -71,7 +80,7 @@ export function signResearchSources(sources: NewsSource[]) {
 }
 
 export function verifyResearchSources(token: string, selectedUrls: string[]): NewsSource[] | null {
-  const secret = signingSecret();
+  const secret = authSecret();
   const [payload, signature] = token.split(".");
   if (!secret || !payload || !signature) return null;
   const expected = createHmac("sha256", secret).update(payload).digest("base64url");
@@ -85,10 +94,6 @@ export function verifyResearchSources(token: string, selectedUrls: string[]): Ne
   } catch {
     return null;
   }
-}
-
-function signingSecret() {
-  return process.env.NEXTAUTH_SECRET || process.env.AUTH_SECRET;
 }
 
 function isHttpUrl(value: string) {

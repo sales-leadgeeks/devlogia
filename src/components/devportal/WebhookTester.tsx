@@ -1,42 +1,32 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
+import { FormError } from "@/components/account/AuthCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 
-const templates = {
-  "submission.updated": {
-    event: "submission.updated",
-    payload: {
-      id: "sub_123",
-      status: "in_review",
-      repoUrl: "https://github.com/devlogia/example",
-      version: "1.0.0",
-      scopes: ["content:read"],
-    },
-  },
-  "review.result": {
-    event: "review.result",
-    payload: {
-      id: "sub_123",
-      decision: "approved",
-      badges: ["featured", "ai-ready"],
-      reviewer: "reviewer@devlogia.app",
-    },
-  },
-  "payout.paid": {
-    event: "payout.paid",
-    payload: {
-      payoutId: "pay_123",
-      amount: 4200,
-      currency: "usd",
-      periodStart: "2024-01-01",
-      periodEnd: "2024-01-31",
-    },
-  },
-} as const;
+const post = {
+  id: "cmc1x0a9b0001",
+  slug: "hello-world",
+  title: "Hello world",
+  status: "PUBLISHED",
+  publishedAt: "2026-07-01T09:00:00.000Z",
+  changedAt: "2026-07-01T09:00:02.417Z",
+  url: "https://example.com/blog/hello-world",
+};
+const page = { ...post, id: "cmc1x0a9b0002", slug: "about", title: "About", url: "https://example.com/about" };
+
+/** What the site sends, see `cms/engine.ts`. */
+const TEMPLATES = {
+  "post.published": post,
+  "post.updated": { ...post, slug: "hello", url: "https://example.com/blog/hello", previousUrl: post.url },
+  "post.unpublished": { ...post, status: "DRAFT" },
+  "page.published": page,
+  "page.updated": page,
+  "page.unpublished": { ...page, status: "DRAFT" },
+};
 
 type TesterResult = {
   status: number;
@@ -45,29 +35,35 @@ type TesterResult = {
   timestamp: string;
 };
 
-type TemplateKey = keyof typeof templates;
+type TemplateKey = keyof typeof TEMPLATES;
 
 export function WebhookTester() {
-  const [template, setTemplate] = useState<TemplateKey>("submission.updated");
+  const [template, setTemplate] = useState<TemplateKey>("post.published");
   const [targetUrl, setTargetUrl] = useState("https://localhost:3001/webhooks/devlogia");
   const [headers, setHeaders] = useState("X-Debug: true");
-  const [payload, setPayload] = useState(() => JSON.stringify(templates["submission.updated"].payload, null, 2));
+  const [payload, setPayload] = useState(() => JSON.stringify(TEMPLATES["post.published"], null, 2));
   const [result, setResult] = useState<TesterResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  useEffect(() => {
-    setPayload(JSON.stringify(templates[template].payload, null, 2));
-  }, [template]);
+  function selectTemplate(next: TemplateKey) {
+    setTemplate(next);
+    setPayload(JSON.stringify(TEMPLATES[next], null, 2));
+  }
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setIsSubmitting(true);
+    let parsedPayload: unknown;
     try {
-      let parsedPayload: unknown = null;
-      if (payload.trim()) {
-        parsedPayload = JSON.parse(payload);
-      }
+      parsedPayload = JSON.parse(payload);
+    } catch (cause) {
+      setError(`The payload is not valid JSON. ${cause instanceof Error ? cause.message : ""}`);
+      return;
+    }
+    setIsSubmitting(true);
+    setError(null);
+    setResult(null);
+    try {
       const additionalHeaders = headers
         .split("\n")
         .map((line) => line.trim())
@@ -85,7 +81,7 @@ export function WebhookTester() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           url: targetUrl,
-          event: templates[template].event,
+          event: template,
           payload: parsedPayload,
           headers: additionalHeaders,
         }),
@@ -114,18 +110,18 @@ export function WebhookTester() {
       <header className="space-y-2">
         <h1 className="text-2xl font-semibold tracking-tight">Webhook tester</h1>
         <p className="text-sm text-muted-foreground">
-          Send signed webhook events with replay protection. Responses are captured for debugging.
+          Sends the same message as the site does when something is published, changed or taken offline, and shows what your server answers. It is signed with the key for tests, <code>WEBHOOK_SIGNING_KEY</code>.
         </p>
       </header>
       <form onSubmit={submit} className="space-y-4">
         <label className="grid gap-2 text-sm">
-          <span className="font-medium">Event template</span>
+          <span className="font-medium">Event</span>
           <select
             value={template}
-            onChange={(event) => setTemplate(event.target.value as TemplateKey)}
-            className="rounded-md border border-border bg-background px-3 py-2 text-sm"
+            onChange={(event) => selectTemplate(event.target.value as TemplateKey)}
+            className="rounded-md border border-input bg-background px-3 py-2 text-sm"
           >
-            {Object.keys(templates).map((key) => (
+            {Object.keys(TEMPLATES).map((key) => (
               <option key={key} value={key}>
                 {key}
               </option>
@@ -145,12 +141,15 @@ export function WebhookTester() {
           <Textarea value={payload} onChange={(event) => setPayload(event.target.value)} rows={8} required />
         </label>
         <div className="flex justify-end">
-          <Button type="submit" disabled={isSubmitting}>
+          <Button type="submit" isBusy={isSubmitting}>
             {isSubmitting ? "Sending…" : "Send test event"}
           </Button>
         </div>
       </form>
-      {error ? <p className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-2 text-sm text-destructive">{error}</p> : null}
+      <FormError>{error}</FormError>
+      <p role="status" className="sr-only">
+        {result ? `The server answered with status ${result.status}.` : ""}
+      </p>
       {result ? (
         <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm">

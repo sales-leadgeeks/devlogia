@@ -1,64 +1,42 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { auth } from "@/lib/auth";
+import { notFound } from "@/lib/api/errors";
+import { authorize, route } from "@/lib/api/handler";
 import { recordAuditLog } from "@/lib/audit";
-import { can } from "@/lib/rbac";
+import { prisma } from "@/lib/prisma";
 import { removeObject } from "@/lib/storage";
+import { idParams } from "@/lib/validations/common";
 
-const updateMediaSchema = z.object({
-  alt: z.string().trim().max(256).nullable(),
-});
+const updateSchema = z.object({ alt: z.string().trim().max(256).nullable() });
 
-export async function PATCH(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  const { id } = await params;
-  const session = await auth();
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-  if (!can(session.user, "media:update")) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
-
-  const parsed = updateMediaSchema.safeParse(await request.json().catch(() => ({})));
-  if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
-  }
-
-  const prismaModule = await import("@/lib/prisma");
-  const { prisma } = prismaModule;
-  const media = await prisma.media.update({ where: { id }, data: { alt: parsed.data.alt } });
-  await recordAuditLog({ userId: session.user.id, action: "media:update", targetId: id, meta: { alt: media.alt } });
-
-  return NextResponse.json({ media });
-}
-
-export async function DELETE(
-  _request: Request,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  const { id } = await params;
-  const session = await auth();
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-  if (!can(session.user, "media:delete")) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
-
-  const prismaModule = await import("@/lib/prisma");
-  const { prisma } = prismaModule;
+async function loadMedia(id: string) {
   const media = await prisma.media.findUnique({ where: { id } });
   if (!media) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
+    throw notFound();
   }
+  return media;
+}
+
+export const PATCH = route(
+  { access: "session", params: idParams, body: updateSchema },
+  async ({ user, params: { id }, body }) => {
+    const existing = await loadMedia(id);
+    authorize(user, "media:update", { authorId: existing.ownerId });
+
+    const media = await prisma.media.update({ where: { id }, data: { alt: body.alt } });
+    await recordAuditLog({ userId: user.id, action: "media:update", targetId: id, meta: { alt: media.alt } });
+
+    return { media };
+  },
+);
+
+export const DELETE = route({ access: "session", params: idParams }, async ({ user, params: { id } }) => {
+  const media = await loadMedia(id);
+  authorize(user, "media:delete", { authorId: media.ownerId });
 
   await removeObject(media.path);
   await prisma.media.delete({ where: { id } });
-  await recordAuditLog({ userId: session.user.id, action: "media:delete", targetId: id, meta: { path: media.path } });
+  await recordAuditLog({ userId: user.id, action: "media:delete", targetId: id, meta: { path: media.path } });
 
-  return NextResponse.json({ success: true });
-}
+  return { success: true };
+});

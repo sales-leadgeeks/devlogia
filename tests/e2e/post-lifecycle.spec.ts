@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { loginAsSuperadmin } from "./auth-helper";
+import { expectSaved, publishWithoutReview } from "./helpers";
 
 test("complete post lifecycle: create, edit, publish, delete", async ({ page }) => {
     await loginAsSuperadmin(page);
@@ -24,7 +25,7 @@ test("complete post lifecycle: create, edit, publish, delete", async ({ page }) 
     await page.getByLabel("Tags").blur();
 
     // Save Draft via autosave
-    await expect(page.getByText(/terakhir disimpan/i)).toBeVisible();
+    await expectSaved(page);
 
     // Open the persisted post from the list to verify it was saved server-side.
     await page.goto("/admin/posts?limit=30");
@@ -33,9 +34,9 @@ test("complete post lifecycle: create, edit, publish, delete", async ({ page }) 
     await expect(page.getByLabel("Tags")).toHaveValue("e2e, testing");
 
     // Edit Content & Publish
-    await page.getByRole("button", { name: /publish/i }).click();
-    await expect(page.getByRole("button", { name: /update post/i })).toBeVisible();
-    await expect(page.getByText(/terakhir disimpan/i)).toBeVisible();
+    await page.getByLabel("Content", { exact: true }).fill("Lifecycle content");
+    await publishWithoutReview(page);
+    await expectSaved(page);
 
     // Verify Public Access
     await page.goto(`/blog/${slug}`);
@@ -45,13 +46,11 @@ test("complete post lifecycle: create, edit, publish, delete", async ({ page }) 
     await page.goto("/admin/posts?limit=30");
     await page.getByRole("link", { name: title }).click();
 
-    // Handle confirmation dialog
-    page.on('dialog', dialog => dialog.accept());
-
-    await page.getByRole("button", { name: /delete/i }).click();
+    await page.getByRole("button", { name: "Delete" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Delete post" }).click();
 
     // Verify Redirect
-    await expect(page).toHaveURL(/\/admin\/posts/);
+    await expect(page).toHaveURL(/\/admin\/posts$/);
 
     // Verify Absence
     // It might still be in the list if we don't reload or if validation is fast, but it should be gone.

@@ -1,63 +1,19 @@
-import Link from "next/link";
+import { PostCard } from "@/components/blog/post-list";
+import type { Translator } from "@/i18n/translate";
+import type { PostCard as Post } from "@/lib/blog/queries";
 
-import {
-  buildArchiveHref,
-  type BlogPostWithRelations,
-} from "@/lib/blog-public";
-import { formatDate } from "@/lib/utils";
-
-type RelatedPostsProps = {
-  readonly posts: readonly BlogPostWithRelations[];
-};
-
-export function RelatedPosts({ posts }: RelatedPostsProps) {
+export function RelatedPosts({ t, posts }: { readonly t: Translator; readonly posts: readonly Post[] }) {
   if (posts.length === 0) {
     return null;
   }
-
   return (
-    <section aria-label="Related posts">
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
-            Keep exploring
-          </p>
-          <h2 className="mt-2 text-2xl font-semibold tracking-[-0.03em]">
-            Related perspectives
-          </h2>
-        </div>
-        <span className="hidden text-xs uppercase tracking-wide text-muted-foreground sm:block">
-          Connected by topic
-        </span>
-      </div>
-      <div className="mt-6 grid gap-4 sm:grid-cols-3">
+    <section aria-labelledby="related" className="border-t border-border/70 pt-10">
+      <h2 id="related" className="text-2xl font-semibold tracking-[-0.03em]">
+        {t("post.related")}
+      </h2>
+      <div className="mt-6 grid gap-x-6 gap-y-10 md:grid-cols-3">
         {posts.map((post) => (
-          <article
-            key={post.id}
-            className="group rounded-2xl border border-border/70 bg-card/70 p-5 shadow-sm transition hover:-translate-y-1 hover:shadow-xl hover:shadow-foreground/5"
-          >
-            <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
-              <Link
-                href={buildArchiveHref(post.publishedAt ?? post.createdAt)}
-                className="hover:text-foreground hover:underline"
-              >
-                {formatDate(post.publishedAt ?? post.createdAt)}
-              </Link>
-            </p>
-            <h3 className="mt-3 text-base font-semibold leading-6 tracking-[-0.015em]">
-              <Link
-                href={`/blog/${post.slug}`}
-                className="transition group-hover:text-primary group-hover:no-underline"
-              >
-                {post.title}
-              </Link>
-            </h3>
-            {post.summary ? (
-              <p className="mt-3 line-clamp-3 text-sm leading-6 text-muted-foreground">
-                {post.summary}
-              </p>
-            ) : null}
-          </article>
+          <PostCard key={post.id} t={t} post={post} />
         ))}
       </div>
     </section>

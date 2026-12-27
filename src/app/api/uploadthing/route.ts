@@ -1,135 +1,93 @@
-import { NextResponse } from "next/server";
+import { z } from "zod";
 
-import type { PrismaClient } from "@prisma/client";
-
-import { auth } from "@/lib/auth";
+import { badRequest, payloadTooLarge } from "@/lib/api/errors";
+import { invalidInput, readBodyBytes, route } from "@/lib/api/handler";
 import { logger } from "@/lib/logger";
-import { configureStorage, getStorageConfig, isSupabaseStorageEnabled, uploadBuffer } from "@/lib/storage";
+import { storeMedia } from "@/lib/media/store";
+import { DownloadError, downloadGuarded } from "@/lib/security/outbound-url";
+import { getStorageConfig } from "@/lib/storage";
 
-function normalizeFileName(originalName: string) {
-  return originalName.replace(/\.[^/.]+$/, "").replace(/[-_]+/g, " ").trim() || "Uploaded media";
-}
+const importSchema = z.object({
+  url: z.url({ protocol: /^https?$/, message: "Enter a valid http or https image URL" }).max(2048),
+});
 
-async function persistMedia(
-  prisma: PrismaClient,
-  data: {
-    path: string;
-    mimeType: string;
-    sizeBytes: number;
-    checksum: string;
-    publicUrl: string;
-    alt: string;
-    ownerId: string;
-  },
-) {
-  return prisma.media.create({
-    data,
-    select: {
-      id: true,
-      path: true,
-      mimeType: true,
-      sizeBytes: true,
-      checksum: true,
-      publicUrl: true,
-      alt: true,
-      createdAt: true,
-    },
-  });
-}
+/** Room for multipart boundaries and headers around the file itself. */
+const MULTIPART_OVERHEAD_BYTES = 64 * 1024;
 
-async function uploadWithFallback(buffer: Buffer, filename: string, mimeType: string | undefined) {
-  const originalConfig = getStorageConfig();
+type Incoming = { buffer: Buffer; name: string; imagesOnly: boolean; sourceUrl?: string };
+
+async function importFromUrl(request: Request): Promise<Incoming> {
+  const text = new TextDecoder().decode(await readBodyBytes(request, 8 * 1024));
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw badRequest("Request body must be valid JSON");
+  }
+  const parsed = importSchema.safeParse(json);
+  if (!parsed.success) {
+    throw invalidInput(parsed.error);
+  }
 
   try {
-    return await uploadBuffer(buffer, filename, mimeType);
-  } catch (error) {
-    if (isSupabaseStorageEnabled()) {
-      logger.error({ err: error }, "Supabase upload failed, switching to stub storage");
-      configureStorage({ supabaseUrl: "", supabaseBucket: "", supabaseSecretKey: "" });
-      try {
-        return await uploadBuffer(buffer, filename, mimeType);
-      } finally {
-        configureStorage(originalConfig);
-      }
-    }
-
-    throw error;
-  }
-}
-
-export async function POST(request: Request) {
-  const session = await auth();
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  const prismaModule = await import("@/lib/prisma");
-  const { prisma } = prismaModule;
-
-  let buffer: Buffer;
-  let originalName: string;
-  let mimeType: string | undefined;
-
-  const contentType = request.headers.get("content-type") || "";
-
-  if (contentType.includes("application/json")) {
-    const json = await request.json().catch(() => ({}));
-    const imageUrl = typeof json.url === "string" ? json.url.trim() : "";
-
-    if (!imageUrl || (!imageUrl.startsWith("http://") && !imageUrl.startsWith("https://"))) {
-      return NextResponse.json({ error: "Valid HTTP/HTTPS image URL is required" }, { status: 400 });
-    }
-
-    try {
-      const res = await fetch(imageUrl);
-      if (!res.ok) {
-        return NextResponse.json({ error: `Failed to fetch image from URL: ${res.statusText}` }, { status: 400 });
-      }
-
-      const fetchedBlob = await res.blob();
-      buffer = Buffer.from(await fetchedBlob.arrayBuffer());
-      mimeType = fetchedBlob.type || "image/jpeg";
-      
-      const parsedUrl = new URL(imageUrl);
-      const pathnameName = parsedUrl.pathname.split("/").pop();
-      originalName = pathnameName && pathnameName.includes(".") ? pathnameName : "imported-image.jpg";
-    } catch (err) {
-      logger.error({ err }, `Failed to import image from URL: ${imageUrl}`);
-      return NextResponse.json({ error: "Failed to download image from URL" }, { status: 400 });
-    }
-  } else {
-    const formData = await request.formData().catch(() => null);
-    if (!formData) {
-      return NextResponse.json({ error: "Invalid form data or JSON body" }, { status: 400 });
-    }
-
-    const file = formData.get("file");
-    if (!(file instanceof Blob)) {
-      return NextResponse.json({ error: "Missing file in upload form" }, { status: 400 });
-    }
-
-    const asFile = file as File;
-    originalName = typeof asFile.name === "string" && asFile.name ? asFile.name : "upload.bin";
-    mimeType = asFile.type;
-    buffer = Buffer.from(await asFile.arrayBuffer());
-  }
-
-  const altText = normalizeFileName(originalName);
-
-  try {
-    const uploadResult = await uploadWithFallback(buffer, originalName, mimeType);
-
-    const media = await persistMedia(prisma, {
-      path: uploadResult.path,
-      mimeType: uploadResult.mimeType,
-      sizeBytes: uploadResult.sizeBytes,
-      checksum: uploadResult.checksum,
-      publicUrl: uploadResult.publicUrl,
-      alt: altText,
-      ownerId: session.user.id,
+    const { body, url } = await downloadGuarded(parsed.data.url, {
+      maxBytes: getStorageConfig().maxFileSizeBytes,
+      headers: { Accept: "image/avif,image/webp,image/*;q=0.8" },
     });
+    return {
+      buffer: body,
+      name: decodeFileName(url.pathname.split("/").pop() ?? ""),
+      imagesOnly: true,
+      sourceUrl: url.origin + url.pathname,
+    };
+  } catch (error) {
+    if (!(error instanceof DownloadError)) {
+      throw error;
+    }
+    logger.warn({ reason: error.reason, host: new URL(parsed.data.url).host }, "Image import refused or failed");
+    if (error.reason === "too_large") {
+      throw payloadTooLarge("The image at that address is too large");
+    }
+    // One message for every other reason, so the endpoint cannot be used to probe the network.
+    throw badRequest("Could not download an image from that address");
+  }
+}
 
-    return NextResponse.json({
+function decodeFileName(name: string) {
+  try {
+    return decodeURIComponent(name);
+  } catch {
+    return name;
+  }
+}
+
+async function readUpload(request: Request): Promise<Incoming> {
+  const bytes = await readBodyBytes(request, getStorageConfig().maxFileSizeBytes + MULTIPART_OVERHEAD_BYTES);
+  const form = await new Response(bytes as BodyInit, {
+    headers: { "Content-Type": request.headers.get("content-type") ?? "" },
+  })
+    .formData()
+    .catch(() => null);
+  const file = form?.get("file");
+  if (!(file instanceof Blob)) {
+    throw badRequest("Send the file as multipart form data in a field named \"file\"");
+  }
+
+  return {
+    buffer: Buffer.from(await file.arrayBuffer()),
+    name: file instanceof File ? file.name : "",
+    imagesOnly: false,
+  };
+}
+
+export const POST = route(
+  { access: "media:create", rateLimit: { name: "upload", limit: 60, windowMs: 10 * 60_000, by: "user" } },
+  async ({ request, user }) => {
+    const isJson = request.headers.get("content-type")?.includes("application/json") ?? false;
+    const incoming = isJson ? await importFromUrl(request) : await readUpload(request);
+    const { media, provider } = await storeMedia(incoming.buffer, { ownerId: user.id, ...incoming });
+
+    return {
       success: true,
       files: [
         {
@@ -140,13 +98,12 @@ export async function POST(request: Request) {
           sizeBytes: media.sizeBytes,
           checksum: media.checksum,
           alt: media.alt,
+          width: media.width,
+          height: media.height,
           createdAt: media.createdAt,
         },
       ],
-      provider: uploadResult.provider,
-    });
-  } catch (error) {
-    logger.error({ err: error }, "Upload failed");
-    return NextResponse.json({ error: "Upload failed" }, { status: 500 });
-  }
-}
+      provider,
+    };
+  },
+);

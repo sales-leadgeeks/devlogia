@@ -19,17 +19,11 @@ export type BetaModule = (typeof BETA_MODULES)[number];
 type FlagEnv = Partial<Record<string, string | undefined>>;
 
 export const BETA_MODULE_PATHS: Record<BetaModule, readonly string[]> = {
-  workspaces: ["/admin/workspaces", "/api/workspaces", "/api/collab"],
+  workspaces: ["/admin/workspaces", "/api/workspaces"],
   marketplace: ["/admin/marketplace", "/api/billing", "/api/webhooks/stripe"],
   federation: ["/admin/federation", "/api/federation"],
-  extensions: [
-    "/admin/ai",
-    "/api/plugins",
-    "/api/extensions",
-    "/api/ai/extensions",
-    "/api/ai/usage",
-  ],
-  devportal: ["/developers", "/api/devportal", "/internal", "/api/internal"],
+  extensions: ["/admin/plugins", "/api/plugins"],
+  devportal: ["/developers", "/api/devportal", "/admin/submissions"],
 };
 
 const knownModules = new Set<string>(BETA_MODULES);

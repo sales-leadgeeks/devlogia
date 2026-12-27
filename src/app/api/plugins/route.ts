@@ -1,60 +1,21 @@
-import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 
-import { forbidden, unauthorized } from "@/lib/api/responses";
-import { auth } from "@/lib/auth";
-import { listPlugins, publishPlugin } from "@/lib/plugins/registry";
+import { route } from "@/lib/api/handler";
+import { findOrganization } from "@/lib/organizations";
+import { addPlugin, listCatalogue } from "@/lib/plugins/catalogue";
 import { can } from "@/lib/rbac";
-import { logger } from "@/lib/logger";
+import { idSchema, pageQuery } from "@/lib/validations/common";
+import { pluginSchema } from "@/lib/validations/plugin";
 
-export const dynamic = "force-dynamic";
+const querySchema = z.object({ tenantId: idSchema.optional(), q: z.string().trim().max(200).optional(), ...pageQuery });
 
-export async function GET(request: NextRequest) {
-  const session = await auth();
-  if (!session?.user) {
-    return unauthorized();
-  }
+/** The catalogue as an organization sees it. Private plugins are only for people who manage plugins. */
+export const GET = route({ access: "session", query: querySchema }, async ({ user, query: { tenantId, q, cursor, limit } }) => {
+  const organization = await findOrganization(tenantId);
+  const { entries, nextCursor } = await listCatalogue({ tenantId: organization.id, withPrivate: can(user, "marketplace:view"), search: q, cursor, limit });
+  return { plugins: entries, nextCursor };
+});
 
-  const url = new URL(request.url);
-  const tenantId = url.searchParams.get("tenantId") ?? undefined;
-  const includePrivate = url.searchParams.get("includePrivate") === "true";
-
-  if (includePrivate && !can(session.user, "marketplace:manage")) {
-    return forbidden();
-  }
-
-  try {
-    const plugins = await listPlugins({ tenantId: tenantId ?? undefined, includePrivate });
-    return NextResponse.json({ plugins }, { status: 200 });
-  } catch (error) {
-    logger.error({ error }, "Failed to list plugins");
-    const status = (error as { status?: number }).status ?? 400;
-    const message = error instanceof Error ? error.message : "Invalid request";
-    return NextResponse.json({ error: message }, { status });
-  }
-}
-
-export async function POST(request: NextRequest) {
-  const session = await auth();
-  if (!session?.user) {
-    return unauthorized();
-  }
-
-  if (!can(session.user, "marketplace:publish")) {
-    return forbidden();
-  }
-
-  const raw = await request.json().catch(() => ({}));
-
-  try {
-    const plugin = await publishPlugin(raw, {
-      actorId: session.user.id,
-      publisherTenantId: typeof raw?.publisherTenantId === "string" ? raw.publisherTenantId : undefined,
-    });
-    return NextResponse.json({ plugin }, { status: 201 });
-  } catch (error) {
-    logger.error({ error }, "Failed to publish plugin");
-    const status = error instanceof Error && error.message === "Database is not available" ? 503 : 400;
-    const message = error instanceof Error ? error.message : "Invalid request";
-    return NextResponse.json({ error: message }, { status });
-  }
-}
+export const POST = route({ access: "marketplace:publish", body: pluginSchema }, async ({ user, body }) =>
+  Response.json({ plugin: await addPlugin(user, body) }, { status: 201 }),
+);

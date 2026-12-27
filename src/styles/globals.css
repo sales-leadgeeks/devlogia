@@ -14,6 +14,9 @@
   --color-card: hsl(var(--card));
   --color-card-foreground: hsl(var(--card-foreground));
   --color-ring: hsl(var(--ring));
+  --color-input: hsl(var(--input));
+  --color-destructive: hsl(var(--destructive));
+  --color-chart-1: var(--chart-1);
 }
 
 :root {
@@ -23,6 +26,8 @@
   --muted: 216 28% 94%;
   --muted-foreground: 218 15% 40%;
   --border: 216 24% 86%;
+  /* The edge of a field is all that shows where it is, so it needs 3:1. */
+  --input: 216 14% 53%;
   --primary: 224 76% 48%;
   --primary-foreground: 210 40% 98%;
   --secondary: 171 43% 92%;
@@ -30,11 +35,16 @@
   --card: 0 0% 100%;
   --card-foreground: 222 47% 10%;
   --ring: 224 76% 48%;
+  /* On areas with the colors the other way round. */
+  --ring-inverted: 199 92% 66%;
   --surface-elevated: 0 0% 100%;
   --surface-subtle: 216 33% 96%;
   --accent-glow: 224 84% 62%;
   --success: 164 71% 32%;
+  --destructive: 0 74% 40%;
   --shadow-color: 222 47% 10%;
+  /* Checked for contrast and color blindness on both backgrounds. */
+  --chart-1: #257de0;
   --font-sans:
     "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue",
     Arial, sans-serif;
@@ -50,6 +60,7 @@
   --muted: 224 35% 15%;
   --muted-foreground: 216 18% 72%;
   --border: 222 30% 25%;
+  --input: 222 18% 46%;
   --primary: 199 92% 66%;
   --primary-foreground: 224 47% 8%;
   --secondary: 165 39% 18%;
@@ -57,11 +68,14 @@
   --card: 224 39% 9%;
   --card-foreground: 213 31% 93%;
   --ring: 199 92% 66%;
+  --ring-inverted: 224 76% 48%;
   --surface-elevated: 224 39% 10%;
   --surface-subtle: 224 35% 12%;
   --accent-glow: 199 92% 66%;
   --success: 160 70% 46%;
+  --destructive: 0 91% 77%;
   --shadow-color: 224 80% 2%;
+  --chart-1: #338ced;
 }
 
 html,
@@ -70,6 +84,39 @@ body {
 }
 
 /* Keep in-page anchor targets clear of the sticky site header. */
+/*
+ * Bars at the bottom edge must not cover what has the focus. Browsers keep this much space when they
+ * scroll to it. The console scrolls inside its main element, the site as a whole. In windows that are
+ * this low, for example with a zoom of 400%, a bar would leave no room, so it stays in its place.
+ */
+@media (min-height: 30.0625rem) {
+  html:has([data-bottom-bar]),
+  html:has([data-bottom-bar]) #main-content {
+    scroll-padding-bottom: calc(var(--bottom-bar, 9.5rem) + 1.5rem);
+  }
+  /* This one lies over the page, so the end of the page needs room below it. */
+  body:has([data-bottom-bar="fixed"]) {
+    height: auto;
+    min-height: 100%;
+    padding-bottom: calc(var(--bottom-bar, 9.5rem) + 1.5rem);
+  }
+}
+@media (max-height: 30rem) {
+  [data-bottom-bar] {
+    position: static;
+  }
+}
+
+/* What is chosen is marked by its background, which these systems replace. */
+@media (forced-colors: active) {
+  [aria-current]:not([aria-current="false"]),
+  [aria-selected="true"],
+  [aria-pressed="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
 html {
   scroll-padding-top: 6rem;
 }
@@ -78,14 +125,16 @@ body {
   background:
     radial-gradient(
       circle at 8% 0%,
-      hsla(var(--primary), 0.09),
+      hsl(var(--primary) / 0.09),
       transparent 24rem
-    ),
+    )
+      no-repeat,
     radial-gradient(
       circle at 92% 12%,
-      hsla(var(--secondary-foreground), 0.05),
+      hsl(var(--secondary-foreground) / 0.05),
       transparent 22rem
-    ),
+    )
+      no-repeat,
     hsl(var(--background));
   color: hsl(var(--foreground));
   font-family: var(--font-sans);
@@ -94,6 +143,10 @@ body {
   min-height: 100vh;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+}
+
+[data-inverted] {
+  --ring: var(--ring-inverted);
 }
 
 *:focus-visible {
@@ -113,12 +166,16 @@ a:not([class]):hover {
   text-underline-offset: 4px;
 }
 
-main {
-  outline: none;
+/* Links within a text have to be recognizable without color. Links around headings are not marked. */
+.prose :where(p, li, td, dd, blockquote, figcaption) a:not([class]) {
+  color: hsl(var(--primary));
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
 }
 
-.prose pre {
-  border-radius: 0.75rem;
+main {
+  outline: none;
 }
 
 .prose code::before,
@@ -127,23 +184,23 @@ main {
 }
 
 ::selection {
-  background: hsla(var(--primary), 0.2);
+  background: hsl(var(--primary) / 0.2);
   color: inherit;
 }
 
-.premium-surface {
-  background: hsla(var(--surface-elevated), 0.86);
-  border: 1px solid hsla(var(--border), 0.82);
+@utility premium-surface {
+  background: hsl(var(--surface-elevated) / 0.86);
+  border: 1px solid hsl(var(--border) / 0.82);
   box-shadow:
-    0 1px 2px hsla(var(--shadow-color), 0.04),
-    0 16px 48px hsla(var(--shadow-color), 0.07);
+    0 1px 2px hsl(var(--shadow-color) / 0.04),
+    0 16px 48px hsl(var(--shadow-color) / 0.07);
   backdrop-filter: blur(18px);
 }
 
 .editorial-grid {
   background-image:
-    linear-gradient(hsla(var(--foreground), 0.045) 1px, transparent 1px),
-    linear-gradient(90deg, hsla(var(--foreground), 0.045) 1px, transparent 1px);
+    linear-gradient(hsl(var(--foreground) / 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, hsl(var(--foreground) / 0.045) 1px, transparent 1px);
   background-size: 32px 32px;
 }
 
@@ -171,121 +228,41 @@ main {
   text-wrap: balance;
 }
 
-/* Micro-interaction & Animation Keyframes */
-@keyframes shimmer {
-  0% {
-    background-position: -200% 0;
-  }
-  100% {
-    background-position: 200% 0;
-  }
-}
-
-@keyframes float-slow {
-  0%, 100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-6px);
-  }
-}
-
-@keyframes pulse-subtle {
-  0%, 100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.85;
-    transform: scale(1.03);
-  }
-}
-
-@keyframes gradient-move {
-  0% {
-    background-position: 0% 50%;
-  }
-  50% {
-    background-position: 100% 50%;
-  }
-  100% {
-    background-position: 0% 50%;
-  }
-}
-
-.animate-shimmer {
-  background: linear-gradient(
-    90deg,
-    hsla(var(--primary), 0) 0%,
-    hsla(var(--primary), 0.25) 50%,
-    hsla(var(--primary), 0) 100%
-  );
-  background-size: 200% 100%;
-  animation: shimmer 3s infinite linear;
-}
-
-.animate-float {
-  animation: float-slow 4s ease-in-out infinite;
-}
-
-.animate-pulse-subtle {
-  animation: pulse-subtle 3s ease-in-out infinite;
-}
-
-.animated-gradient-text {
-  background: linear-gradient(
-    135deg,
-    hsl(var(--primary)) 0%,
-    hsl(var(--secondary-foreground)) 50%,
-    hsl(var(--ring)) 100%
-  );
-  background-size: 200% auto;
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  animation: gradient-move 6s ease infinite;
-}
-
-/* Interactive Card & Button Micro-Interactions */
-.interactive-card {
-  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
-              box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1),
-              border-color 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.interactive-card:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 12px 32px -8px hsla(var(--shadow-color), 0.12),
-              0 4px 12px -2px hsla(var(--shadow-color), 0.08);
-  border-color: hsla(var(--primary), 0.4);
-}
-
-.btn-interactive {
-  transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1),
-              box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1),
-              background-color 0.2s ease;
-}
-
-.btn-interactive:hover {
-  transform: translateY(-1px);
-}
-
-.btn-interactive:active {
-  transform: translateY(1px) scale(0.98);
-}
-
-/* Accessibility: Disable heavy motion when prefers-reduced-motion is requested */
+/* Nothing moves for people who asked their system for less motion. */
 @media (prefers-reduced-motion: reduce) {
-  .animate-shimmer,
-  .animate-float,
-  .animate-pulse-subtle,
-  .animated-gradient-text {
-    animation: none !important;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 
-  .interactive-card:hover,
-  .btn-interactive:hover,
-  .btn-interactive:active {
-    transform: none !important;
-  }
 }
 
+
+/* Swagger UI brings its own light colors. Some of them are too pale to read. */
+.swagger-light {
+  color-scheme: light;
+
+  .swagger-ui .info a,
+  .swagger-ui .info .link,
+  .swagger-ui .info .url {
+    color: #1d5a9e;
+  }
+
+  .swagger-ui .info .title small,
+  .swagger-ui .info .title small.version-stamp {
+    background: #334155;
+  }
+
+  .swagger-ui .btn.authorize {
+    border-color: #0b6b45;
+    color: #0b6b45;
+  }
+
+  .swagger-ui .btn.authorize svg {
+    fill: #0b6b45;
+  }
+}

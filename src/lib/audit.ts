@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 
+import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 
 export type AuditLogPayload = {
@@ -20,6 +21,6 @@ export async function recordAuditLog({ userId, action, targetId, meta }: AuditLo
       },
     });
   } catch (error) {
-    console.error("Failed to record audit log", error);
+    logger.error({ err: error, action, targetId }, "Could not write to the audit log");
   }
 }

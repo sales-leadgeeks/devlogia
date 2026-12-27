@@ -1,59 +1,39 @@
-import { timingSafeEqual } from "node:crypto";
+import { z } from "zod";
 
-import type { NextRequest } from "next/server";
-import { NextResponse } from "next/server";
+import { readQueues } from "@/lib/admin/system";
+import { unauthorized } from "@/lib/api/errors";
+import { route } from "@/lib/api/handler";
+import { listJobs } from "@/lib/jobs";
+import { logger } from "@/lib/logger";
+import { readRequestMetrics, renderPrometheus } from "@/lib/metrics";
+import { isDatabaseEnabled } from "@/lib/prisma";
+import { mayMonitor } from "@/lib/security/monitoring";
 
-import { auth } from "@/lib/auth";
-import type { MetricsSnapshot } from "@/lib/metrics";
-import { getMetricsSnapshot } from "@/lib/metrics";
-
-function hasValidApiKey(request: NextRequest) {
-  const configured = process.env.METRICS_API_KEY;
-  if (!configured) {
-    return false;
+async function readBackground() {
+  if (!isDatabaseEnabled) {
+    return null;
   }
-
-  const provided = request.headers.get("x-metrics-key");
-  if (!provided) {
-    return false;
-  }
-
   try {
-    const configuredBuffer = Buffer.from(configured);
-    const providedBuffer = Buffer.from(provided);
-    if (configuredBuffer.length !== providedBuffer.length) {
-      return false;
+    const [queues, jobs] = await Promise.all([readQueues(), listJobs()]);
+    return { queues, jobs };
+  } catch (error) {
+    // The numbers of the process matter most when the database is down.
+    logger.warn({ err: error }, "Metrics without queues and jobs");
+    return null;
+  }
+}
+
+/** For monitoring: JSON, or the text format of Prometheus with `?format=prometheus`. */
+export const GET = route(
+  { access: "optional", requiresDatabase: false, query: z.object({ format: z.enum(["json", "prometheus"]).default("json") }) },
+  async ({ request, user, query: { format } }) => {
+    if (!mayMonitor(request, user)) {
+      throw unauthorized();
     }
-    return timingSafeEqual(configuredBuffer, providedBuffer);
-  } catch {
-    return false;
-  }
-}
-
-async function ensureAuthorized(request: NextRequest) {
-  if (hasValidApiKey(request)) {
-    return true;
-  }
-
-  const session = await auth();
-  if (session?.user?.role === "superadmin") {
-    return true;
-  }
-
-  return false;
-}
-
-export async function GET(request: NextRequest) {
-  const authorized = await ensureAuthorized(request);
-  if (!authorized) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  const snapshot: MetricsSnapshot = getMetricsSnapshot();
-
-  return NextResponse.json(snapshot, {
-    headers: {
-      "Cache-Control": "no-store",
-    },
-  });
-}
+    const background = await readBackground();
+    if (format === "prometheus") {
+      return new Response(renderPrometheus(background), { headers: { "Content-Type": "text/plain; version=0.0.4; charset=utf-8" } });
+    }
+    return { ...readRequestMetrics(), isDatabaseUp: background !== null, queues: (background?.queues ?? []).map(({ name, waiting, failing, oldestMinutes, dead }) => ({ name, waiting, failing, oldestMinutes, dead })), jobs: background?.jobs ?? [] };
+  },
+);

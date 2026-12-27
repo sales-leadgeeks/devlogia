@@ -8,6 +8,8 @@
  * - rewrites `Json @default("{}")` to `Json @default(dbgenerated("'{}'"))`: Prisma 6 emits the
  *   string default unquoted on SQLite (`DEFAULT {}`), which SQLite rejects; a quoted DB default
  *   keeps the field optional on create and stores the same JSON text
+ * - removes full-text indexes and index prefix lengths, which SQLite does not have; the search
+ *   compares texts directly there (`src/lib/search/posts.ts`)
  * - keeps `url = env("DATABASE_URL")`, so `DATABASE_URL="file:./dev.db"`
  *   resolves to `prisma/sqlite/dev.db` (SQLite paths are relative to the schema)
  *
@@ -23,6 +25,8 @@ export const DEFAULT_OUTPUT = "prisma/sqlite/schema.prisma";
 
 const PROVIDER_PATTERN = /(provider\s*=\s*)"mysql"/;
 const NATIVE_TYPE_PATTERN = /\s@db\.[A-Za-z]+(\([^)]*\))?/g;
+const FULLTEXT_PATTERN = /^\s*@@fulltext\(.*\)\s*\n/gm;
+const INDEX_LENGTH_PATTERN = /\(length: \d+\)/g;
 const JSON_FIELD_LINE_PATTERN = /^(\s*\w+\s+Json\??(?:\s.*)?)$/gm;
 const STRING_DEFAULT_PATTERN = /@default\("((?:[^"\\]|\\.)*)"\)/;
 
@@ -52,7 +56,11 @@ export function toSqliteSchema(source) {
   }
 
   const converted = quoteJsonDefaults(
-    source.replace(PROVIDER_PATTERN, '$1"sqlite"').replace(NATIVE_TYPE_PATTERN, ""),
+    source
+      .replace(PROVIDER_PATTERN, '$1"sqlite"')
+      .replace(NATIVE_TYPE_PATTERN, "")
+      .replace(FULLTEXT_PATTERN, "")
+      .replace(INDEX_LENGTH_PATTERN, ""),
   );
   return `${HEADER}${converted}`;
 }

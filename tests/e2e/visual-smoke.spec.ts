@@ -43,7 +43,7 @@ async function createPageViaApi(page: Page, payload: PagePayload) {
         "Content-Type": "application/json",
       },
       credentials: "include",
-      body: JSON.stringify(pagePayload),
+      body: JSON.stringify({ ...pagePayload, override: true }),
     });
 
     const body = (await response.json().catch(() => null)) as {
@@ -95,7 +95,7 @@ test("visual smoke screenshots", async ({ page }, testInfo) => {
   await loginAsSuperadmin(page);
   await expect(page).not.toHaveURL(/email=|password=/);
   await expect(
-    page.getByRole("heading", { name: /content health/i }),
+    page.getByRole("heading", { name: "Recent updates" }),
   ).toBeVisible();
   await attachScreenshot(page, testInfo, "admin-dashboard");
 
@@ -116,7 +116,7 @@ test("visual smoke screenshots", async ({ page }, testInfo) => {
 
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: /publish smarter/i }),
+    page.getByRole("heading", { name: "Write, review and publish on a site you own." }),
   ).toBeVisible();
   await attachScreenshot(page, testInfo, "landing");
 
@@ -135,7 +135,7 @@ test("visual smoke screenshots", async ({ page }, testInfo) => {
 
   await page.goto("/subscribe");
   await expect(
-    page.getByRole("heading", { name: /one thoughtful email/i }),
+    page.getByRole("heading", { name: "New articles, in your inbox." }),
   ).toBeVisible();
   await attachScreenshot(page, testInfo, "subscribe");
 
@@ -180,13 +180,9 @@ test("visual smoke screenshots", async ({ page }, testInfo) => {
 
   await page.goto("/admin/analytics");
   await expect(
-    page.getByRole("heading", { name: /analytics overview/i }),
+    page.getByRole("heading", { level: 1, name: "Analytics" }),
   ).toBeVisible();
-  await expect(
-    page
-      .getByTestId("analytics-dashboard")
-      .or(page.getByTestId("analytics-error")),
-  ).toBeVisible();
+  await expect(page.getByRole("img", { name: /page views per day/i })).toBeVisible();
   await attachScreenshot(page, testInfo, "admin-analytics");
 
   await page.setViewportSize({ width: 390, height: 844 });
@@ -212,7 +208,7 @@ test("visual smoke screenshots", async ({ page }, testInfo) => {
 
   await page.goto("/subscribe");
   await expect(
-    page.getByRole("heading", { name: /one thoughtful email/i }),
+    page.getByRole("heading", { name: "New articles, in your inbox." }),
   ).toBeVisible();
   await expectResponsivePage(page);
   await attachScreenshot(page, testInfo, "subscribe-mobile");

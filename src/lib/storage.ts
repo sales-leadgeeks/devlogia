@@ -1,10 +1,14 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import { logger } from "@/lib/logger";
+import { s3, type S3Config } from "@/lib/storage/s3";
+
+/** `stub` is the historical name of the local disk driver; it is stored in API responses. */
+export type StorageProvider = "supabase" | "s3" | "stub";
 
 export type UploadResult = {
   path: string;
@@ -12,24 +16,45 @@ export type UploadResult = {
   sizeBytes: number;
   checksum: string;
   publicUrl: string;
-  provider: "supabase" | "stub";
+  provider: StorageProvider;
 };
 
 export type StorageConfig = {
+  /** `STORAGE_DRIVER`. Empty picks the first fully configured one: Supabase, S3, then local disk. */
+  driver: "" | "supabase" | "s3" | "local";
   supabaseUrl: string;
   supabaseBucket: string;
   supabaseSecretKey: string;
+  s3: S3Config;
   localUploadDir: string;
   maxFileSizeBytes: number;
   allowedMimeTypes: string[];
 };
 
+function readDriver(): StorageConfig["driver"] {
+  const value = (process.env.STORAGE_DRIVER ?? "").trim().toLowerCase();
+  if (value === "" || value === "supabase" || value === "s3" || value === "local") {
+    return value;
+  }
+  throw new Error(`STORAGE_DRIVER must be supabase, s3 or local (got "${value}")`);
+}
+
+const s3Region = process.env.S3_REGION || "us-east-1";
+
 const defaultConfig: StorageConfig = {
+  driver: readDriver(),
   supabaseUrl: process.env.SUPABASE_URL ?? "",
-  supabaseBucket:
-    process.env.SUPABASE_STORAGE_BUCKET ?? process.env.NEXT_PUBLIC_SUPABASE_BUCKET ?? "",
+  supabaseBucket: process.env.SUPABASE_STORAGE_BUCKET ?? process.env.NEXT_PUBLIC_SUPABASE_BUCKET ?? "",
   supabaseSecretKey: process.env.SUPABASE_SECRET_KEY ?? "",
-  localUploadDir: process.env.LOCAL_UPLOAD_DIR ?? path.join(process.cwd(), "public", "uploads"),
+  s3: {
+    endpoint: process.env.S3_ENDPOINT || `https://s3.${s3Region}.amazonaws.com`,
+    region: s3Region,
+    bucket: process.env.S3_BUCKET ?? "",
+    accessKeyId: process.env.S3_ACCESS_KEY_ID ?? "",
+    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY ?? "",
+    publicUrl: process.env.S3_PUBLIC_URL ?? "",
+  },
+  localUploadDir: process.env.LOCAL_UPLOAD_DIR || path.join(/* turbopackIgnore: true */ process.cwd(), "public", "uploads"),
   maxFileSizeBytes:
     Number.parseInt(process.env.SUPABASE_MAX_FILE_SIZE_MB ?? "10", 10) * 1024 * 1024 || 10 * 1024 * 1024,
   allowedMimeTypes: (process.env.SUPABASE_ALLOWED_MIME_TYPES ?? "image/*,video/*,audio/*,application/pdf,text/plain")
@@ -50,259 +75,205 @@ export function getStorageConfig(): StorageConfig {
   return cachedConfig;
 }
 
-export function isSupabaseStorageEnabled() {
+function isSupabaseConfigured({ supabaseUrl, supabaseBucket, supabaseSecretKey }: StorageConfig) {
+  return Boolean(supabaseUrl && supabaseBucket && supabaseSecretKey);
+}
+
+function isS3Configured({ s3: config }: StorageConfig) {
+  return Boolean(config.bucket && config.accessKeyId && config.secretAccessKey);
+}
+
+/** The driver in use. An explicitly chosen but incomplete driver is an error, never a silent switch. */
+export function activeStorageProvider(): StorageProvider {
   const config = getStorageConfig();
-  return Boolean(config.supabaseUrl && config.supabaseBucket && config.supabaseSecretKey);
-}
-
-function getSupabaseClient(): SupabaseClient {
-  if (!isSupabaseStorageEnabled()) {
-    throw new Error("Supabase storage is not fully configured");
+  if (config.driver === "local") {
+    return "stub";
   }
-
-  if (!supabaseClient) {
-    supabaseClient = createClient(cachedConfig.supabaseUrl, cachedConfig.supabaseSecretKey, {
-      auth: { persistSession: false },
-      global: { headers: { "X-Client-Info": "devlogia-storage" } },
-    });
+  if (config.driver === "supabase" && !isSupabaseConfigured(config)) {
+    throw new Error("STORAGE_DRIVER=supabase needs SUPABASE_URL, SUPABASE_STORAGE_BUCKET and SUPABASE_SECRET_KEY");
   }
-
-  return supabaseClient;
-}
-
-function buildObjectPath(filename: string) {
-  const sanitized = filename.toLowerCase().replace(/[^a-z0-9.]+/g, "-");
-  const extension = sanitized.split(".").pop() ?? "bin";
-  const now = new Date();
-  const directory = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}-${String(
-    now.getUTCDate(),
-  ).padStart(2, "0")}`;
-  return `uploads/${directory}/${randomUUID()}.${extension}`;
-}
-
-async function ensureLocalDir(dir: string) {
-  await mkdir(dir, { recursive: true });
-}
-
-function inferMimeType(filename: string) {
-  const extension = filename.split(".").pop()?.toLowerCase();
-  if (!extension) {
-    return "application/octet-stream";
+  if (config.driver === "s3" && !isS3Configured(config)) {
+    throw new Error("STORAGE_DRIVER=s3 needs S3_BUCKET, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY");
   }
-
-  const lookup: Record<string, string> = {
-    jpg: "image/jpeg",
-    jpeg: "image/jpeg",
-    png: "image/png",
-    webp: "image/webp",
-    gif: "image/gif",
-    svg: "image/svg+xml",
-    mp4: "video/mp4",
-    mov: "video/quicktime",
-    mp3: "audio/mpeg",
-    wav: "audio/wav",
-    pdf: "application/pdf",
-    txt: "text/plain",
-  };
-
-  return lookup[extension] ?? "application/octet-stream";
+  if (config.driver) {
+    return config.driver;
+  }
+  if (isSupabaseConfigured(config)) {
+    return "supabase";
+  }
+  return isS3Configured(config) ? "s3" : "stub";
 }
 
-function isMimeAllowed(mimeType: string, allowed: string[]) {
+const REQUEST_TIMEOUT_MS = 60_000;
+
+function supabaseBucket() {
+  supabaseClient ??= createClient(cachedConfig.supabaseUrl, cachedConfig.supabaseSecretKey, {
+    auth: { persistSession: false },
+    global: {
+      headers: { "X-Client-Info": "devlogia-storage" },
+      // The client has no limit of its own and would wait for ever.
+      fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }),
+    },
+  });
+  return supabaseClient.storage.from(cachedConfig.supabaseBucket);
+}
+
+function buildObjectPath(extension: string) {
+  const day = new Date().toISOString().slice(0, 10);
+  return `uploads/${day}/${randomUUID()}.${extension.replace(/[^a-z0-9]/g, "") || "bin"}`;
+}
+
+/** Where the local driver keeps an object. Null when the path would leave the upload directory. */
+export function resolveLocalUpload(objectPath: string) {
+  const root = path.resolve(getStorageConfig().localUploadDir);
+  const resolved = path.resolve(root, objectPath.replace(/^\/?uploads\//, ""));
+  return resolved.startsWith(`${root}${path.sep}`) ? resolved : null;
+}
+
+function requireLocalUpload(objectPath: string) {
+  const resolved = resolveLocalUpload(objectPath);
+  if (!resolved) {
+    throw new Error("Object path is outside the upload directory");
+  }
+  return resolved;
+}
+
+const localPublicUrl = (objectPath: string) => `/uploads/${objectPath.replace(/^uploads\//, "")}`;
+
+export function isMimeAllowed(mimeType: string, allowed: readonly string[]) {
   const [type, subtype] = mimeType.toLowerCase().split("/");
   if (!type || !subtype) {
     return false;
   }
 
   return allowed.some((pattern) => {
-    if (pattern === "*") {
-      return true;
-    }
-    const [allowedType, allowedSubType] = pattern.split("/");
-    if (!allowedType) {
-      return false;
-    }
-    if (allowedType === "*") {
-      return true;
-    }
-    if (allowedType !== type) {
-      return false;
-    }
-    if (!allowedSubType || allowedSubType === "*") {
-      return true;
-    }
-    return allowedSubType === subtype;
+    const [allowedType, allowedSubtype = "*"] = pattern.split("/");
+    return (
+      allowedType === "*" || (allowedType === type && (allowedSubtype === "*" || allowedSubtype === subtype))
+    );
   });
 }
 
-function validateUpload(buffer: Buffer, filename: string, mimeType: string, config: StorageConfig) {
-  if (!filename || !filename.trim()) {
-    throw new Error("Filename is required for uploads");
-  }
+export type UploadInput = {
+  readonly buffer: Buffer;
+  readonly mimeType: string;
+  /** From the detected type, never from the client's file name. */
+  readonly extension: string;
+};
 
+/** Stores a file that `processUpload` has already checked. Throws when the provider fails. */
+export async function uploadBuffer({ buffer, mimeType, extension }: UploadInput): Promise<UploadResult> {
+  const config = getStorageConfig();
   if (buffer.byteLength > config.maxFileSizeBytes) {
-    throw new Error(
-      `File exceeds maximum size of ${Math.round(config.maxFileSizeBytes / (1024 * 1024))}MB`,
-    );
+    throw new Error(`File exceeds maximum size of ${Math.round(config.maxFileSizeBytes / (1024 * 1024))}MB`);
   }
-
   if (!isMimeAllowed(mimeType, config.allowedMimeTypes)) {
     throw new Error(`Mime type ${mimeType} is not permitted`);
   }
-}
 
-export async function uploadBuffer(buffer: Buffer, filename: string, mimeType?: string): Promise<UploadResult> {
-  const config = getStorageConfig();
-  const resolvedMimeType = mimeType && mimeType.trim() ? mimeType : inferMimeType(filename || "upload.bin");
-  validateUpload(buffer, filename, resolvedMimeType, config);
-  const checksum = createHash("sha256").update(buffer).digest("hex");
-  const objectPath = buildObjectPath(filename || "upload.bin");
+  const provider = activeStorageProvider();
+  const objectPath = buildObjectPath(extension);
+  let publicUrl: string;
 
-  if (isSupabaseStorageEnabled()) {
-    const client = getSupabaseClient();
-    const upload = await client.storage.from(config.supabaseBucket).upload(objectPath, buffer, {
-      contentType: resolvedMimeType,
-      upsert: false,
-    });
-
-    if (upload.error) {
-      logger.error({ err: upload.error, objectPath }, "Supabase upload failed");
-      throw upload.error;
+  if (provider === "supabase") {
+    const bucket = supabaseBucket();
+    const { error } = await bucket.upload(objectPath, buffer, { contentType: mimeType, upsert: false });
+    if (error) {
+      logger.error({ err: error, objectPath }, "Supabase upload failed");
+      throw error;
     }
-
-    const { data } = client.storage.from(config.supabaseBucket).getPublicUrl(objectPath);
-
-    return {
-      path: objectPath,
-      mimeType: resolvedMimeType,
-      sizeBytes: buffer.byteLength,
-      checksum,
-      publicUrl: data.publicUrl,
-      provider: "supabase",
-    };
+    publicUrl = bucket.getPublicUrl(objectPath).data.publicUrl;
+  } else if (provider === "s3") {
+    await s3.put(config.s3, objectPath, buffer, mimeType);
+    publicUrl = s3.publicUrl(config.s3, objectPath);
+  } else {
+    const target = requireLocalUpload(objectPath);
+    await mkdir(path.dirname(target), { recursive: true });
+    await writeFile(target, buffer);
+    publicUrl = localPublicUrl(objectPath);
   }
-
-  const targetPath = path.join(config.localUploadDir, objectPath.replace(/^uploads\//, ""));
-  const targetDir = path.dirname(targetPath);
-  await ensureLocalDir(targetDir);
-  await writeFile(targetPath, buffer);
 
   return {
     path: objectPath,
-    mimeType: resolvedMimeType,
+    mimeType,
     sizeBytes: buffer.byteLength,
-    checksum,
-    publicUrl: `/uploads/${objectPath.split("/").slice(1).join("/")}`,
-    provider: "stub",
+    checksum: createHash("sha256").update(buffer).digest("hex"),
+    publicUrl,
+    provider,
   };
 }
 
+/** The bytes of a stored file, or null when it is gone. */
+export async function readObject(objectPath: string): Promise<Buffer | null> {
+  const provider = activeStorageProvider();
+  if (provider === "supabase") {
+    const { data } = await supabaseBucket().download(objectPath);
+    return data && Buffer.from(await data.arrayBuffer());
+  }
+  if (provider === "s3") {
+    return s3.get(getStorageConfig().s3, objectPath);
+  }
+  return readFile(requireLocalUpload(objectPath)).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") {
+      return null;
+    }
+    throw error;
+  });
+}
+
+/** Best effort: a leftover object costs storage, while a failed delete would block the user. */
 export async function removeObject(objectPath: string) {
-  const config = getStorageConfig();
-
   if (!objectPath) {
     return;
   }
 
-  if (isSupabaseStorageEnabled()) {
-    const client = getSupabaseClient();
-    const result = await client.storage.from(config.supabaseBucket).remove([objectPath]);
-    if (result.error) {
-      logger.warn({ err: result.error, objectPath }, "Failed to remove Supabase object");
-    }
-    return;
-  }
-
-  const targetPath = path.join(config.localUploadDir, objectPath.replace(/^uploads\//, ""));
   try {
-    await rm(targetPath, { force: true });
-  } catch (error) {
-    logger.warn({ err: error, objectPath }, "Failed to remove local object");
-  }
-}
-
-export async function createSignedUrl(objectPath: string, expiresInSeconds: number) {
-  const config = getStorageConfig();
-
-  if (!objectPath) {
-    throw new Error("Object path is required");
-  }
-
-  if (isSupabaseStorageEnabled()) {
-    const client = getSupabaseClient();
-    const result = await client.storage.from(config.supabaseBucket).createSignedUrl(objectPath, expiresInSeconds);
-    if (result.error) {
-      throw result.error;
+    const provider = activeStorageProvider();
+    if (provider === "supabase") {
+      const { error } = await supabaseBucket().remove([objectPath]);
+      if (error) {
+        throw error;
+      }
+    } else if (provider === "s3") {
+      await s3.remove(getStorageConfig().s3, objectPath);
+    } else {
+      await rm(requireLocalUpload(objectPath), { force: true });
     }
-    return result.data.signedUrl;
-  }
-
-  // Stub storage exposes files publicly, so just return the public URL.
-  return `/uploads/${objectPath.split("/").slice(1).join("/")}`;
-}
-
-export async function getObjectMetadata(objectPath: string) {
-  const config = getStorageConfig();
-
-  if (!objectPath) {
-    throw new Error("Object path is required");
-  }
-
-  if (isSupabaseStorageEnabled()) {
-    const client = getSupabaseClient();
-    const result = await client.storage.from(config.supabaseBucket).list(objectPath.split("/").slice(0, -1).join("/"), {
-      search: objectPath.split("/").pop(),
-      limit: 1,
-    });
-    if (result.error) {
-      throw result.error;
-    }
-    const match = result.data.find((entry) => entry.name === objectPath.split("/").pop());
-    return match ?? null;
-  }
-
-  const targetPath = path.join(config.localUploadDir, objectPath.replace(/^uploads\//, ""));
-  try {
-    const fileStat = await stat(targetPath);
-    return { name: path.basename(targetPath), size: fileStat.size, updated_at: fileStat.mtime.toISOString() };
   } catch (error) {
-    logger.warn({ err: error, objectPath }, "Failed to read local metadata");
-    return null;
+    logger.warn({ err: error, objectPath }, "Failed to remove stored object");
   }
-}
-
-function normalizeError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error));
 }
 
 export type StorageHealthStatus =
-  | { provider: "supabase" | "stub"; status: "ok" }
-  | { provider: "supabase" | "stub"; status: "error"; error: Error };
+  | { provider: StorageProvider; status: "ok" }
+  | { provider: StorageProvider; status: "error"; error: Error };
 
 export async function storageHealthCheck(): Promise<StorageHealthStatus> {
-  const config = getStorageConfig();
-
-  if (isSupabaseStorageEnabled()) {
-    try {
-      const client = getSupabaseClient();
-      const response = await client.storage.from(config.supabaseBucket).list("", { limit: 1 });
-      if (response.error) {
-        throw response.error;
-      }
-      return { provider: "supabase" as const, status: "ok" as const };
-    } catch (error) {
-      const normalized = normalizeError(error);
-      logger.error({ err: normalized }, "Supabase storage health check failed");
-      return { provider: "supabase", status: "error", error: normalized };
-    }
-  }
-
+  let provider: StorageProvider = "stub";
   try {
-    await ensureLocalDir(config.localUploadDir);
-    return { provider: "stub", status: "ok" };
+    provider = activeStorageProvider();
+    if (provider === "supabase") {
+      const { error } = await supabaseBucket().list("", { limit: 1 });
+      if (error) {
+        throw error;
+      }
+    } else if (provider === "s3") {
+      await s3.checkBucket(getStorageConfig().s3);
+    } else {
+      // A full or read-only disk only shows when something is written.
+      const folder = getStorageConfig().localUploadDir;
+      const probe = path.join(folder, `.health-${randomUUID()}`);
+      await mkdir(folder, { recursive: true });
+      try {
+        await writeFile(probe, "The health check writes this file and deletes it.");
+      } finally {
+        await rm(probe, { force: true });
+      }
+    }
+    return { provider, status: "ok" };
   } catch (error) {
-    const normalized = normalizeError(error);
-    logger.error({ err: normalized }, "Local storage health check failed");
-    return { provider: "stub", status: "error", error: normalized };
+    const normalized = error instanceof Error ? error : new Error(String(error));
+    logger.error({ err: normalized, provider }, "Storage health check failed");
+    return { provider, status: "error", error: normalized };
   }
 }

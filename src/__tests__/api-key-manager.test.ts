@@ -60,7 +60,7 @@ import {
   revokeApiKey,
   verifyApiKey,
 } from "@/lib/security/api-keys";
-import { GET, POST } from "@/app/api/admin/api-keys/route";
+import { GET as LIST, POST } from "@/app/api/admin/api-keys/route";
 import { DELETE } from "@/app/api/admin/api-keys/[id]/route";
 
 const sha256 = (value: string) => crypto.createHash("sha256").update(value).digest("hex");
@@ -140,7 +140,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   installDelegate();
   authMock.mockResolvedValue({ user: { id: "user_admin", role: "admin" } });
-  delete process.env.DEVPORTAL_SANDBOX_API_KEY;
   delete process.env.FEDERATION_API_KEY;
   delete process.env.DEVLOGIA_SDK_TOKEN;
   delete process.env.DEVLOGIA_API_KEYS;
@@ -149,12 +148,13 @@ beforeEach(() => {
 
 describe("API key library", () => {
   it("loads environment-configured API keys from process.env", async () => {
-    process.env.DEVPORTAL_SANDBOX_API_KEY = "test_sandbox_key_123";
-    process.env.FEDERATION_API_KEY = "test_federation_key_456";
+    process.env.DEVLOGIA_SDK_TOKEN = "test_sdk_token_123";
+    process.env.API_KEYS = "test_custom_key_456";
+    // The federation index knows this one, so it must not open this site.
+    process.env.FEDERATION_API_KEY = "test_federation_key_789";
 
     const envKeys = getEnvApiKeys();
-    expect(envKeys.some((k) => k.key === "test_sandbox_key_123")).toBe(true);
-    expect(envKeys.some((k) => k.key === "test_federation_key_456")).toBe(true);
+    expect(envKeys.map((k) => k.key)).toEqual(["test_sdk_token_123", "test_custom_key_456"]);
 
     const allKeys = await getAllApiKeys();
     expect(allKeys.filter((k) => k.source === "env")).toHaveLength(2);
@@ -189,12 +189,11 @@ describe("API key library", () => {
     expect(JSON.stringify(listed)).not.toMatch(/devlogia_sk_[a-f0-9]{8,}/);
   });
 
-  it("filters unknown scopes and defaults to posts:read", async () => {
-    const { record } = await issueApiKey({
-      name: "Odd",
-      scopes: ["bogus:scope" as never],
-    });
-    expect(record.scopes).toEqual(["posts:read"]);
+  it("refuses unknown or missing scopes instead of guessing", async () => {
+    await expect(issueApiKey({ name: "Odd", scopes: ["bogus:scope" as never] })).rejects.toThrow(/known/);
+    await expect(issueApiKey({ name: "Odd", scopes: ["posts:read", "bogus:scope" as never] })).rejects.toThrow(/known/);
+    await expect(issueApiKey({ name: "None", scopes: [] })).rejects.toThrow(/at least one scope/);
+    expect(apiKeyDelegate.create).not.toHaveBeenCalled();
   });
 
   it("verifies keys by plaintext and enforces scopes", async () => {
@@ -203,23 +202,26 @@ describe("API key library", () => {
     expect((await verifyApiKey(secretKey, "analytics:read")).valid).toBe(true);
 
     const wrongScope = await verifyApiKey(secretKey, "posts:write");
-    expect(wrongScope.valid).toBe(false);
-    expect(wrongScope.reason).toContain("lacks required scope");
+    expect(wrongScope).toMatchObject({
+      valid: false,
+      reason: expect.stringContaining("lacks required scope"),
+      missingScope: "posts:write",
+    });
 
     const missing = await verifyApiKey("invalid_key_999");
     expect(missing.valid).toBe(false);
 
-    expect((await verifyApiKey("")).reason).toBe("Missing API key");
+    expect(await verifyApiKey("")).toEqual({ valid: false, reason: "Missing API key" });
   });
 
   it("verifies environment keys with constant-time comparison", async () => {
-    process.env.DEVPORTAL_SANDBOX_API_KEY = "test_sandbox_key_123";
+    process.env.DEVLOGIA_API_KEYS = JSON.stringify([{ key: "test_env_key_123", scopes: ["posts:read"] }]);
     const timingSafeEqual = vi.spyOn(crypto, "timingSafeEqual");
 
-    expect((await verifyApiKey("test_sandbox_key_123", "posts:read")).valid).toBe(true);
+    expect((await verifyApiKey("test_env_key_123", "posts:read")).valid).toBe(true);
     expect(timingSafeEqual).toHaveBeenCalled();
-    expect((await verifyApiKey("test_sandbox_key_12", "posts:read")).valid).toBe(false);
-    expect((await verifyApiKey("test_sandbox_key_123", "posts:write")).valid).toBe(false);
+    expect((await verifyApiKey("test_env_key_12", "posts:read")).valid).toBe(false);
+    expect((await verifyApiKey("test_env_key_123", "posts:write")).valid).toBe(false);
     timingSafeEqual.mockRestore();
   });
 
@@ -228,8 +230,7 @@ describe("API key library", () => {
     state.rows.get(record.id)!.expiresAt = new Date(Date.now() - 1000);
 
     const result = await verifyApiKey(secretKey);
-    expect(result.valid).toBe(false);
-    expect(result.reason).toContain("expired");
+    expect(result).toMatchObject({ valid: false, reason: expect.stringContaining("expired") });
   });
 
   it("revokes managed keys and rejects them afterwards", async () => {
@@ -242,8 +243,7 @@ describe("API key library", () => {
     expect(await revokeApiKey(record.id)).toBe(false);
 
     const result = await verifyApiKey(secretKey);
-    expect(result.valid).toBe(false);
-    expect(result.reason).toContain("revoked");
+    expect(result).toMatchObject({ valid: false, reason: expect.stringContaining("revoked") });
 
     const listed = await getAllApiKeys();
     expect(listed.find((k) => k.id === record.id)?.status).toBe("revoked");
@@ -253,8 +253,7 @@ describe("API key library", () => {
     const { record, secretKey } = await issueApiKey({ name: "Usage", scopes: ["posts:read"] });
 
     const result = await verifyApiKey(secretKey);
-    expect(result.valid).toBe(true);
-    expect(result.record?.lastUsedAt).not.toBeNull();
+    expect(result).toMatchObject({ valid: true, record: { lastUsedAt: expect.any(String) } });
     await flush();
     expect(apiKeyDelegate.update).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: record.id }, data: { lastUsedAt: expect.any(Date) } }),
@@ -271,12 +270,12 @@ describe("API key library", () => {
   });
 
   it("degrades to env keys when the ApiKey table is missing (P2021)", async () => {
-    process.env.FEDERATION_API_KEY = "test_federation_key_456";
+    process.env.DEVLOGIA_SDK_TOKEN = "test_federation_key_456";
     state.failWith = missingTable;
 
     const status = await getAllApiKeysWithStatus();
     expect(status.managedUnavailable).toBe(true);
-    expect(status.keys.map((k) => k.id)).toEqual(["env_federation_key"]);
+    expect(status.keys.map((k) => k.id)).toEqual(["env_sdk_token"]);
 
     await expect(issueApiKey({ name: "x", scopes: ["posts:read"] })).rejects.toBeInstanceOf(
       ManagedKeysUnavailableError,
@@ -308,16 +307,16 @@ describe("/api/admin/api-keys routes", () => {
 
   it("GET returns 401 without a session", async () => {
     authMock.mockResolvedValue(null);
-    const res = await GET();
+    const res = await LIST(new Request("https://test/api/admin/api-keys"));
     expect(res.status).toBe(401);
-    expect(await res.json()).toEqual({ error: "Unauthorized" });
+    expect(await res.json()).toEqual({ error: "Unauthorized", code: "unauthorized" });
   });
 
   it("GET returns 403 for editors", async () => {
     authMock.mockResolvedValue({ user: { id: "u2", role: "editor" } });
-    const res = await GET();
+    const res = await LIST(new Request("https://test/api/admin/api-keys"));
     expect(res.status).toBe(403);
-    expect(await res.json()).toEqual({ error: "Forbidden" });
+    expect(await res.json()).toEqual({ error: "Forbidden", code: "forbidden" });
   });
 
   it("GET lists keys for tenantAdmin without any plaintext secret", async () => {
@@ -325,7 +324,7 @@ describe("/api/admin/api-keys routes", () => {
     const { secretKey } = await issueApiKey({ name: "Listed", scopes: ["posts:read"] });
     authMock.mockResolvedValue({ user: { id: "u3", role: "tenantAdmin" } });
 
-    const res = await GET();
+    const res = await LIST(new Request("https://test/api/admin/api-keys"));
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(Object.keys(body)).toEqual(["keys"]);
@@ -349,7 +348,7 @@ describe("/api/admin/api-keys routes", () => {
     authMock.mockResolvedValue({ user: { id: "u3", role: "tenantAdmin" } });
     const res = await POST(jsonRequest(listUrl, "POST", { name: "x", scopes: ["posts:read"] }));
     expect(res.status).toBe(403);
-    expect(await res.json()).toEqual({ error: "Forbidden" });
+    expect(await res.json()).toEqual({ error: "Forbidden", code: "forbidden" });
     expect(apiKeyDelegate.create).not.toHaveBeenCalled();
   });
 
@@ -371,7 +370,7 @@ describe("/api/admin/api-keys routes", () => {
     expect(JSON.stringify(body.record)).not.toContain(body.secretKey);
     expect([...state.rows.values()][0].createdById).toBe("user_admin");
 
-    const listBody = await (await GET()).json();
+    const listBody = await (await LIST(new Request("https://test/api/admin/api-keys"))).json();
     expect(JSON.stringify(listBody)).not.toContain(body.secretKey);
   });
 
@@ -379,7 +378,10 @@ describe("/api/admin/api-keys routes", () => {
     state.enabled = false;
     const res = await POST(jsonRequest(listUrl, "POST", { name: "CI", scopes: ["posts:read"] }));
     expect(res.status).toBe(503);
-    expect(await res.json()).toEqual({ error: "Managed API keys unavailable (database/migration missing)" });
+    expect(await res.json()).toEqual({
+      error: "Managed API keys unavailable (database/migration missing)",
+      code: "unavailable",
+    });
   });
 
   it("POST returns 503 when the ApiKey table is missing", async () => {
@@ -395,7 +397,7 @@ describe("/api/admin/api-keys routes", () => {
     authMock.mockResolvedValue({ user: { id: "u3", role: "tenantAdmin" } });
     const res = await DELETE(jsonRequest(`${listUrl}/ck_1`, "DELETE"), deleteParams("ck_1"));
     expect(res.status).toBe(403);
-    expect(await res.json()).toEqual({ error: "Forbidden" });
+    expect(await res.json()).toEqual({ error: "Forbidden", code: "forbidden" });
   });
 
   it("DELETE refuses env keys and returns 404 for unknown ids", async () => {
@@ -404,7 +406,7 @@ describe("/api/admin/api-keys routes", () => {
     );
     const res = await DELETE(jsonRequest(`${listUrl}/nope`, "DELETE"), deleteParams("nope"));
     expect(res.status).toBe(404);
-    expect(await res.json()).toEqual({ error: "API key not found" });
+    expect(await res.json()).toEqual({ error: "API key not found", code: "not_found" });
   });
 
   it("DELETE revokes a managed key", async () => {
@@ -419,6 +421,9 @@ describe("/api/admin/api-keys routes", () => {
     state.enabled = false;
     const res = await DELETE(jsonRequest(`${listUrl}/ck_1`, "DELETE"), deleteParams("ck_1"));
     expect(res.status).toBe(503);
-    expect(await res.json()).toEqual({ error: "Managed API keys unavailable (database/migration missing)" });
+    expect(await res.json()).toEqual({
+      error: "Managed API keys unavailable (database/migration missing)",
+      code: "unavailable",
+    });
   });
 });

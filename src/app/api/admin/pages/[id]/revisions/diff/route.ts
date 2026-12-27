@@ -1,79 +1,28 @@
-import { NextResponse } from "next/server";
-import { z } from "zod";
-
-import { auth } from "@/lib/auth";
-import { can } from "@/lib/rbac";
-import { computeLineDiff } from "@/lib/cms/line-diff";
+import { notFound } from "@/lib/api/errors";
+import { route } from "@/lib/api/handler";
+import { diffRevisions } from "@/lib/cms/line-diff";
 import { prisma } from "@/lib/prisma";
+import { idParams } from "@/lib/validations/common";
+import { revisionDiffQuery } from "@/lib/validations/revision";
 
-const querySchema = z.object({
-  from: z.string().min(1),
-  to: z.string().min(1),
-});
+const select = { id: true, title: true, contentMdx: true, createdAt: true } as const;
 
-type RouteParams = {
-  params: Promise<{ id: string }>;
-};
+export const GET = route(
+  { access: "page:view", params: idParams, query: revisionDiffQuery },
+  async ({ params: { id }, query }) => {
+    const page = await prisma.page.findUnique({ where: { id }, select: { id: true, title: true, slug: true } });
+    if (!page) {
+      throw notFound("Page not found");
+    }
 
-export async function GET(request: Request, { params }: RouteParams) {
-  const session = await auth();
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+    const [from, to] = await Promise.all([
+      prisma.pageRevision.findFirst({ where: { id: query.from, pageId: id }, select }),
+      prisma.pageRevision.findFirst({ where: { id: query.to, pageId: id }, select }),
+    ]);
+    if (!from || !to) {
+      throw notFound("One or both revisions not found");
+    }
 
-  if (!can(session.user, "page:read")) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
-
-  const { id } = await params;
-  const url = new URL(request.url);
-  const parsed = querySchema.safeParse(Object.fromEntries(url.searchParams));
-
-  if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
-  }
-
-  const { from: fromId, to: toId } = parsed.data;
-
-  const page = await prisma.page.findUnique({
-    where: { id },
-    select: { id: true, title: true, slug: true, contentMdx: true },
-  });
-
-  if (!page) {
-    return NextResponse.json({ error: "Page not found" }, { status: 404 });
-  }
-
-  const [fromRevision, toRevision] = await Promise.all([
-    prisma.pageRevision.findFirst({
-      where: { id: fromId, pageId: id },
-      select: { id: true, title: true, contentMdx: true, createdAt: true },
-    }),
-    prisma.pageRevision.findFirst({
-      where: { id: toId, pageId: id },
-      select: { id: true, title: true, contentMdx: true, createdAt: true },
-    }),
-  ]);
-
-  if (!fromRevision || !toRevision) {
-    return NextResponse.json({ error: "One or both revisions not found" }, { status: 404 });
-  }
-
-  const fromContent = fromRevision.contentMdx ?? "";
-  const toContent = toRevision.contentMdx ?? "";
-  const diffLines = computeLineDiff(fromContent, toContent);
-
-  const stats = {
-    adds: diffLines.filter((l) => l.type === "add").length,
-    deletes: diffLines.filter((l) => l.type === "delete").length,
-    same: diffLines.filter((l) => l.type === "same").length,
-  };
-
-  return NextResponse.json({
-    page: { id: page.id, title: page.title, slug: page.slug },
-    from: { id: fromRevision.id, title: fromRevision.title, createdAt: fromRevision.createdAt },
-    to: { id: toRevision.id, title: toRevision.title, createdAt: toRevision.createdAt },
-    diffLines,
-    stats,
-  });
-}
+    return { page, ...diffRevisions(from, to) };
+  },
+);

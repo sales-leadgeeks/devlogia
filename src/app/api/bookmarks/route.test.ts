@@ -2,9 +2,8 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 
 const authMock = vi.fn(async () => ({ user: { id: "u1", role: "viewer" } }));
 const findManyBookmarksMock = vi.fn<() => Promise<Record<string, unknown>[]>>(async () => []);
-const findUniqueBookmarkMock = vi.fn<() => Promise<Record<string, unknown> | null>>(async () => null);
+const deleteManyBookmarksMock = vi.fn(async () => ({ count: 0 }));
 const createBookmarkMock = vi.fn(async () => ({ id: "b1" }));
-const deleteBookmarkMock = vi.fn(async () => ({ id: "b1" }));
 
 const dbState = { enabled: true };
 
@@ -19,10 +18,10 @@ vi.mock("@/lib/prisma", () => ({
   prisma: {
     bookmark: {
       findMany: findManyBookmarksMock,
-      findUnique: findUniqueBookmarkMock,
       create: createBookmarkMock,
-      delete: deleteBookmarkMock,
+      deleteMany: deleteManyBookmarksMock,
     },
+    post: { findFirst: vi.fn(async () => ({ id: "p1" })) },
   },
 }));
 
@@ -31,11 +30,10 @@ describe("/api/bookmarks", () => {
     dbState.enabled = true;
     authMock.mockResolvedValue({ user: { id: "u1", role: "viewer" } });
     findManyBookmarksMock.mockReset();
-    findUniqueBookmarkMock.mockReset();
     createBookmarkMock.mockReset();
-    deleteBookmarkMock.mockReset();
+    deleteManyBookmarksMock.mockReset();
     findManyBookmarksMock.mockResolvedValue([]);
-    findUniqueBookmarkMock.mockResolvedValue(null);
+    deleteManyBookmarksMock.mockResolvedValue({ count: 0 });
   });
 
   test("GET returns saved bookmarks for user", async () => {
@@ -44,7 +42,7 @@ describe("/api/bookmarks", () => {
     ]);
 
     const { GET } = await import("./route");
-    const res = await GET();
+    const res = await GET(new Request("http://localhost:3001/api/bookmarks"));
 
     expect(res.status).toBe(200);
     const body = await res.json();

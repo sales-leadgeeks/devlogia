@@ -12,15 +12,17 @@
 - `pnpm build` / `pnpm start` build and serve the production bundle.
 - `pnpm lint` and `pnpm typecheck` run ESLint and TypeScript checks.
 - `pnpm test` / `pnpm test:watch` run the Vitest suite (watch for local dev).
-- `pnpm test:e2e` runs Playwright (requires a running app); `pnpm test:e2e:full` runs the full Docker + seed + Playwright flow.
+- `pnpm test:e2e` runs Playwright (requires a running app); `pnpm test:e2e:full` creates a fresh local database and runs Playwright against it; it exits non-zero when the specs cannot run.
 - Default local flow (SQLite, no Docker): set `DATABASE_URL="file:./dev.db"` in `.env`, then `pnpm db:local` (generate the SQLite schema/client, reset and seed `prisma/sqlite/dev.db`), `pnpm dev:local`, `pnpm test:local`, `pnpm test:e2e:local`. Prisma blocks the forced reset in `pnpm db:local` when an AI agent runs it, so a human must run that command.
 - `pnpm install` and `pnpm test` regenerate the MySQL Prisma client; rerun `pnpm db:local` (or `node scripts/database/local-db.mjs generate`) before `pnpm dev:local`, and use `pnpm prisma:generate:mysql` to switch back explicitly.
-- Optional Dockerized MySQL path: `pnpm db:up` / `pnpm db:down` manage the MySQL 8 stack; `pnpm db:reset` resets and seeds.
+- Optional Dockerized MySQL path: `pnpm db:up` / `pnpm db:down` manage the MySQL 8 stack; `pnpm db:reset` resets and seeds (Prisma blocks it for AI agents).
+- `pnpm db:fresh` creates, migrates and seeds a new, uniquely named local database (MySQL or SQLite) and prints its `DATABASE_URL`. It never drops or reuses a database, so AI agents can run it.
 - `pnpm openapi:generate` regenerates `openapi.yaml` after API changes.
 
 ## Coding Style & Naming Conventions
-- TypeScript/TSX code is formatted by Prettier (`pnpm format`, `pnpm format:write`).
+- Follow the style of the file you are in: two spaces, double quotes, semicolons, lines up to about 130 characters. The code is not formatted by Prettier, so do not run `pnpm format:write` on it.
 - ESLint is enforced via `eslint.config.mjs`; keep lint clean before opening a PR.
+- Next.js changes between versions. Read the guide of the installed one in `node_modules/next/dist/docs/` before using one of its APIs.
 - Follow Next.js app router conventions under `src/app/` (route groups like `(public)`/`(admin)`).
 - Tests use `.test.ts`/`.spec.ts` naming and live under `__tests__` or `tests/`.
 
@@ -28,6 +30,7 @@
 - Unit tests run with Vitest + Testing Library and live alongside code in `src/**/__tests__/`.
 - E2E tests live in `tests/e2e/*.spec.ts` and use Playwright.
 - Use `.env.test` when running automated suites locally (`cp .env.test .env`), or the SQLite flow (`pnpm test:local`, `pnpm test:e2e:local`).
+- `pnpm test:integration` runs route handlers against a MySQL database that it creates itself. `route-contract.test.ts` holds every route to the same rules, new ones included.
 - CI runs against MySQL 8 and is the authoritative gate; SQLite does not enforce enums, compares text case-sensitively, and never executes the migration files.
 
 ## Commit & Pull Request Guidelines

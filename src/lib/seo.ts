@@ -1,50 +1,9 @@
 import type { Metadata } from "next";
 
-const defaultUrl =
-  process.env.NEXT_PUBLIC_APP_URL ?? process.env.NEXTAUTH_URL ?? "http://localhost:3001";
+import { DEFAULT_LOCALE, localePath, LOCALES, type Locale } from "@/i18n/config";
 
-type OgImageOptions =
-  | string
-  | {
-      title?: string;
-      slug?: string;
-      tags?: string[];
-      publishedAt?: Date | string | null;
-    };
-
-function createOgUrl(options?: OgImageOptions) {
-  const ogUrl = new URL("/api/og", defaultUrl);
-  ogUrl.searchParams.set("fallback", "brand");
-  if (!options) {
-    ogUrl.searchParams.set("title", siteConfig.name);
-    return ogUrl.toString();
-  }
-
-  if (typeof options === "string") {
-    if (options) {
-      ogUrl.searchParams.set("title", options);
-    }
-    return ogUrl.toString();
-  }
-
-  const { title, slug, tags, publishedAt } = options;
-  if (title) {
-    ogUrl.searchParams.set("title", title);
-  }
-  if (slug) {
-    ogUrl.searchParams.set("slug", slug);
-  }
-  const primaryTag = tags?.[0];
-  if (primaryTag) {
-    ogUrl.searchParams.set("tag", primaryTag);
-  }
-  if (publishedAt) {
-    const iso = typeof publishedAt === "string" ? publishedAt : publishedAt.toISOString();
-    ogUrl.searchParams.set("date", iso);
-  }
-
-  return ogUrl.toString();
-}
+/** Without a slash at the end, because paths start with one. */
+const defaultUrl = (process.env.NEXT_PUBLIC_APP_URL || process.env.NEXTAUTH_URL || "http://localhost:3001").trim().replace(/\/+$/, "");
 
 export const siteConfig = {
   name: "Devlogia",
@@ -52,18 +11,10 @@ export const siteConfig = {
     "Devlogia is a developer-first personal blog CMS with MDX, autosave, and production-ready workflows.",
   url: defaultUrl,
   author: "Devlogia",
-  ogImage: createOgUrl({ title: "Devlogia" }),
-  twitter: "@devlogia",
+  /** For pages without a picture of their own. */
+  ogImage: new URL("/og-default.png", defaultUrl).toString(),
   logo: "/og-default.png",
-  organization: {
-    legalName: "Devlogia Labs",
-    foundingDate: "2023-01-01",
-  },
 };
-
-export function buildOgImageUrl(options?: OgImageOptions) {
-  return createOgUrl(options);
-}
 
 export function buildMetadata(overrides: Metadata = {}): Metadata {
   const metadata: Metadata = {
@@ -92,8 +43,6 @@ export function buildMetadata(overrides: Metadata = {}): Metadata {
     },
     twitter: {
       card: "summary_large_image",
-      site: siteConfig.twitter,
-      creator: siteConfig.twitter,
       images: [siteConfig.ogImage],
     },
     alternates: {
@@ -113,6 +62,9 @@ type BlogPostingJsonLdOptions = {
   updatedAt: string;
   keywords?: string[];
   authorName?: string;
+  authorUrl?: string;
+  image?: string;
+  language?: Locale;
 };
 
 export function buildOrganizationJsonLd() {
@@ -120,12 +72,8 @@ export function buildOrganizationJsonLd() {
     "@context": "https://schema.org",
     "@type": "Organization",
     name: siteConfig.name,
-    legalName: siteConfig.organization.legalName,
     url: siteConfig.url,
     logo: new URL(siteConfig.logo, siteConfig.url).toString(),
-    sameAs: [
-      `https://twitter.com/${siteConfig.twitter.replace(/^@/, "")}`,
-    ],
   };
 }
 
@@ -150,12 +98,15 @@ export function buildBlogPostingJsonLd(options: BlogPostingJsonLdOptions) {
     description: options.description,
     url: options.url,
     mainEntityOfPage: options.url,
+    ...(options.language ? { inLanguage: options.language } : {}),
     datePublished: options.publishedAt,
     dateModified: options.updatedAt,
     author: {
       "@type": "Person",
       name: options.authorName ?? siteConfig.author,
+      ...(options.authorUrl ? { url: options.authorUrl } : {}),
     },
+    ...(options.image ? { image: new URL(options.image, siteConfig.url).toString() } : {}),
     publisher: {
       "@type": "Organization",
       name: siteConfig.name,
@@ -168,28 +119,15 @@ export function buildBlogPostingJsonLd(options: BlogPostingJsonLdOptions) {
   };
 }
 
-export async function notifySearchEngines(sitemapUrl?: string) {
-  const sitemap = sitemapUrl ?? `${siteConfig.url}/sitemap.xml`;
-  const { hostname } = new URL(sitemap);
-  if (hostname === "localhost" || hostname === "127.0.0.1") {
-    return;
-  }
-
-  const targets = [
-    `https://www.google.com/ping?sitemap=${encodeURIComponent(sitemap)}`,
-    `https://www.bing.com/ping?sitemap=${encodeURIComponent(sitemap)}`,
-  ];
-
-  await Promise.allSettled(
-    targets.map(async (target) => {
-      try {
-        const response = await fetch(target, { method: "GET" });
-        if (!response.ok) {
-          console.warn(`Failed to ping search engine: ${target} responded with ${response.status}`);
-        }
-      } catch (error) {
-        console.warn(`Unable to ping search engine ${target}`, error);
-      }
-    }),
-  );
+/**
+ * Where a page lives in each language, for search engines. `path` has no language. A page that
+ * exists in some languages only points to the one it was written in.
+ */
+export function buildAlternates(path: string, locale: Locale, locales: readonly Locale[] = LOCALES): Metadata["alternates"] {
+  const url = (target: Locale) => `${siteConfig.url}${localePath(target, path)}`;
+  const main = locales.includes(DEFAULT_LOCALE) ? DEFAULT_LOCALE : locales[0];
+  return {
+    canonical: url(locales.includes(locale) ? locale : main),
+    languages: { ...Object.fromEntries(locales.map((target) => [target, url(target)])), "x-default": url(main) },
+  };
 }

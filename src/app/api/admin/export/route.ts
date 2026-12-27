@@ -1,81 +1,27 @@
-import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { z } from "zod";
 
-export const runtime = "nodejs";
+import { route } from "@/lib/api/handler";
+import { recordAuditLog } from "@/lib/audit";
+import { exportArchive } from "@/lib/export/archive";
+import { exportJson } from "@/lib/export/json";
+import { flagSchema } from "@/lib/validations/common";
 
-export async function GET() {
-  const session = await auth();
+const querySchema = z.object({
+  /** `zip` holds Markdown files. `json` is the older format with every column of the database. */
+  format: z.enum(["zip", "json"]).default("json"),
+  media: flagSchema,
+});
 
-  if (!session?.user || (session.user.role !== "admin" && session.user.role !== "superadmin")) {
-    return new NextResponse("Unauthorized admin access required", { status: 401 });
-  }
+export const maxDuration = 300;
 
-  const prismaModule = await import("@/lib/prisma");
-  const { isDatabaseEnabled, prisma } = prismaModule;
-
-  if (!isDatabaseEnabled) {
-    return new NextResponse("Database connection unavailable", { status: 503 });
-  }
-
-  try {
-    const [posts, pages, comments, media, tags] = await Promise.all([
-      prisma.post.findMany({
-        include: {
-          tags: { include: { tag: true } },
-          revisions: { orderBy: { createdAt: "desc" }, take: 10 },
-        },
-        orderBy: { createdAt: "desc" },
-      }),
-      prisma.page.findMany({
-        include: { revisions: { orderBy: { createdAt: "desc" }, take: 10 } },
-        orderBy: { createdAt: "desc" },
-      }),
-      prisma.comment.findMany({ orderBy: { createdAt: "desc" } }),
-      prisma.media.findMany({ orderBy: { createdAt: "desc" } }),
-      prisma.tag.findMany({ orderBy: { name: "asc" } }),
-    ]);
-
-    const backupPayload = {
-      exportVersion: "1.0.0",
-      exportedAt: new Date().toISOString(),
-      system: "Devlogia CMS",
-      totals: {
-        posts: posts.length,
-        pages: pages.length,
-        comments: comments.length,
-        media: media.length,
-        tags: tags.length,
-      },
-      data: {
-        posts,
-        // Derived legacy `published` keeps the 1.0.0 export shape after the
-        // Page/PageRevision `published` -> `status` migration.
-        pages: pages.map((page) => ({
-          ...page,
-          published: page.status === "PUBLISHED",
-          revisions: page.revisions.map((revision) => ({
-            ...revision,
-            published: revision.status === "PUBLISHED",
-          })),
-        })),
-        comments,
-        media,
-        tags,
-      },
-    };
-
-    const dateStr = new Date().toISOString().slice(0, 10);
-    const jsonString = JSON.stringify(backupPayload, null, 2);
-
-    return new NextResponse(jsonString, {
-      headers: {
-        "Content-Type": "application/json; charset=utf-8",
-        "Content-Disposition": `attachment; filename="devlogia-backup-${dateStr}.json"`,
-        "Cache-Control": "no-store",
-      },
-    });
-  } catch (error) {
-    console.error("Failed to generate system backup export:", error);
-    return new NextResponse("Backup generation failed", { status: 500 });
-  }
-}
+export const GET = route({ access: "content:export", query: querySchema }, async ({ user, query: { format, media } }) => {
+  await recordAuditLog({ userId: user.id, action: "content:export", meta: { format, media } });
+  const date = new Date().toISOString().slice(0, 10);
+  const isZip = format === "zip";
+  return new Response(isZip ? exportArchive(media) : exportJson(), {
+    headers: {
+      "Content-Type": isZip ? "application/zip" : "application/json; charset=utf-8",
+      "Content-Disposition": `attachment; filename="devlogia-${isZip ? "export" : "backup"}-${date}.${format}"`,
+    },
+  });
+});

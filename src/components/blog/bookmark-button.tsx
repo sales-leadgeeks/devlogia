@@ -1,101 +1,84 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { useTranslator } from "@/i18n/client";
+import { postHref } from "@/lib/blog/links";
+import { fetchJson } from "@/lib/client/fetch-json";
+import { useAsyncData } from "@/lib/hooks/use-async-data";
+import { useSavedPosts } from "@/lib/hooks/use-saved-posts";
+import { forgetOffline, keepOffline } from "@/lib/offline";
+import { cn } from "@/lib/utils";
 
 type BookmarkButtonProps = {
   readonly postId: string;
-  readonly postTitle?: string;
+  readonly postTitle: string;
+  readonly slug: string;
   readonly className?: string;
 };
 
-const LOCAL_STORAGE_KEY = "devlogia_saved_bookmarks";
+type BookmarksResponse = { bookmarks?: ReadonlyArray<{ postId: string }> };
+type ToggleResponse = { bookmarked?: boolean; guest?: boolean };
 
-export function BookmarkButton({ postId, postTitle, className }: BookmarkButtonProps) {
-  const [isBookmarked, setIsBookmarked] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
+export function BookmarkButton({ postId, postTitle, slug, className }: BookmarkButtonProps) {
+  const t = useTranslator();
+  const { savedIds, setSaved } = useSavedPosts();
+  const [isSaving, setIsSaving] = useState(false);
+  const [choice, setChoice] = useState<boolean | null>(null);
 
+  // Signed-in readers may have saved the post on another device.
+  const loadServerState = useCallback(
+    async (signal: AbortSignal) => {
+      const { bookmarks } = await fetchJson<BookmarksResponse>("/api/bookmarks", { signal });
+      return (bookmarks ?? []).some((bookmark) => bookmark.postId === postId);
+    },
+    [postId],
+  );
+  const { data: savedOnServer } = useAsyncData(loadServerState);
+
+  const isBookmarked = choice ?? (savedIds.includes(postId) || savedOnServer === true);
+
+  const href = t.href(postHref(slug));
   useEffect(() => {
-    // Check local storage fallback first
-    try {
-      const saved: string[] = JSON.parse(localStorage.getItem(LOCAL_STORAGE_KEY) || "[]");
-      if (saved.includes(postId)) {
-        setIsBookmarked(true);
-      }
-    } catch {
-      // Ignore JSON parse errors
+    if (isBookmarked && !isSaving) {
+      // Without storage or connection the article is still on the list, which is what was asked for.
+      keepOffline({ postId, href, title: postTitle }, t.locale).catch(() => undefined);
     }
-
-    // Check server bookmarks if session exists
-    async function checkServerBookmark() {
-      try {
-        const response = await fetch("/api/bookmarks");
-        if (response.ok) {
-          const data = await response.json();
-          if (Array.isArray(data.bookmarks)) {
-            const isSavedOnServer = data.bookmarks.some(
-              (b: { postId: string }) => b.postId === postId,
-            );
-            if (isSavedOnServer) {
-              setIsBookmarked(true);
-            }
-          }
-        }
-      } catch {
-        // Fallback silently to local state
-      }
-    }
-
-    void checkServerBookmark();
-  }, [postId]);
+  }, [href, isBookmarked, isSaving, postId, postTitle, t.locale]);
 
   async function handleToggleBookmark() {
-    setIsLoading(true);
-    const nextState = !isBookmarked;
-    setIsBookmarked(nextState);
+    const wasBookmarked = isBookmarked;
+    setIsSaving(true);
+    // Before the request, because the button says "Saved" from now on, and people leave the page.
+    setChoice(!wasBookmarked);
+    setSaved(postId, !wasBookmarked);
 
-    // Update local storage state
     try {
-      const saved: string[] = JSON.parse(localStorage.getItem(LOCAL_STORAGE_KEY) || "[]");
-      let updated: string[];
-      if (nextState) {
-        updated = Array.from(new Set([...saved, postId]));
-      } else {
-        updated = saved.filter((id) => id !== postId);
-      }
-      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(updated));
-    } catch (error) {
-      console.error("Failed to update local bookmarks", error);
-    }
-
-    // Update server bookmarks if authenticated
-    try {
-      const response = await fetch("/api/bookmarks", {
+      const result = await fetchJson<ToggleResponse>("/api/bookmarks", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ postId }),
+        keepalive: true,
       });
+      // Guests have nothing stored on the server, so this browser decides.
+      const next = result.guest ? !wasBookmarked : (result.bookmarked ?? !wasBookmarked);
+      setSaved(postId, next);
+      setChoice(next);
 
-      if (response.ok) {
-        const data = await response.json();
-        if (typeof data.bookmarked === "boolean") {
-          setIsBookmarked(data.bookmarked);
-        }
+      if (next) {
+        toast.success(t("post.savedToast"), { description: postTitle });
+      } else {
+        toast.info(t("post.removedToast"));
+        forgetOffline((id) => id === postId).catch(() => undefined);
       }
-    } catch (error) {
-      console.error("Failed to sync bookmark with server", error);
+    } catch {
+      setChoice(wasBookmarked);
+      setSaved(postId, wasBookmarked);
+      toast.error(t("post.saveFailed"));
     } finally {
-      setIsLoading(false);
-    }
-
-    if (nextState) {
-      toast.success("Saved to reading list!", {
-        description: postTitle ? `"${postTitle}" is saved to your bookmarks.` : "Article saved.",
-      });
-    } else {
-      toast.info("Removed from reading list.");
+      setIsSaving(false);
     }
   }
 
@@ -103,14 +86,15 @@ export function BookmarkButton({ postId, postTitle, className }: BookmarkButtonP
     <Button
       type="button"
       variant={isBookmarked ? "default" : "outline"}
-      size="sm"
-      disabled={isLoading}
-      className={`h-8 rounded-full px-3 text-xs transition-colors ${className || ""}`}
+      isBusy={isSaving}
+      aria-label={isBookmarked ? `${t("post.saved")}${t("post.unsave", { title: postTitle })}` : undefined}
+      className={className}
       onClick={() => void handleToggleBookmark()}
-      aria-label={isBookmarked ? "Remove from bookmarks" : "Save to bookmarks"}
     >
-      <span className="mr-1.5">{isBookmarked ? "🔖" : "📌"}</span>
-      <span>{isBookmarked ? "Saved" : "Save article"}</span>
+      <svg aria-hidden="true" viewBox="0 0 16 16" className={cn("mr-2 size-4 stroke-current", isBookmarked ? "fill-current" : "fill-none")} strokeWidth="1.5">
+        <path d="M4 2.5h8v11l-4-3-4 3z" strokeLinejoin="round" />
+      </svg>
+      {t(isBookmarked ? "post.saved" : "post.save")}
     </Button>
   );
 }

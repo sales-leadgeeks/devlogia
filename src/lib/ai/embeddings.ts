@@ -1,16 +1,17 @@
-import crypto from "node:crypto";
+import { z } from "zod";
 
+import { aiConnections, type AIConnection } from "@/lib/ai/config";
 import { fetchWithRetry } from "@/lib/ai/request";
+import { logger } from "@/lib/logger";
 
-const OPENAI_EMBEDDING_ENDPOINT = "https://api.openai.com/v1/embeddings";
-const HF_EMBEDDING_ENDPOINT = "https://api-inference.huggingface.co/embeddings";
+const HF_EMBEDDING_ENDPOINT = "https://router.huggingface.co/hf-inference/models";
 
 export type EmbeddingVector = number[];
 
 export type EmbeddingResponse = {
   vector: EmbeddingVector;
   model: string;
-  provider: "openai" | "hf" | "local";
+  provider: string;
 };
 
 export type EmbeddingOptions = {
@@ -26,138 +27,65 @@ function normalizeVector(vector: EmbeddingVector): EmbeddingVector {
   return vector.map((value) => value / norm);
 }
 
-function pseudoRandomVector(text: string, dimension = 128): EmbeddingVector {
-  const hash = crypto.createHash("sha256").update(text).digest();
-  const vector: number[] = new Array(dimension).fill(0);
-
-  for (let i = 0; i < dimension; i += 1) {
-    const offset = i % hash.length;
-    const byte = hash[offset];
-    const normalized = ((byte / 255) * 2 - 1) * 0.5;
-    vector[i] = normalized;
-  }
-
-  return normalizeVector(vector);
-}
-
 function sanitizeText(text: string) {
   return text.replace(/\s+/g, " ").trim();
 }
 
-function pickModel(defaultModel: string) {
-  const envModel = process.env.AI_MODEL?.trim();
-  return envModel && envModel.length > 1 ? envModel : defaultModel;
-}
+const vectorSchema = z.array(z.number()).min(1);
 
-async function requestOpenAIEmbedding(text: string, options?: EmbeddingOptions): Promise<EmbeddingResponse> {
-  const apiKey = process.env.AI_API_KEY || process.env.OPENAI_API_KEY || "";
-  if (!apiKey) {
-    throw new Error("Missing OpenAI API key. Set AI_API_KEY or OPENAI_API_KEY.");
-  }
-
-  const model = options?.model ?? pickModel("text-embedding-3-small");
+/** Asks a provider for one vector. OpenAI's protocol and Hugging Face's answer in different forms. */
+async function requestEmbedding({ provider, baseUrl, apiKey }: AIConnection, model: string, text: string, signal?: AbortSignal) {
+  const isHF = provider === "hf";
   const response = await fetchWithRetry(
-    OPENAI_EMBEDDING_ENDPOINT,
+    isHF ? `${HF_EMBEDDING_ENDPOINT}/${model}/pipeline/feature-extraction` : `${baseUrl}/embeddings`,
     {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      signal: options?.signal,
-      body: JSON.stringify({
-        input: text,
-        model,
-      }),
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+      signal,
+      body: JSON.stringify(isHF ? { inputs: text } : { input: text, model }),
     },
     { timeoutMs: 20_000, retries: 2 },
   );
-
   if (!response.ok) {
-    const message = await response.text().catch(() => response.statusText);
-    throw new Error(`OpenAI embedding failed: ${response.status} ${message}`);
+    throw new Error(`Status ${response.status}`);
   }
-
-  const data = (await response.json()) as {
-    data?: Array<{ embedding: number[] }>;
-    model?: string;
-  };
-
-  const embedding = data.data?.[0]?.embedding;
-  if (!embedding) {
-    throw new Error("OpenAI embedding response missing vector");
-  }
-
-  return {
-    vector: normalizeVector(embedding),
-    model: data.model ?? model,
-    provider: "openai",
-  };
+  const data = (await response.json()) as { data?: Array<{ embedding?: unknown }> } | unknown[];
+  return vectorSchema.parse(Array.isArray(data) ? (Array.isArray(data[0]) ? data[0] : data) : data.data?.[0]?.embedding);
 }
 
-async function requestHFEmbedding(text: string, options?: EmbeddingOptions): Promise<EmbeddingResponse> {
-  const apiKey = process.env.HF_API_KEY || process.env.AI_API_KEY || "";
-  if (!apiKey) {
-    throw new Error("Missing Hugging Face API key. Set HF_API_KEY or AI_API_KEY.");
-  }
+const embeddingConnection = () => aiConnections().find(({ embeddingModel }) => embeddingModel !== null);
 
-  const model = options?.model ?? pickModel("sentence-transformers/all-MiniLM-L6-v2");
-  const response = await fetchWithRetry(
-    `${HF_EMBEDDING_ENDPOINT}/${model}`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      signal: options?.signal,
-      body: JSON.stringify({
-        inputs: text,
-      }),
-    },
-    { timeoutMs: 30_000, retries: 2 },
-  );
+/** Whether a provider that can create embeddings is configured. */
+export const isEmbeddingEnabled = () => embeddingConnection() !== undefined;
 
-  if (!response.ok) {
-    const message = await response.text().catch(() => response.statusText);
-    throw new Error(`HF embedding failed: ${response.status} ${message}`);
-  }
-
-  const data = (await response.json()) as { data?: number[] } | number[];
-  const vector = Array.isArray(data) ? data : data.data;
-
-  if (!vector || !Array.isArray(vector)) {
-    throw new Error("HF embedding response missing vector");
-  }
-
-  return {
-    vector: normalizeVector(vector.map((value) => Number(value) || 0)),
-    model,
-    provider: "hf",
-  };
-}
-
-export async function generateEmbedding(text: string, options?: EmbeddingOptions): Promise<EmbeddingResponse> {
+/**
+ * The meaning of a text as a vector, or null when no provider is configured or it did not answer.
+ * There is no substitute: comparing anything else, such as hashes, gives results that look
+ * plausible and mean nothing. Callers use shared tags and full-text similarity instead.
+ */
+export async function generateEmbedding(text: string, options?: EmbeddingOptions): Promise<EmbeddingResponse | null> {
   const cleaned = sanitizeText(text);
-  if (!cleaned) {
-    return { vector: pseudoRandomVector("devlogia-empty"), model: options?.model ?? "local-empty", provider: "local" };
+  const connection = embeddingConnection();
+  const model = options?.model ?? connection?.embeddingModel;
+  if (!cleaned || !connection || !model) {
+    return null;
   }
-
-  const provider = (process.env.AI_PROVIDER || "none").toLowerCase();
-
   try {
-    if (provider === "openai") {
-      return await requestOpenAIEmbedding(cleaned, options);
-    }
-
-    if (provider === "hf" || provider === "huggingface") {
-      return await requestHFEmbedding(cleaned, options);
-    }
+    return { vector: normalizeVector(await requestEmbedding(connection, model, cleaned, options?.signal)), model, provider: connection.provider };
   } catch (error) {
-    console.warn("Embedding generation failed, falling back to local vector", error);
+    logger.warn({ provider: connection.provider, model, reason: (error as Error).message }, "The embedding provider did not answer");
+    return null;
   }
+}
 
-  return { vector: pseudoRandomVector(cleaned), model: "local-fingerprint", provider: "local" };
+type StoredEmbedding = { readonly vector: unknown; readonly provider: string } | null | undefined;
+
+/**
+ * The vector of a stored embedding, or [] when there is none. Earlier versions stored numbers derived
+ * from a hash with the provider "local". They carry no meaning and count as missing.
+ */
+export function readEmbedding(embedding: StoredEmbedding): EmbeddingVector {
+  return embedding && embedding.provider !== "local" ? deserializeVector(embedding.vector) : [];
 }
 
 export function cosineSimilarity(a: EmbeddingVector, b: EmbeddingVector) {

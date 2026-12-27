@@ -1,32 +1,43 @@
-import Link from "next/link";
+import type { Metadata } from "next";
+
+import { NoticePage } from "@/components/feedback/NoticePage";
+import { buttonVariants } from "@/components/ui/button";
+import { splitLocale } from "@/i18n/config";
+import { translatorFor } from "@/i18n/translators";
+import { buildMetadata } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
-export default function MaintenancePage() {
+type MaintenancePageProps = { readonly searchParams: Promise<{ readonly from?: string | string[] }> };
+
+/** `from` is the page somebody wanted, see `proxy.ts`. */
+async function readTarget(searchParams: MaintenancePageProps["searchParams"]) {
+  const { from } = await searchParams;
+  const path = typeof from === "string" && /^\/(?![/\\])/.test(from) ? from : "/";
+  return { path, t: translatorFor(splitLocale(path).locale ?? "en") };
+}
+
+export async function generateMetadata({ searchParams }: MaintenancePageProps): Promise<Metadata> {
+  const { t } = await readTarget(searchParams);
+  return { ...buildMetadata({ title: t("maintenance.title") }), robots: { index: false, follow: false } };
+}
+
+export default async function MaintenancePage({ searchParams }: MaintenancePageProps) {
+  const { path, t } = await readTarget(searchParams);
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-background px-6 py-16 text-center">
-      <div className="mx-auto max-w-2xl space-y-6">
-        <p className="text-sm font-semibold uppercase tracking-[0.3em] text-muted-foreground">Scheduled Maintenance</p>
-        <h1 className="text-3xl font-bold text-foreground sm:text-4xl">We&rsquo;ll be right back</h1>
-        <p className="text-base leading-relaxed text-muted-foreground">
-          Devlogia is temporarily offline for maintenance. Editors can still access the admin console to monitor the
-          rollout. Public endpoints will return shortly once the deployment is complete.
-        </p>
-        <div className="flex flex-col items-center justify-center gap-3 sm:flex-row">
-          <Link
-            href="/"
-            className="rounded-full bg-foreground px-6 py-3 text-sm font-medium text-background transition hover:bg-foreground/90"
-          >
-            Try again
-          </Link>
-          <a
-            className="text-sm font-medium text-muted-foreground underline-offset-4 hover:underline"
-            href="mailto:ops@devlogia.app"
-          >
-            Contact operations
+    <main id="main-content" lang={t.locale}>
+      <NoticePage
+        code="503"
+        title={t("maintenance.title")}
+        actions={
+          // Not a link inside the app: the page has to be asked for again.
+          <a href={path} className={buttonVariants()}>
+            {t("tryAgain")}
           </a>
-        </div>
-      </div>
-    </div>
+        }
+      >
+        <p>{t("maintenance.text")}</p>
+      </NoticePage>
+    </main>
   );
 }

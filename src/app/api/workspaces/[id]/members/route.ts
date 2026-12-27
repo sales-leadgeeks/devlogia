@@ -1,132 +1,36 @@
-import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 
-import { forbidden, unauthorized } from "@/lib/api/responses";
-import { auth } from "@/lib/auth";
-import { can } from "@/lib/rbac";
-import { logger } from "@/lib/logger";
-import { prisma, isDatabaseEnabled } from "@/lib/prisma";
+import { route } from "@/lib/api/handler";
+import { emailSchema } from "@/lib/validations/account";
+import { idParams, idSchema, pageQuery } from "@/lib/validations/common";
+import { addMember, changeMember, listMembers, removeMember } from "@/lib/workspaces";
 
-type RouteParams = {
-  params: Promise<{ id: string }>;
-};
+const roleSchema = z.enum(["OWNER", "EDITOR", "VIEWER"]);
 
-export const dynamic = "force-dynamic";
+export const GET = route({ access: "workspace:view", params: idParams, query: z.object(pageQuery) }, ({ user, params: { id }, query }) => listMembers(user, id, query));
 
-export async function GET(_request: NextRequest, { params }: RouteParams) {
-  const session = await auth();
-  if (!session?.user) {
-    return unauthorized();
-  }
-  if (!can(session.user, "workspace:view")) {
-    return forbidden();
-  }
+export const POST = route(
+  {
+    access: "workspace:view",
+    params: idParams,
+    body: z
+      .object({ userId: idSchema.optional(), email: emailSchema.optional(), role: roleSchema.default("EDITOR") })
+      .refine(({ userId, email }) => userId || email, { path: ["email"], message: "Enter the address of an account" }),
+    // Answers whether an address has an account, so nobody should be able to try many.
+    rateLimit: { name: "workspace-member", limit: 30, windowMs: 10 * 60_000, by: "user" },
+  },
+  async ({ user, params: { id }, body }) => Response.json({ member: await addMember(user, id, body) }, { status: 201 }),
+);
 
-  const { id } = await params;
+export const PATCH = route(
+  { access: "workspace:view", params: idParams, body: z.object({ userId: idSchema, role: roleSchema }) },
+  async ({ user, params: { id }, body: { userId, role } }) => {
+    await changeMember(user, id, userId, role);
+    return { success: true };
+  },
+);
 
-  try {
-    if (!isDatabaseEnabled) {
-      return NextResponse.json({ members: [] }, { status: 200 });
-    }
-
-    const members = await prisma.workspaceMember.findMany({
-      where: { workspaceId: id },
-      include: { user: { select: { id: true, email: true, isActive: true } } },
-      orderBy: { joinedAt: "asc" },
-    });
-
-    return NextResponse.json({ members }, { status: 200 });
-  } catch (error) {
-    logger.error({ err: error, workspaceId: id }, "Failed to list workspace members");
-    const message = error instanceof Error ? error.message : "Failed to list members";
-    return NextResponse.json({ error: message }, { status: 500 });
-  }
-}
-
-export async function POST(request: NextRequest, { params }: RouteParams) {
-  const session = await auth();
-  if (!session?.user) {
-    return unauthorized();
-  }
-  if (!can(session.user, "workspace:manage")) {
-    return forbidden();
-  }
-
-  const { id } = await params;
-
-  try {
-    const payload = await request.json().catch(() => null);
-    if (!payload || typeof payload !== "object") {
-      return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
-    }
-
-    const userId = (payload as { userId?: string }).userId;
-    const role = (payload as { role?: string }).role ?? "EDITOR";
-
-    if (!userId || !["OWNER", "EDITOR", "VIEWER"].includes(role)) {
-      return NextResponse.json({ error: "userId and valid role are required" }, { status: 400 });
-    }
-
-    if (!isDatabaseEnabled) {
-      return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
-    }
-
-    const workspace = await prisma.workspace.findUnique({
-      where: { id },
-      select: { id: true },
-    });
-
-    if (!workspace) {
-      return NextResponse.json({ error: "Workspace not found" }, { status: 404 });
-    }
-
-    const member = await prisma.workspaceMember.create({
-      data: { workspaceId: id, userId, role: role as "OWNER" | "EDITOR" | "VIEWER" },
-      include: { user: { select: { id: true, email: true, isActive: true } } },
-    });
-
-    return NextResponse.json({ member }, { status: 201 });
-  } catch (error) {
-    logger.error({ err: error, workspaceId: id }, "Failed to add workspace member");
-    const prismaError = error as { code?: string; message?: string };
-    if (prismaError.code === "P2002") {
-      return NextResponse.json({ error: "User is already a member" }, { status: 409 });
-    }
-    const message = error instanceof Error ? error.message : "Failed to add member";
-    return NextResponse.json({ error: message }, { status: 500 });
-  }
-}
-
-export async function DELETE(request: NextRequest, { params }: RouteParams) {
-  const session = await auth();
-  if (!session?.user) {
-    return unauthorized();
-  }
-  if (!can(session.user, "workspace:manage")) {
-    return forbidden();
-  }
-
-  const { id } = await params;
-
-  try {
-    const payload = await request.json().catch(() => null);
-    const userId = payload && typeof payload === "object" ? (payload as { userId?: string }).userId : undefined;
-
-    if (!userId) {
-      return NextResponse.json({ error: "userId is required" }, { status: 400 });
-    }
-
-    if (!isDatabaseEnabled) {
-      return NextResponse.json({ success: true }, { status: 200 });
-    }
-
-    await prisma.workspaceMember.deleteMany({
-      where: { workspaceId: id, userId },
-    });
-
-    return NextResponse.json({ success: true }, { status: 200 });
-  } catch (error) {
-    logger.error({ err: error, workspaceId: id }, "Failed to remove workspace member");
-    const message = error instanceof Error ? error.message : "Failed to remove member";
-    return NextResponse.json({ error: message }, { status: 500 });
-  }
-}
+export const DELETE = route({ access: "workspace:view", params: idParams, body: z.object({ userId: idSchema }) }, async ({ user, params: { id }, body }) => {
+  await removeMember(user, id, body.userId);
+  return { success: true };
+});

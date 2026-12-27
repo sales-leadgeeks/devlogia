@@ -1,80 +1,72 @@
 "use client";
 
-import { useState } from "react";
+import type { SubscriptionFrequency } from "@prisma/client";
+import { useState, type FormEvent } from "react";
 
+import { FormError } from "@/components/account/AuthCard";
+import { FrequencyField } from "@/components/newsletter/frequency-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { ResultMessage } from "@/components/ui/result-message";
+import { useTranslator } from "@/i18n/client";
+import { sendJson } from "@/lib/client/fetch-json";
+import { useAction } from "@/lib/hooks/use-action";
 
 export function NewsletterForm() {
+  const t = useTranslator();
   const [email, setEmail] = useState("");
-  const [status, setStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
-  const [message, setMessage] = useState<string | null>(null);
+  const [frequency, setFrequency] = useState<SubscriptionFrequency>("EVERY_POST");
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const { isPending, error, isEmailWrong, run } = useAction();
 
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!email.trim()) {
-      setMessage("Please enter a valid email address.");
-      setStatus("error");
-      return;
-    }
-
-    setStatus("loading");
-    setMessage(null);
-
-    try {
-      const response = await fetch("/api/subscribe", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ email: email.trim() }),
-      });
-
-      if (!response.ok) {
-        const payload = await response.json().catch(() => ({}));
-        setStatus("error");
-        setMessage(typeof payload.error === "string" ? payload.error : "Subscription failed. Try again later.");
-        return;
-      }
-
-      setStatus("success");
-      setMessage("Thanks for subscribing! Check your inbox to confirm.");
-      setEmail("");
-    } catch (error) {
-      console.error("Subscription request failed", error);
-      setStatus("error");
-      setMessage("We could not complete your subscription. Please try again.");
+    const website = new FormData(event.currentTarget).get("website");
+    const body = { email, frequency, locale: t.locale, website: String(website ?? "") };
+    if (await run(() => sendJson("POST", "/api/subscribe", body))) {
+      setSentTo(email);
     }
   }
 
+  if (sentTo) {
+    return (
+      <ResultMessage className="space-y-3 text-sm leading-6">
+        <p className="text-lg font-semibold">{t("newsletter.checkInbox")}</p>
+        <p className="break-words">{t("newsletter.sent", { email: sentTo })}</p>
+        <Button type="button" variant="outline" size="sm" onClick={() => setSentTo(null)}>
+          {t("newsletter.otherAddress")}
+        </Button>
+      </ResultMessage>
+    );
+  }
+
   return (
-    <form onSubmit={handleSubmit} className="space-y-3" noValidate>
-      <label className="block text-sm font-medium text-muted-foreground" htmlFor="newsletter-email">
-        Email address
-      </label>
-      <Input
-        id="newsletter-email"
-        type="email"
-        name="email"
-        autoComplete="email"
-        required
-        placeholder="you@example.com"
-        value={email}
-        onChange={(event) => setEmail(event.target.value)}
-        aria-describedby={message ? "newsletter-feedback" : undefined}
-      />
-      <Button type="submit" disabled={status === "loading" || status === "success"}>
-        {status === "loading" ? "Subscribing…" : status === "success" ? "Subscribed" : "Subscribe"}
+    <form onSubmit={handleSubmit} className="space-y-5">
+      <div className="space-y-2">
+        <Label htmlFor="newsletter-email">{t("newsletter.email")}</Label>
+        <Input
+          id="newsletter-email"
+          type="email"
+          name="email"
+          autoComplete="email"
+          aria-invalid={isEmailWrong || undefined}
+          required
+          maxLength={191}
+          placeholder="you@example.com"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+        />
+      </div>
+      <FrequencyField value={frequency} onChange={setFrequency} />
+      <div aria-hidden="true" className="absolute -left-[9999px]">
+        <label htmlFor="newsletter-website">{t("trap.label")}</label>
+        <input id="newsletter-website" name="website" tabIndex={-1} autoComplete="off" />
+      </div>
+      <Button type="submit" isBusy={isPending} className="w-full">
+        {t(isPending ? "sending" : "newsletter.subscribe")}
       </Button>
-      {message ? (
-        <p
-          id="newsletter-feedback"
-          className={`text-sm ${status === "error" ? "text-red-500" : "text-emerald-500"}`}
-          role={status === "error" ? "alert" : "status"}
-        >
-          {message}
-        </p>
-      ) : null}
+      <FormError>{error}</FormError>
     </form>
   );
 }

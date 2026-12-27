@@ -2,7 +2,10 @@
 
 import "swagger-ui-dist/swagger-ui.css";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 type SwaggerRequest = {
   headers?: Record<string, string>;
@@ -19,134 +22,84 @@ type SwaggerUIBundleType = ((options: {
   presets: unknown[];
   docExpansion: string;
   displayRequestDuration: boolean;
+  onComplete(): void;
   requestInterceptor(request: SwaggerRequest): SwaggerRequest;
 }) => SwaggerUIInstance) & {
   presets: { apis: unknown };
 };
 
-type PlaygroundClientProps = {
-  schemaUrl: string;
-  tokenEndpoint: string;
-  sandboxKey?: string;
-};
+/** The explorer takes itself for a whole page, and its list of servers has no name. */
+function nameParts(explorer: HTMLElement) {
+  const set = (selector: string, attributes: Record<string, string>) =>
+    explorer.querySelectorAll(selector).forEach((element) => Object.entries(attributes).forEach(([name, value]) => element.setAttribute(name, value)));
+  set("select#servers", { "aria-label": "Server" });
+  set("main", { role: "group", "aria-label": "Operations" });
+  set("h1", { role: "heading", "aria-level": "2" });
+}
 
-type TokenResponse = {
-  token: string;
-  expiresAt?: string;
-};
-
-export function PlaygroundClient({ schemaUrl, tokenEndpoint, sandboxKey }: PlaygroundClientProps) {
+/** The API explorer. The key stays in this page and is gone after a reload. */
+export function PlaygroundClient({ schemaUrl }: { readonly schemaUrl: string }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const uiRef = useRef<SwaggerUIInstance | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [token, setToken] = useState<string | null>(null);
-  const [isRefreshing, setIsRefreshing] = useState(false);
+  const keyRef = useRef("");
+  const [hasFailed, setHasFailed] = useState(false);
 
-  const bootstrap = useCallback(async () => {
-    if (!containerRef.current || !token) {
-      return;
-    }
-
-    const [{ default: swaggerBundle }, { default: SwaggerUIStandalonePreset }] = await Promise.all([
-      import("swagger-ui-dist/swagger-ui-bundle.js"),
-      import("swagger-ui-dist/swagger-ui-standalone-preset.js"),
-    ]);
-
-    const SwaggerUIBundle = swaggerBundle as unknown as SwaggerUIBundleType;
-
-    if (uiRef.current) {
-      uiRef.current.destroy();
-      uiRef.current = null;
-    }
-
-    uiRef.current = SwaggerUIBundle({
-      domNode: containerRef.current,
-      url: schemaUrl,
-      presets: [SwaggerUIBundle.presets.apis, SwaggerUIStandalonePreset],
-      docExpansion: "none",
-      displayRequestDuration: true,
-      requestInterceptor(request: SwaggerRequest) {
-        if (token) {
-          request.headers = {
-            ...(request.headers ?? {}),
-            Authorization: `Bearer ${token}`,
-          };
+  useEffect(() => {
+    let explorer: SwaggerUIInstance | null = null;
+    let isGone = false;
+    Promise.all([import("swagger-ui-dist/swagger-ui-bundle.js"), import("swagger-ui-dist/swagger-ui-standalone-preset.js")]).then(
+      ([{ default: bundle }, { default: preset }]) => {
+        if (isGone || !containerRef.current) {
+          return;
         }
-        if (sandboxKey) {
-          request.headers = {
-            ...(request.headers ?? {}),
-            "X-Devportal-Sandbox-Key": sandboxKey,
-          };
-        }
-        return request;
+        const SwaggerUIBundle = bundle as unknown as SwaggerUIBundleType;
+        explorer = SwaggerUIBundle({
+          domNode: containerRef.current,
+          url: schemaUrl,
+          presets: [SwaggerUIBundle.presets.apis, preset],
+          docExpansion: "none",
+          displayRequestDuration: true,
+          onComplete: () => containerRef.current && nameParts(containerRef.current),
+          requestInterceptor: (request) =>
+            keyRef.current ? { ...request, headers: { ...request.headers, Authorization: `Bearer ${keyRef.current}` } } : request,
+        });
       },
-    });
-  }, [schemaUrl, sandboxKey, token]);
-
-  const fetchToken = useCallback(async () => {
-    setIsRefreshing(true);
-    try {
-      const response = await fetch(tokenEndpoint, {
-        method: "POST",
-        headers: sandboxKey ? { "X-Devportal-Sandbox-Key": sandboxKey } : undefined,
-      });
-      if (!response.ok) {
-        const body = await response.json().catch(() => ({}));
-        throw new Error(body.error ?? `Token request failed (${response.status})`);
-      }
-      const payload = (await response.json()) as TokenResponse;
-      setToken(payload.token);
-      setError(null);
-    } catch (err) {
-      console.error("Failed to fetch sandbox token", err);
-      setError(err instanceof Error ? err.message : "Unable to mint sandbox token");
-    } finally {
-      setIsRefreshing(false);
-    }
-  }, [sandboxKey, tokenEndpoint]);
-
-  useEffect(() => {
-    fetchToken().catch((err) => console.error(err));
-  }, [fetchToken]);
-
-  useEffect(() => {
-    bootstrap().catch((err) => {
-      console.error("Failed to bootstrap Swagger UI", err);
-      setError(err instanceof Error ? err.message : "Unable to load playground");
-    });
-
+      () => setHasFailed(true),
+    );
     return () => {
-      if (uiRef.current) {
-        uiRef.current.destroy();
-        uiRef.current = null;
-      }
+      isGone = true;
+      explorer?.destroy?.();
     };
-  }, [bootstrap]);
+  }, [schemaUrl]);
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 px-4 py-3 text-sm">
-        <div>
-          <p className="font-medium text-foreground">Sandbox auth</p>
-          <p className="text-xs text-muted-foreground">
-            Requests automatically include the latest sandbox token. Regenerate whenever scopes change.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => fetchToken()}
-          className="rounded-md border border-border px-3 py-2 text-xs font-medium hover:bg-muted"
-          disabled={isRefreshing}
-        >
-          {isRefreshing ? "Refreshing…" : "Refresh token"}
-        </button>
+      <div className="space-y-2 rounded-xl border border-border bg-muted/30 p-4">
+        <Label htmlFor="playground-key">API key</Label>
+        <Input
+          id="playground-key"
+          type="password"
+          autoComplete="off"
+          placeholder="devlogia_sk_…"
+          aria-describedby="playground-key-hint"
+          className="max-w-md"
+          onChange={(event) => {
+            keyRef.current = event.target.value.trim();
+          }}
+        />
+        <p id="playground-key-hint" className="text-xs text-muted-foreground">
+          Administrators create keys in the console. Without one, requests use your own session if you are signed in. The key is not stored.
+        </p>
       </div>
-      {error ? (
-        <div className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-          {error}
-        </div>
+      {hasFailed ? (
+        <p role="alert" className="rounded-xl border border-border p-4 text-sm">
+          The explorer could not be loaded. Reload the page.
+        </p>
       ) : null}
-      <div ref={containerRef} className="min-h-[600px] overflow-hidden rounded-lg border border-border bg-background" />
+      <div
+        ref={containerRef}
+        // Swagger UI only comes in light colors.
+        className="swagger-light min-h-[600px] overflow-hidden rounded-lg border border-border bg-white text-slate-900"
+      />
     </div>
   );
 }

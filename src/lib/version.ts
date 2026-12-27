@@ -1,78 +1,43 @@
-import { readdirSync } from "node:fs";
-import path from "node:path";
+import { prisma } from "@/lib/prisma";
+import { logger } from "@/lib/logger";
 
-type SchemaState = {
-  version: string;
-  pending?: number | null;
+/** All of it is fixed by next.config.ts while building. */
+export const buildInfo = {
+  version: process.env.NEXT_PUBLIC_APP_VERSION ?? "development",
+  commit: process.env.NEXT_PUBLIC_GIT_SHA ?? "unknown",
+  builtAt: process.env.NEXT_PUBLIC_BUILD_TIME ?? null,
+  /** The newest migration this build knows. */
+  schema: process.env.NEXT_PUBLIC_SCHEMA_VERSION ?? "unknown",
+} as const;
+
+export type SchemaState = {
+  /** The newest migration in the database. */
+  readonly applied: string | null;
+  /**
+   * Whether the database has everything this build needs. A database that is ahead is fine, because
+   * migrations only add things. Null when the database keeps no list, as SQLite for development.
+   */
+  readonly isCurrent: boolean | null;
+  /** Started and never finished. */
+  readonly unfinished: readonly string[];
 };
 
-const packageVersion = process.env.npm_package_version ?? "dev";
-const buildSha =
-  process.env.NEXT_PUBLIC_GIT_SHA ??
-  process.env.VERCEL_GIT_COMMIT_SHA ??
-  process.env.GIT_COMMIT_SHA ??
-  "unknown";
-const buildTime = process.env.NEXT_PUBLIC_BUILD_TIME ?? new Date().toISOString();
-
-function readLatestMigration(): string | null {
+export async function readSchemaState(expected: string = buildInfo.schema): Promise<SchemaState> {
   try {
-    const migrationsDir = path.join(process.cwd(), "prisma", "migrations");
-    const entries = readdirSync(migrationsDir, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => entry.name)
-      .sort();
-    return entries.at(-1) ?? null;
-  } catch {
-    return null;
-  }
-}
-
-const fallbackSchemaVersion =
-  process.env.NEXT_PUBLIC_SCHEMA_VERSION ?? readLatestMigration() ?? "unknown";
-
-export type VersionMetadata = {
-  appVersion: string;
-  gitSha: string;
-  buildTime: string;
-  schemaVersion: string;
-};
-
-export function getVersionMetadata(): VersionMetadata {
-  return {
-    appVersion: packageVersion,
-    gitSha: buildSha,
-    buildTime,
-    schemaVersion: fallbackSchemaVersion,
-  };
-}
-
-export async function fetchSchemaState(): Promise<SchemaState> {
-  const { isDatabaseEnabled, prisma } = await import("@/lib/prisma");
-
-  if (!isDatabaseEnabled) {
-    return { version: fallbackSchemaVersion, pending: null };
-  }
-
-  try {
-    const latest = await prisma.$queryRaw<{ version: string; finished_at: Date | null }[]>`
-      SELECT version, finished_at
-      FROM _prisma_migrations
-      ORDER BY finished_at DESC, started_at DESC
-      LIMIT 1
+    const rows = await prisma.$queryRaw<Array<{ migration_name: string; finished_at: Date | null; rolled_back_at: Date | null }>>`
+      SELECT migration_name, finished_at, rolled_back_at FROM _prisma_migrations ORDER BY migration_name
     `;
-
-    const pending = await prisma.$queryRaw<{ pending: bigint }[]>`
-      SELECT COUNT(*) AS pending
-      FROM _prisma_migrations
-      WHERE finished_at IS NULL
-    `;
-
-    const latestVersion = latest[0]?.version ?? fallbackSchemaVersion;
-    const pendingCount = Number(pending[0]?.pending ?? 0);
-
-    return { version: latestVersion, pending: pendingCount };
+    const kept = rows.filter(({ rolled_back_at }) => rolled_back_at === null);
+    const applied = kept.filter(({ finished_at }) => finished_at !== null).map(({ migration_name }) => migration_name);
+    return {
+      applied: applied.at(-1) ?? null,
+      isCurrent: expected === "unknown" ? null : applied.includes(expected),
+      unfinished: kept.filter(({ finished_at }) => finished_at === null).map(({ migration_name }) => migration_name),
+    };
   } catch (error) {
-    console.warn("Failed to read migration metadata", error);
-    return { version: fallbackSchemaVersion, pending: null };
+    logger.debug({ err: error }, "The database has no list of migrations");
+    // An empty MySQL database has none, and nothing else either.
+    const mayHaveNone = expected === "unknown" || process.env.DATABASE_URL?.startsWith("file:");
+    return { applied: null, isCurrent: mayHaveNone ? null : false, unfinished: [] };
   }
 }

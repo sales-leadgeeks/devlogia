@@ -1,46 +1,46 @@
-import { useCallback, useState } from "react";
+"use client";
 
-type EditorView = "write" | "preview";
+import { useCallback, useRef, useState } from "react";
 
-export function useEditorPreview(getContent: () => string) {
-  const [activeView, setActiveView] = useState<EditorView>("write");
-  const [previewHtml, setPreviewHtml] = useState<string>("");
-  const [previewError, setPreviewError] = useState<string | null>(null);
+import { ApiError, fetchJson } from "@/lib/client/fetch-json";
 
-  const handlePreview = useCallback(async () => {
-    setPreviewError(null);
-    setActiveView("preview");
+type Preview = { readonly html: string | null; readonly error: string | null; readonly isLoading: boolean };
+
+const CLOSED: Preview = { html: null, error: null, isLoading: false };
+
+/** Renders Markdown on the server, exactly like the public page does. */
+export function useEditorPreview() {
+  const [preview, setPreview] = useState<Preview>(CLOSED);
+  const request = useRef<AbortController | null>(null);
+
+  const close = useCallback(() => {
+    request.current?.abort();
+    setPreview(CLOSED);
+  }, []);
+
+  const open = useCallback(async (content: string) => {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    setPreview({ html: null, error: null, isLoading: true });
 
     try {
-      const response = await fetch("/api/mdx/preview", {
+      const { html } = await fetchJson<{ html: string }>("/api/mdx/preview", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: getContent() }),
+        body: JSON.stringify({ content }),
+        signal: controller.signal,
       });
-
-      if (!response.ok) {
-        const data = (await response.json().catch(() => ({}))) as { error?: string; detail?: string };
-        throw new Error(data.detail || data.error || "Failed to render preview");
-      }
-
-      const data = await response.json();
-      setPreviewHtml(data.html ?? "");
+      setPreview({ html, error: null, isLoading: false });
     } catch (error) {
-      console.error(error);
-      setPreviewError(`Unable to render preview. ${(error as Error).message}`);
-    }
-  }, [getContent]);
-
-  const handleSwitchView = useCallback(
-    (view: EditorView) => {
-      if (view === "preview") {
-        void handlePreview();
-      } else {
-        setActiveView("write");
+      if (controller.signal.aborted) {
+        return;
       }
-    },
-    [handlePreview],
-  );
+      const detail = error instanceof ApiError ? (error.body as { detail?: string } | null)?.detail : null;
+      const reason = detail ?? (error instanceof Error ? error.message : "");
+      setPreview({ html: null, error: `The preview could not be rendered. ${reason}`, isLoading: false });
+    }
+  }, []);
 
-  return { activeView, previewHtml, previewError, handleSwitchView };
+  return { ...preview, open, close };
 }

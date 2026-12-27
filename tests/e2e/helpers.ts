@@ -15,21 +15,27 @@ type Credentials = {
 type PostPayload = {
   title: string;
   slug: string;
-  summary: string;
+  summary?: string;
   contentMdx: string;
   status?: "DRAFT" | "PUBLISHED";
+  tags?: string[];
 };
 
 export function uniquePostName(prefix: string) {
   return `${prefix} ${Date.now()}`;
 }
 
-export async function loginAs(page: Page, credentials: Credentials) {
-  await page.context().clearCookies();
-  await page.goto("/admin/login");
+/** Fills in the sign-in page that is open. */
+export async function fillLogin(page: Page, credentials: Credentials = { email: SUPERADMIN_EMAIL, password: SUPERADMIN_PASSWORD }) {
   await page.getByLabel("Email").fill(credentials.email);
   await page.getByLabel("Password").fill(credentials.password);
   await page.getByRole("button", { name: /sign in/i }).click();
+}
+
+export async function loginAs(page: Page, credentials: Credentials) {
+  await page.context().clearCookies();
+  await page.goto("/admin/login");
+  await fillLogin(page, credentials);
   await expect(page).toHaveURL(/\/admin\/dashboard/);
 }
 
@@ -58,6 +64,8 @@ export async function createPostViaApi(page: Page, payload: PostPayload) {
       body: JSON.stringify({
         ...postPayload,
         status: postPayload.status ?? "DRAFT",
+        // Setup skips the editorial review; the specs about reviews go through it.
+        override: true,
       }),
     });
 
@@ -76,4 +84,19 @@ export async function createPostViaApi(page: Page, payload: PostPayload) {
   expect(result.body?.post?.id).toBeTruthy();
 
   return result.body!.post!;
+}
+
+/** Publishes from the editor the way an administrator does, without waiting for a review. */
+export async function publishWithoutReview(page: Page) {
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Publish this post" });
+  await dialog.getByRole("checkbox", { name: /without a review/i }).check();
+  await dialog.getByRole("button", { name: "Publish now" }).click();
+  await expect(page.getByRole("button", { name: "Update post" })).toBeVisible();
+  await expect(page.getByTestId("post-status")).toHaveText("Published");
+}
+
+/** The status line says "Saved <time>" once the server has everything. */
+export async function expectSaved(page: Page) {
+  await expect(page.getByRole("region", { name: "Editorial status" }).getByRole("status")).toHaveText(/^Saved /);
 }

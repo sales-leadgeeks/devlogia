@@ -1,113 +1,92 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { AdminNavigation } from "@/components/admin/admin-navigation";
-import { ThemeToggle } from "@/components/theme/theme-toggle";
+import { AdminNavigation, ConsoleMenu } from "@/components/admin/admin-navigation";
+import { FocusKeeper } from "@/components/admin/focus-keeper";
 import { SignOutButton } from "@/components/forms/sign-out-button";
 import { CommandPalette, CommandPaletteTrigger } from "@/components/navigation/CommandPalette";
+import { ThemeToggle } from "@/components/theme/theme-toggle";
+import { adminNavigationFor } from "@/lib/admin/navigation";
 import { auth } from "@/lib/auth";
-import { getHiddenBetaHrefs, isBetaModuleEnabled } from "@/lib/feature-flags";
 import { siteConfig } from "@/lib/seo";
 
-type AdminLayoutProps = {
-  children: ReactNode;
-};
-
-export const runtime = "nodejs"; // Required for auth() with AUTH_SECRET
 export const dynamic = "force-dynamic";
 
-export default async function AdminLayout({ children }: AdminLayoutProps) {
-  const session = await auth();
-
-  const role = session?.user?.role;
-  const maintenanceMode = process.env.MAINTENANCE_MODE === "true";
-  const navItems = [
-    { href: "/admin/dashboard", label: "Dashboard" },
-    { href: "/admin/posts", label: "Posts" },
-    { href: "/admin/reviews", label: "Reviews" },
-    { href: "/admin/pages", label: "Pages" },
-    { href: "/admin/comments", label: "Comments" },
-    { href: "/admin/media", label: "Media" },
+export default async function AdminLayout({ children }: { readonly children: ReactNode }) {
+  // Without the database the page says so, inside of this frame.
+  const session = await auth().catch(() => null);
+  const groups = adminNavigationFor(session?.user);
+  const links = [
+    ...groups.flatMap(({ items }) => items),
+    { href: "/admin/account", label: "Your account" },
+    { href: "/blog", label: "View the journal" },
   ];
 
-  if (role === "superadmin" || role === "admin" || role === "tenantAdmin") {
-    navItems.splice(1, 0, { href: "/admin/insights", label: "Insights" });
-    navItems.splice(2, 0, { href: "/admin/analytics", label: "Analytics" });
-    if (isBetaModuleEnabled("federation")) {
-      navItems.splice(3, 0, { href: "/admin/federation", label: "Federation" });
-    }
-    navItems.push({ href: "/admin/api-keys", label: "API Keys" });
-    navItems.push({ href: "/admin/topics", label: "Topics" });
-    navItems.push({ href: "/admin/users", label: "Users" });
-    navItems.push({ href: "/admin/audit", label: "Audit" });
-    navItems.push({ href: "/admin/settings", label: "Settings" });
-  } else if (role === "editor") {
-    navItems.push({ href: "/admin/topics", label: "Topics" });
-  }
+  const brand = (
+    <Link href="/admin/dashboard" className="block hover:no-underline">
+      <span className="block text-base font-semibold tracking-tight">{siteConfig.name}</span>
+      <span className="block text-xs text-background/70">Console</span>
+    </Link>
+  );
+  const account = (
+    <div className="space-y-3 border-t border-background/20 pt-4">
+      <Link
+        href="/admin/account"
+        className="block rounded-lg px-3 py-2 text-sm hover:bg-background/10 hover:no-underline"
+      >
+        <span className="block truncate font-medium">{session?.user?.name ?? "Your account"}</span>
+        <span className="block truncate text-xs text-background/70">{session?.user?.email}</span>
+      </Link>
+      <div className="flex flex-wrap items-center justify-between gap-1 pl-3">
+        <ThemeToggle />
+        <SignOutButton />
+      </div>
+    </div>
+  );
 
   return (
-    <div className="fixed inset-0 overflow-hidden bg-background">
-      <CommandPalette hiddenHrefs={getHiddenBetaHrefs()} />
-      <div className="mx-auto flex h-full w-full max-w-[96rem] flex-col gap-6 px-4 py-6 sm:px-6 lg:flex-row lg:px-8">
-        <aside className="lg:h-full lg:w-72 lg:flex-shrink-0 lg:overflow-y-auto">
-          <div className="overflow-hidden rounded-3xl bg-foreground p-6 text-background shadow-2xl shadow-foreground/10">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-background/50">
-                  {siteConfig.name}
-                </p>
-                <h1 className="mt-1 text-lg font-semibold text-background">
-                  Admin Console
-                </h1>
-              </div>
-              <div className="hidden lg:block">
-                <ThemeToggle />
-              </div>
-            </div>
-            <p className="mt-3 text-sm leading-relaxed text-background/60">
-              Manage content, monitor analytics, and collaborate with your team
-              in an accessible workspace.
-            </p>
-            <AdminNavigation items={navItems} />
-            <div className="mt-8 flex flex-col gap-3">
-              <div className="lg:hidden">
-                <ThemeToggle />
-              </div>
-              <SignOutButton />
-            </div>
+    <div className="bg-background lg:fixed lg:inset-0 lg:overflow-hidden">
+      <CommandPalette links={links} />
+      <FocusKeeper />
+      <div className="mx-auto flex w-full max-w-[100rem] flex-col lg:h-full lg:flex-row lg:gap-6 lg:p-6">
+        <header data-inverted="" className="sticky top-0 z-40 flex h-16 items-center justify-between gap-3 bg-foreground px-4 text-background lg:hidden">
+          {brand}
+          <div className="flex items-center gap-2">
+            <CommandPaletteTrigger />
+            <ConsoleMenu>
+              <AdminNavigation groups={groups} />
+              {account}
+            </ConsoleMenu>
           </div>
+        </header>
+        <aside
+          aria-label="Console"
+          data-inverted=""
+          className="hidden w-60 shrink-0 flex-col gap-5 overflow-hidden rounded-3xl bg-foreground p-4 text-background lg:flex"
+        >
+          <div className="space-y-4 px-3 pt-2">
+            {brand}
+            <CommandPaletteTrigger />
+          </div>
+          <div className="-mr-2 min-h-0 flex-1 overflow-y-auto pr-2">
+            <AdminNavigation groups={groups} />
+          </div>
+          {account}
         </aside>
         <main
           id="main-content"
-          className="premium-surface min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain rounded-3xl p-4 sm:p-6 lg:p-9"
+          className="min-h-0 min-w-0 flex-1 overscroll-contain px-4 py-6 sm:px-6 lg:premium-surface lg:overflow-y-auto lg:rounded-3xl lg:p-9"
         >
-          {maintenanceMode && (
-            <div className="mb-6 rounded-2xl border border-amber-300/50 bg-amber-100/80 p-4 text-amber-950 shadow-sm">
-              <p className="text-sm font-semibold">Maintenance mode enabled</p>
-              <p className="mt-1 text-sm text-amber-900/80">
-                Public traffic is routed to the maintenance page. Complete
-                validation and switch traffic using the rollout playbook before
-                disabling maintenance mode.
+          {process.env.MAINTENANCE_MODE === "true" ? (
+            <div className="mb-6 rounded-2xl border border-amber-500/50 bg-amber-500/10 p-4 text-sm">
+              <p className="font-semibold">Maintenance mode is on</p>
+              <p className="mt-1">
+                Visitors see the maintenance page. Set <code>MAINTENANCE_MODE</code> to <code>false</code> when you are
+                done.
               </p>
             </div>
-          )}
-          <header className="mb-8 flex flex-col gap-4 border-b border-border/60 pb-6 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 className="text-xl font-semibold tracking-tight text-foreground">
-                {session?.user?.name
-                  ? `Welcome back, ${session.user.name.split(" ")[0]}!`
-                  : "Welcome back"}
-              </h2>
-              <p className="text-sm text-muted-foreground">
-                Use the navigation to jump between admin tools. Press ⌘K anywhere to search.
-              </p>
-            </div>
-            <div className="flex items-center gap-3">
-              <CommandPaletteTrigger />
-            </div>
-          </header>
-          <div className="space-y-8 text-sm leading-6 text-foreground">
-            {children}
-          </div>
+          ) : null}
+          <div className="space-y-8 text-sm leading-6 text-foreground">{children}</div>
         </main>
       </div>
     </div>

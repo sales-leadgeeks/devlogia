@@ -43,4 +43,21 @@ describe("federation signature", () => {
 
     expect(verifyFederationSignature(payload)).toBe(false);
   });
+
+  it("rejects a correctly signed request that is replayed later", () => {
+    const now = Date.now();
+    const sign = (timestamp: string) => {
+      const payload = { method: "POST", path: "/api/federation/query", timestamp, body: "{}", signature: "" };
+      const signer = createSign("RSA-SHA256");
+      signer.update(buildSignaturePayload(payload));
+      signer.end();
+      return { ...payload, signature: signer.sign(privateKey).toString("base64") };
+    };
+
+    expect(verifyFederationSignature(sign(new Date(now - 60_000).toISOString()), now)).toBe(true);
+    expect(verifyFederationSignature(sign(String(Math.floor(now / 1000))), now)).toBe(true);
+    expect(verifyFederationSignature(sign(new Date(now - 6 * 60_000).toISOString()), now)).toBe(false);
+    expect(verifyFederationSignature(sign(new Date(now + 6 * 60_000).toISOString()), now)).toBe(false);
+    expect(verifyFederationSignature(sign("yesterday"), now)).toBe(false);
+  });
 });

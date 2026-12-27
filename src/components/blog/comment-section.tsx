@@ -1,264 +1,263 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { LocalTime } from "@/components/ui/local-time";
 import { Textarea } from "@/components/ui/textarea";
+import { useTranslator } from "@/i18n/client";
+import { fetchJson, sendJson } from "@/lib/client/fetch-json";
+import { useAction } from "@/lib/hooks/use-action";
+import { useAsyncData } from "@/lib/hooks/use-async-data";
 
 export type CommentItem = {
-  id: string;
-  postId: string;
-  parentId: string | null;
-  authorName: string;
-  content: string;
-  createdAt: string;
-};
-
-type CommentSectionProps = {
+  readonly id: string;
   readonly postId: string;
+  readonly parentId: string | null;
+  readonly authorName: string;
+  readonly content: string;
+  readonly createdAt: string;
 };
 
-export function CommentSection({ postId }: CommentSectionProps) {
-  const [comments, setComments] = useState<CommentItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+type CommentList = { readonly comments: readonly CommentItem[]; readonly isOpen: boolean };
+type CommentSectionProps = { readonly postId: string; readonly canNotify?: boolean };
 
-  // Form state
+const MAX_LENGTH = 5000;
+
+export function CommentSection({ postId, canNotify = false }: CommentSectionProps) {
+  const t = useTranslator();
+  const url = `/api/posts/${postId}/comments`;
+  const load = useCallback((signal: AbortSignal) => fetchJson<CommentList>(url, { signal }), [url]);
+  const { data, error, isLoading, reload } = useAsyncData(load);
+  const [replyTo, setReplyTo] = useState<CommentItem | null>(null);
+  const formRef = useRef<HTMLHeadingElement>(null);
+
+  const comments = data?.comments ?? [];
+  const threads = comments.filter((comment) => !comment.parentId);
+  const repliesTo = (id: string) => comments.filter((comment) => comment.parentId === id);
+  const isOpen = data?.isOpen ?? false;
+
+  function reply(comment: CommentItem) {
+    setReplyTo(comment);
+    formRef.current?.focus();
+  }
+
+  return (
+    <section aria-labelledby="comments-title" className="my-12 space-y-8 rounded-xl border border-border bg-card p-5 sm:p-6">
+      <h2 id="comments-title" className="text-xl font-bold tracking-tight">
+        {t("comments.title")}
+        {comments.length > 0 ? ` (${comments.length})` : ""}
+      </h2>
+
+      {isLoading ? <p className="text-sm text-muted-foreground">{t("comments.loading")}</p> : null}
+      {error ? (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-4 text-sm">
+          <p>{t("comments.failed")}</p>
+          <Button type="button" size="sm" variant="outline" onClick={reload}>
+            {t("tryAgain")}
+          </Button>
+        </div>
+      ) : null}
+
+      {threads.length > 0 ? (
+        <ol className="space-y-6">
+          {threads.map((comment) => (
+            <li key={comment.id} className="space-y-4">
+              <Comment comment={comment} onReply={isOpen ? reply : undefined} />
+              {repliesTo(comment.id).length > 0 ? (
+                <ol className="ml-4 space-y-4 border-l-2 border-border pl-4">
+                  {repliesTo(comment.id).map((answer) => (
+                    <li key={answer.id}>
+                      <Comment comment={answer} onReply={isOpen ? reply : undefined} />
+                    </li>
+                  ))}
+                </ol>
+              ) : null}
+            </li>
+          ))}
+        </ol>
+      ) : null}
+      {data && threads.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{t(isOpen ? "comments.empty" : "comments.none")}</p>
+      ) : null}
+
+      {isOpen ? (
+        <div className="space-y-4 border-t border-border pt-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 ref={formRef} tabIndex={-1} className="text-base font-semibold outline-none!">
+              {replyTo ? t("comments.replyTo", { name: replyTo.authorName || t("comments.deleted") }) : t("comments.leave")}
+            </h3>
+            {replyTo ? (
+              <Button type="button" variant="ghost" size="sm" onClick={() => {
+                  setReplyTo(null);
+                  formRef.current?.focus();
+                }}
+              >
+                {t("comments.cancelReply")}
+              </Button>
+            ) : null}
+          </div>
+          <CommentForm
+            url={url}
+            parentId={replyTo?.id ?? null}
+            canNotify={canNotify}
+            onSent={() => {
+              setReplyTo(null);
+              reload();
+            }}
+          />
+        </div>
+      ) : null}
+      {data && !isOpen ? <p className="text-sm text-muted-foreground">{t("comments.closed")}</p> : null}
+    </section>
+  );
+}
+
+function Comment({ comment, onReply }: { readonly comment: CommentItem; readonly onReply?: (comment: CommentItem) => void }) {
+  const t = useTranslator();
+  return (
+    <article id={`comment-${comment.id}`} className="scroll-mt-28 space-y-1.5 text-sm">
+      <header className="flex flex-wrap items-baseline gap-x-2">
+        <span className={comment.authorName ? "font-semibold" : "text-muted-foreground"}>{comment.authorName || t("comments.deleted")}</span>
+        <LocalTime value={comment.createdAt} format="date" locale={t.locale} className="text-xs text-muted-foreground" />
+      </header>
+      <p className="whitespace-pre-wrap break-words leading-6">{comment.content}</p>
+      {onReply ? (
+        <button
+          type="button"
+          onClick={() => onReply(comment)}
+          aria-label={t("comments.replyTo", { name: comment.authorName || t("comments.deleted") })}
+          className="text-xs font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground"
+        >
+          {t("comments.reply")}
+        </button>
+      ) : null}
+    </article>
+  );
+}
+
+type CommentFormProps = {
+  readonly url: string;
+  readonly parentId: string | null;
+  readonly canNotify: boolean;
+  readonly onSent: () => void;
+};
+
+function CommentForm({ url, parentId, canNotify, onSent }: CommentFormProps) {
+  const t = useTranslator();
   const [authorName, setAuthorName] = useState("");
   const [authorEmail, setAuthorEmail] = useState("");
   const [content, setContent] = useState("");
-  const [replyToId, setReplyToId] = useState<string | null>(null);
-
+  const [notifyReplies, setNotifyReplies] = useState(false);
+  const [website, setWebsite] = useState("");
+  const [result, setResult] = useState<"approved" | "pending" | null>(null);
+  const { isPending, error, isEmailWrong, run } = useAction();
+  const shownAt = useRef(0);
   useEffect(() => {
-    let isMounted = true;
-    async function loadComments() {
-      try {
-        const response = await fetch(`/api/posts/${postId}/comments`);
-        if (response.ok) {
-          const data = await response.json();
-          if (isMounted && Array.isArray(data.comments)) {
-            setComments(data.comments);
-          }
-        }
-      } catch (error) {
-        console.error("Failed to load comments", error);
-      } finally {
-        if (isMounted) {
-          setIsLoading(false);
-        }
-      }
-    }
+    shownAt.current = Date.now();
+  }, []);
 
-    void loadComments();
-    return () => {
-      isMounted = false;
-    };
-  }, [postId]);
-
-  async function handleSubmit(event: React.FormEvent) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-
-    if (!authorName.trim()) {
-      toast.error("Please enter your name.");
-      return;
-    }
-
-    if (!authorEmail.trim() || !authorEmail.includes("@")) {
-      toast.error("Please enter a valid email address.");
-      return;
-    }
-
-    if (!content.trim()) {
-      toast.error("Please write a comment.");
-      return;
-    }
-
-    setIsSubmitting(true);
-    try {
-      const response = await fetch(`/api/posts/${postId}/comments`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          authorName: authorName.trim(),
-          authorEmail: authorEmail.trim(),
-          content: content.trim(),
-          parentId: replyToId,
-        }),
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.error || "Failed to post comment");
-      }
-
-      const data = await response.json();
-      if (data.comment) {
-        setComments((prev) => [...prev, data.comment]);
-        setContent("");
-        setReplyToId(null);
-        toast.success("Comment published!", { description: "Thank you for sharing your thoughts." });
-      }
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : "Unable to post comment";
-      console.error(error);
-      toast.error(message);
-    } finally {
-      setIsSubmitting(false);
+    setResult(null);
+    const elapsedMs = Date.now() - shownAt.current;
+    const response = await run(() =>
+      sendJson<{ status: "approved" | "pending" }>("POST", url, {
+        authorName,
+        authorEmail,
+        content,
+        parentId,
+        notifyReplies,
+        website,
+        elapsedMs,
+      }),
+    );
+    if (response) {
+      setContent("");
+      setResult(response.status);
+      onSent();
     }
   }
 
-  // Organize comments into top-level and replies
-  const topLevelComments = comments.filter((c) => !c.parentId);
-  const getReplies = (parentId: string) => comments.filter((c) => c.parentId === parentId);
-  const replyingToComment = replyToId ? comments.find((c) => c.id === replyToId) : null;
-
   return (
-    <section aria-label="Comments & Discussion" className="my-12 space-y-8 rounded-xl border border-border bg-card p-6 shadow-sm">
-      <div className="flex items-center justify-between border-b border-border pb-4">
-        <div>
-          <h2 className="text-xl font-bold tracking-tight">Discussion ({comments.length})</h2>
-          <p className="text-xs text-muted-foreground">Join the conversation or ask questions about this post.</p>
-        </div>
-      </div>
-
-      {/* New Comment Form */}
-      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4 rounded-lg border border-border/80 bg-muted/20 p-4">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold">
-            {replyingToComment ? `Replying to ${replyingToComment.authorName}` : "Leave a comment"}
-          </h3>
-          {replyingToComment ? (
-            <Button type="button" variant="ghost" size="sm" className="h-6 text-xs" onClick={() => setReplyToId(null)}>
-              Cancel reply
-            </Button>
-          ) : null}
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="comment-author-name" className="text-xs">
-              Your Name *
-            </Label>
-            <Input
-              id="comment-author-name"
-              placeholder="e.g. Alex Morgan"
-              value={authorName}
-              onChange={(e) => setAuthorName(e.target.value)}
-              className="h-9 text-xs"
-              required
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="comment-author-email" className="text-xs">
-              Your Email * (kept private)
-            </Label>
-            <Input
-              id="comment-author-email"
-              type="email"
-              placeholder="alex@example.com"
-              value={authorEmail}
-              onChange={(e) => setAuthorEmail(e.target.value)}
-              className="h-9 text-xs"
-              required
-            />
-          </div>
-        </div>
-
-        <div className="space-y-1.5">
-          <Label htmlFor="comment-content" className="text-xs">
-            Comment *
-          </Label>
-          <Textarea
-            id="comment-content"
-            placeholder="Share your thoughts or questions..."
-            value={content}
-            onChange={(e) => setContent(e.target.value)}
-            className="min-h-[100px] text-xs"
+    <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-2">
+          <Label htmlFor="comment-author-name">{t("comments.name")}</Label>
+          <Input
+            id="comment-author-name"
             required
+            maxLength={80}
+            autoComplete="name"
+            value={authorName}
+            onChange={(event) => setAuthorName(event.target.value)}
           />
         </div>
-
-        <div className="flex justify-end">
-          <Button type="submit" size="sm" disabled={isSubmitting}>
-            {isSubmitting ? "Posting..." : replyToId ? "Post Reply" : "Post Comment"}
-          </Button>
+        <div className="space-y-2">
+          <Label htmlFor="comment-author-email">{t("comments.email")}</Label>
+          <Input
+            id="comment-author-email"
+            type="email"
+            required
+            autoComplete="email"
+            aria-invalid={isEmailWrong || undefined}
+            aria-describedby="comment-email-hint"
+            value={authorEmail}
+            onChange={(event) => setAuthorEmail(event.target.value)}
+          />
+          <p id="comment-email-hint" className="text-xs text-muted-foreground">
+            {t("comments.emailHint")}
+          </p>
         </div>
-      </form>
-
-      {/* Comment List */}
-      <div className="space-y-6">
-        {isLoading ? (
-          <div className="space-y-4">
-            <div className="h-16 w-full animate-pulse rounded bg-muted" />
-            <div className="h-16 w-full animate-pulse rounded bg-muted" />
-          </div>
-        ) : topLevelComments.length > 0 ? (
-          <ul className="space-y-4">
-            {topLevelComments.map((comment) => {
-              const replies = getReplies(comment.id);
-              return (
-                <li key={comment.id} className="space-y-3 rounded-lg border border-border bg-background p-4 text-xs">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <div className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/10 font-bold text-primary">
-                        {comment.authorName.charAt(0).toUpperCase()}
-                      </div>
-                      <div>
-                        <span className="font-semibold text-foreground">{comment.authorName}</span>
-                        <span className="ml-2 text-[10px] text-muted-foreground">
-                          {new Date(comment.createdAt).toLocaleDateString(undefined, {
-                            year: "numeric",
-                            month: "short",
-                            day: "numeric",
-                          })}
-                        </span>
-                      </div>
-                    </div>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 text-xs text-muted-foreground hover:text-foreground"
-                      onClick={() => setReplyToId(comment.id)}
-                    >
-                      Reply
-                    </Button>
-                  </div>
-                  <p className="whitespace-pre-wrap text-foreground/90">{comment.content}</p>
-
-                  {/* Nested Replies */}
-                  {replies.length > 0 ? (
-                    <ul className="ml-4 space-y-3 border-l-2 border-border pl-4 pt-2">
-                      {replies.map((reply) => (
-                        <li key={reply.id} className="space-y-1 rounded-md bg-muted/30 p-3">
-                          <div className="flex items-center gap-2">
-                            <span className="font-semibold text-foreground">{reply.authorName}</span>
-                            <span className="text-[10px] text-muted-foreground">
-                              {new Date(reply.createdAt).toLocaleDateString(undefined, {
-                                year: "numeric",
-                                month: "short",
-                                day: "numeric",
-                              })}
-                            </span>
-                          </div>
-                          <p className="whitespace-pre-wrap text-foreground/90">{reply.content}</p>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <div className="rounded-lg border border-dashed border-border py-8 text-center text-xs text-muted-foreground">
-            No comments yet. Be the first to start the discussion!
-          </div>
-        )}
       </div>
-    </section>
+      <div className="space-y-2">
+        <Label htmlFor="comment-content">{t("comments.comment")}</Label>
+        <Textarea
+          id="comment-content"
+          required
+          maxLength={MAX_LENGTH}
+          className="min-h-28"
+          value={content}
+          onChange={(event) => setContent(event.target.value)}
+        />
+      </div>
+      {/* Programs fill in every field they find. People do not see this one. */}
+      <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
+        <label htmlFor="comment-website">{t("trap.label")}</label>
+        <input
+          id="comment-website"
+          name="website"
+          tabIndex={-1}
+          autoComplete="off"
+          value={website}
+          onChange={(event) => setWebsite(event.target.value)}
+        />
+      </div>
+      {canNotify ? (
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="size-4"
+            checked={notifyReplies}
+            onChange={(event) => setNotifyReplies(event.target.checked)}
+          />
+          {t("comments.notify")}
+        </label>
+      ) : null}
+      {error ? (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
+      <p role="status" className="text-sm">
+        {result === "pending" ? t("comments.pending") : null}
+        {result === "approved" ? t("comments.approved") : null}
+      </p>
+      <Button type="submit" isBusy={isPending}>
+        {t(isPending ? "sending" : parentId ? "comments.sendReply" : "comments.send")}
+      </Button>
+    </form>
   );
 }

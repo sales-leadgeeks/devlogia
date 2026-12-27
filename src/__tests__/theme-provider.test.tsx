@@ -1,4 +1,6 @@
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { ThemeProvider } from "@/components/theme/theme-provider";
@@ -59,5 +61,28 @@ describe("ThemeProvider", () => {
     });
 
     expect(screen.getByText(/Dark mode/i)).toBeInTheDocument();
+  });
+
+  test("hydrates cleanly for a dark-mode visitor", async () => {
+    window.localStorage.setItem(STORAGE_KEY, "dark");
+    document.documentElement.dataset.theme = "dark";
+    const element = (
+      <ThemeProvider>
+        <ThemeToggle />
+      </ThemeProvider>
+    );
+    const container = document.createElement("div");
+    document.body.append(container);
+    container.innerHTML = renderToString(element);
+
+    const onRecoverableError = vi.fn();
+    await act(async () => {
+      hydrateRoot(container, element, { onRecoverableError });
+    });
+
+    expect(onRecoverableError).not.toHaveBeenCalled();
+    expect(container).toHaveTextContent("Dark mode");
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    container.remove();
   });
 });

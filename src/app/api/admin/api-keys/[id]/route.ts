@@ -1,38 +1,27 @@
-import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { badRequest, notFound, unavailable } from "@/lib/api/errors";
+import { route } from "@/lib/api/handler";
+import { recordAuditLog } from "@/lib/audit";
 import { ManagedKeysUnavailableError, revokeApiKey } from "@/lib/security/api-keys";
+import { idParams } from "@/lib/validations/common";
 
-type RouteParams = {
-  params: Promise<{ id: string }>;
-};
-
-export async function DELETE(request: Request, { params }: RouteParams) {
-  const session = await auth();
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  if (session.user.role !== "superadmin" && session.user.role !== "admin") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
-
-  const { id } = await params;
-  if (id.startsWith("env_")) {
-    return NextResponse.json({ error: "Environment API keys cannot be revoked via API. Remove them from process.env." }, { status: 400 });
-  }
-
-  let success: boolean;
-  try {
-    success = await revokeApiKey(id);
-  } catch (error) {
-    if (error instanceof ManagedKeysUnavailableError) {
-      return NextResponse.json({ error: error.message }, { status: 503 });
+export const DELETE = route(
+  { access: "api_key:manage", params: idParams, requiresDatabase: false },
+  async ({ user, params: { id } }) => {
+    if (id.startsWith("env_")) {
+      throw badRequest("Environment API keys cannot be revoked here. Remove them from the environment instead.");
     }
-    throw error;
-  }
-  if (!success) {
-    return NextResponse.json({ error: "API key not found" }, { status: 404 });
-  }
 
-  return NextResponse.json({ message: "API key revoked successfully" });
-}
+    let revoked: boolean;
+    try {
+      revoked = await revokeApiKey(id);
+    } catch (error) {
+      throw error instanceof ManagedKeysUnavailableError ? unavailable(error.message) : error;
+    }
+    if (!revoked) {
+      throw notFound("API key not found");
+    }
+
+    await recordAuditLog({ userId: user.id, action: "api_key:revoke", targetId: id });
+    return { message: "API key revoked successfully" };
+  },
+);

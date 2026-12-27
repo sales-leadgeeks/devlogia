@@ -1,91 +1,48 @@
-import { NextResponse } from "next/server";
+import { z } from "zod";
 
+import { notFound } from "@/lib/api/errors";
+import { route } from "@/lib/api/handler";
+import { publiclyVisible } from "@/lib/cms/visibility";
 import { isDatabaseEnabled, prisma } from "@/lib/prisma";
+import { idParams } from "@/lib/validations/common";
 
-const ALLOWED_REACTIONS = ["clap", "heart", "fire", "rocket", "thinking"] as const;
-type ReactionType = (typeof ALLOWED_REACTIONS)[number];
+const REACTIONS = ["clap", "heart", "fire", "rocket", "thinking"] as const;
 
-type RouteParams = {
-  params: Promise<{ id: string }>;
-};
+const reactionSchema = z.object({
+  type: z.enum(REACTIONS).default("clap"),
+  /** Claps are sent in batches of quick clicks. */
+  amount: z.number().int().min(1).max(10).default(1),
+});
 
-async function getFormattedReactions(postId: string) {
-  const defaultReactions: Record<ReactionType, number> = {
-    clap: 0,
-    heart: 0,
-    fire: 0,
-    rocket: 0,
-    thinking: 0,
-  };
-
-  if (!isDatabaseEnabled) {
-    return defaultReactions;
-  }
-
-  const list = await prisma.postReaction.findMany({
-    where: { postId },
-    select: { type: true, count: true },
-  });
-
-  for (const item of list) {
-    if (item.type in defaultReactions) {
-      defaultReactions[item.type as ReactionType] = item.count;
-    }
-  }
-
-  return defaultReactions;
+async function countReactions(postId: string) {
+  const rows = isDatabaseEnabled
+    ? await prisma.postReaction.findMany({ where: { postId }, select: { type: true, count: true } })
+    : [];
+  return Object.fromEntries(REACTIONS.map((type) => [type, rows.find((row) => row.type === type)?.count ?? 0]));
 }
 
-export async function GET(_request: Request, { params }: RouteParams) {
-  const { id } = await params;
+export const GET = route(
+  { access: "public", params: idParams, requiresDatabase: false },
+  async ({ params: { id } }) => ({ reactions: await countReactions(id) }),
+);
 
-  try {
-    const reactions = await getFormattedReactions(id);
-    return NextResponse.json({ reactions });
-  } catch (error) {
-    console.error(`Failed to fetch reactions for post ${id}`, error);
-    return NextResponse.json({ error: "Failed to fetch reactions" }, { status: 500 });
-  }
-}
-
-export async function POST(request: Request, { params }: RouteParams) {
-  const { id } = await params;
-
-  if (!isDatabaseEnabled) {
-    return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
-  }
-
-  try {
-    const body = await request.json().catch(() => ({}));
-    const type: ReactionType = ALLOWED_REACTIONS.includes(body.type) ? body.type : "clap";
-    const incrementAmount = typeof body.amount === "number" && body.amount > 0 && body.amount <= 10 ? body.amount : 1;
-
-    const post = await prisma.post.findUnique({ where: { id } });
-    if (!post) {
-      return NextResponse.json({ error: "Post not found" }, { status: 404 });
+export const POST = route(
+  {
+    access: "public",
+    params: idParams,
+    body: reactionSchema,
+    rateLimit: { name: "reactions", limit: 30, windowMs: 60_000 },
+  },
+  async ({ params: { id }, body: { type, amount } }) => {
+    if (!(await prisma.post.findFirst({ where: { id, ...publiclyVisible() }, select: { id: true } }))) {
+      throw notFound("Post not found");
     }
 
     await prisma.postReaction.upsert({
-      where: {
-        postId_type: {
-          postId: id,
-          type,
-        },
-      },
-      update: {
-        count: { increment: incrementAmount },
-      },
-      create: {
-        postId: id,
-        type,
-        count: incrementAmount,
-      },
+      where: { postId_type: { postId: id, type } },
+      update: { count: { increment: amount } },
+      create: { postId: id, type, count: amount },
     });
-
-    const reactions = await getFormattedReactions(id);
-    return NextResponse.json({ reactions });
-  } catch (error) {
-    console.error(`Failed to update reaction for post ${id}`, error);
-    return NextResponse.json({ error: "Failed to submit reaction" }, { status: 500 });
-  }
-}
+    return { reactions: await countReactions(id) };
+  },
+);

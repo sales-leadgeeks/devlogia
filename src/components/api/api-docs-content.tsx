@@ -1,294 +1,170 @@
-import { Fragment } from "react";
-import type {
-  ComponentsObject,
-  OperationObject,
-  PathItemObject,
-  PathsObject,
-  ReferenceObject,
-  SchemaObject,
-} from "openapi3-ts/oas31";
+import { Badge } from "@/components/ui/badge";
+import type { OpenApiDocument, OpenApiOperation } from "@/lib/openapi/document";
+import json from "@/lib/openapi/openapi.json";
+import { shapeOf } from "@/lib/openapi/shape";
 
-import { openApiDocument } from "@/lib/openapi/document";
+const { info, tags, paths, components } = json as unknown as OpenApiDocument;
 
-const categories = [
-  { id: "Auth", title: "Authentication" },
-  { id: "Content", title: "Content Delivery" },
-  { id: "Analytics", title: "Analytics" },
-  { id: "Uploads", title: "Uploads" },
-] as const;
+const METHODS = { get: "success", post: "info", patch: "warning", put: "warning", delete: "danger" } as const;
 
-type Operation = {
-  id: string;
-  method: string;
-  path: string;
-  summary: string;
-  description?: string;
-  requestExample?: unknown;
-  responseExample?: unknown;
-  requiresAuth: boolean;
+const operationsOf = (tag: string) =>
+  Object.entries(paths).flatMap(([path, methods]) =>
+    Object.entries(methods).flatMap(([method, operation]) => (operation.tags.includes(tag) ? [{ path, method: method as keyof typeof METHODS, operation }] : [])),
+  );
+
+/** Every error the operations mention, once. */
+const ERRORS = Object.entries(
+  Object.assign({}, ...Object.values(paths).flatMap((methods) => Object.values(methods).map(({ responses }) => responses))) as Record<string, { description: string }>,
+)
+  .filter(([status]) => Number(status) >= 400)
+  .map(([status, { description }]) => [status, description] as const);
+
+/** "`posts:read`" as code. */
+function Text({ children }: { readonly children: string }) {
+  return children.split(/(`[^`]+`)/).map((part, index) =>
+    part.startsWith("`") ? (
+      <code key={index} className="rounded bg-muted px-1 py-0.5 font-mono text-[0.9em]">
+        {part.slice(1, -1)}
+      </code>
+    ) : (
+      part
+    ),
+  );
+}
+
+function Shape({ title, schema }: { readonly title: string; readonly schema: unknown }) {
+  return (
+    <figure className="space-y-2">
+      <figcaption className="text-sm font-medium">{title}</figcaption>
+      <pre tabIndex={0} className="overflow-x-auto rounded-lg border border-border bg-muted/40 p-4 font-mono text-xs leading-relaxed">
+        {shapeOf(schema)}
+      </pre>
+    </figure>
+  );
+}
+
+type Content = Readonly<Record<string, { readonly schema: unknown }>>;
+const contentOf = (part: unknown) => Object.entries((part as { content?: Content } | undefined)?.content ?? {})[0];
+
+const access = ({ security }: OpenApiOperation) => {
+  const names = new Set(security.flatMap((entry) => Object.keys(entry)));
+  if (security.length === 0) return null;
+  if (security.some((entry) => Object.keys(entry).length === 0)) return "Key optional";
+  return names.has("cron") ? "Needs CRON_SECRET" : names.has("metrics") ? "Needs METRICS_API_KEY" : "Needs a key";
 };
 
-type OperationMap = Record<(typeof categories)[number]["id"], Operation[]>;
-
-function getOperationsByCategory(): OperationMap {
-  const grouped = Object.fromEntries(categories.map((category) => [category.id, [] as Operation[]])) as OperationMap;
-  const paths = (openApiDocument.paths ?? {}) as PathsObject;
-  const methodKeys: (keyof PathItemObject)[] = [
-    "get",
-    "put",
-    "post",
-    "delete",
-    "options",
-    "head",
-    "patch",
-    "trace",
-  ];
-
-  for (const [path, pathItem] of Object.entries(paths)) {
-    const operations = (pathItem ?? {}) as PathItemObject;
-    for (const method of methodKeys) {
-      const operation = operations[method];
-      if (!operation) continue;
-
-      const tags: string[] = Array.isArray(operation.tags) ? operation.tags : [];
-      for (const tag of tags) {
-        if (!grouped[tag as keyof OperationMap]) continue;
-        const requestExample = buildRequestExample(operation);
-        const responseExample = buildResponseExample(operation);
-        grouped[tag as keyof OperationMap].push({
-          id: `${String(method)}-${path}`,
-          method: String(method),
-          path,
-          summary: operation.summary ?? "",
-          description: operation.description,
-          requestExample,
-          responseExample,
-          requiresAuth: Array.isArray(operation.security) && operation.security.length > 0,
-        });
-      }
-    }
-  }
-
-  for (const category of categories) {
-    grouped[category.id].sort((a, b) => a.path.localeCompare(b.path));
-  }
-
-  return grouped;
-}
-
-function buildRequestExample(operation: OperationObject) {
-  const requestBody = operation.requestBody;
-  if (!requestBody || isReferenceObject(requestBody)) {
-    return undefined;
-  }
-
-  const json = requestBody.content?.["application/json"]?.schema;
-  if (json) {
-    return buildExampleFromSchema(json);
-  }
-  const form = requestBody.content?.["multipart/form-data"]?.schema;
-  if (form) {
-    return buildExampleFromSchema(form);
-  }
-  return undefined;
-}
-
-function buildResponseExample(operation: OperationObject) {
-  const response = operation.responses?.["200"];
-  if (!response || isReferenceObject(response)) {
-    return undefined;
-  }
-  const json = response.content?.["application/json"]?.schema;
-  if (json) {
-    return buildExampleFromSchema(json);
-  }
-  return undefined;
-}
-
-function isReferenceObject<T extends object>(value: T | ReferenceObject): value is ReferenceObject {
-  return Boolean(value && typeof value === "object" && "$ref" in value);
-}
-
-function buildExampleFromSchema(schema?: SchemaObject | ReferenceObject): unknown {
-  if (!schema) return undefined;
-  if (isReferenceObject(schema)) {
-    const ref = schema.$ref;
-    const key = ref.split("/").pop();
-    const resolved = key
-      ? ((openApiDocument.components as ComponentsObject | undefined)?.schemas?.[key] as SchemaObject | ReferenceObject | undefined)
-      : undefined;
-    if (resolved && !isReferenceObject(resolved)) {
-      return buildExampleFromSchema(resolved);
-    }
-    return undefined;
-  }
-  if (schema.example !== undefined) {
-    return schema.example;
-  }
-  if (schema.default !== undefined) {
-    return schema.default;
-  }
-  if (schema.enum && schema.enum.length > 0) {
-    return schema.enum[0];
-  }
-  const type = Array.isArray(schema.type) ? schema.type[0] : schema.type;
-  if (!type) {
-    const composed = schema.anyOf?.[0] ?? schema.oneOf?.[0] ?? schema.allOf?.[0];
-    return composed ? buildExampleFromSchema(composed) : undefined;
-  }
-  switch (type) {
-    case "object": {
-      const result: Record<string, unknown> = {};
-      for (const [key, value] of Object.entries(schema.properties ?? {})) {
-        result[key] = buildExampleFromSchema(value);
-      }
-      return result;
-    }
-    case "array": {
-      const item = buildExampleFromSchema(schema.items ?? {});
-      return item === undefined ? [] : [item];
-    }
-    case "boolean":
-      return true;
-    case "number":
-    case "integer":
-      return 1;
-    case "string":
-    default:
-      return "";
-  }
-}
-
-function formatJson(value: unknown) {
-  if (value === undefined) return "";
-  return JSON.stringify(value, null, 2);
-}
-
-function methodBadge(method: string) {
-  const upper = method.toUpperCase();
-  const palette: Record<string, string> = {
-    GET: "bg-emerald-500/10 text-emerald-600 border-emerald-500/40",
-    POST: "bg-blue-500/10 text-blue-600 border-blue-500/40",
-    PUT: "bg-orange-500/10 text-orange-600 border-orange-500/40",
-    PATCH: "bg-amber-500/10 text-amber-700 border-amber-500/40",
-    DELETE: "bg-rose-500/10 text-rose-600 border-rose-500/40",
-  };
-  const classes = palette[upper] ?? "bg-muted text-muted-foreground border-border";
-  return <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${classes}`}>{upper}</span>;
+function Operation({ path, method, operation }: ReturnType<typeof operationsOf>[number]) {
+  const { operationId, summary, description, parameters = [], requestBody, responses } = operation;
+  const [success, ...others] = Object.entries(responses);
+  const [type, answer] = contentOf(success[1]) ?? [];
+  const body = contentOf(requestBody)?.[1];
+  const label = access(operation);
+  return (
+    <article id={operationId} className="scroll-mt-28 space-y-4 border-t border-border pt-8">
+      <header className="space-y-2">
+        <p className="flex flex-wrap items-center gap-3">
+          <Badge variant={METHODS[method]}>{method.toUpperCase()}</Badge>
+          <code className="break-all font-mono text-sm">{path}</code>
+          {label ? <Badge>{label}</Badge> : null}
+        </p>
+        <h3 className="text-lg font-semibold">{summary}</h3>
+        {description ? (
+          <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+            <Text>{description}</Text>
+          </p>
+        ) : null}
+      </header>
+      {parameters.length > 0 ? (
+        <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">
+          {(parameters as ReadonlyArray<{ name: string; in: string; required: boolean; description?: string; schema: { default?: unknown } }>).map((parameter) => (
+            <div key={`${parameter.in}-${parameter.name}`} className="contents">
+              <dt>
+                <code className="font-mono">{parameter.name}</code> <span className="text-xs text-muted-foreground">{parameter.in}</span>
+              </dt>
+              <dd className="text-muted-foreground">
+                <code className="font-mono text-xs">{shapeOf(parameter.schema)}</code>
+                {parameter.required ? ", required" : parameter.schema.default ? `, ${JSON.stringify(parameter.schema.default)} when it is missing` : ""}
+                {parameter.description ? `. ${parameter.description}` : ""}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      {body ? <Shape title="Send" schema={body.schema} /> : null}
+      {answer ? <Shape title={`Answer ${success[0]}, ${type}`} schema={answer.schema} /> : null}
+      {others.length > 0 ? <p className="text-sm text-muted-foreground">Other answers: {others.map(([status]) => status).join(", ")}</p> : null}
+    </article>
+  );
 }
 
 export function ApiDocsContent() {
-  const operations = getOperationsByCategory();
-
   return (
-    <div className="space-y-16">
-      {categories.map((category) => {
-        const entries = operations[category.id];
-        if (!entries || entries.length === 0) {
-          return null;
-        }
-        return (
-          <section key={category.id} id={category.id.toLowerCase()} className="scroll-mt-32 space-y-6">
-            <header className="space-y-2">
-              <h2 className="text-xl font-semibold text-foreground">{category.title}</h2>
-              <p className="text-sm text-muted-foreground">
-                {describeCategory(category.id)}
-              </p>
-            </header>
-            <div className="space-y-8">
-              {entries.map((operation) => (
-                <article key={operation.id} className="rounded-2xl border border-border/60 bg-background/80 p-6 shadow-sm">
-                  <div className="flex flex-wrap items-center gap-3">
-                    {methodBadge(operation.method)}
-                    <code className="rounded-md bg-muted px-2 py-1 text-xs font-medium text-foreground/90">{operation.path}</code>
-                    {operation.requiresAuth ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-1 text-[11px] font-medium text-amber-700">
-                        <span aria-hidden>🔒</span> Auth required
-                      </span>
-                    ) : null}
-                  </div>
-                  <h3 className="mt-4 text-lg font-semibold text-foreground">{operation.summary}</h3>
-                  {operation.description ? (
-                    <p className="mt-2 text-sm text-muted-foreground">{operation.description}</p>
-                  ) : null}
-
-                  {operation.requestExample !== undefined ? (
-                    <div className="mt-4 space-y-2">
-                      <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Request example</p>
-                      <pre className="rounded-lg border border-border/60 bg-muted/40 p-4 text-xs text-left text-foreground">
-                        <code>{formatJson(operation.requestExample)}</code>
-                      </pre>
-                    </div>
-                  ) : null}
-
-                  {operation.responseExample !== undefined ? (
-                    <div className="mt-4 space-y-2">
-                      <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Response example</p>
-                      <pre className="rounded-lg border border-border/60 bg-muted/40 p-4 text-xs text-left text-foreground">
-                        <code>{formatJson(operation.responseExample)}</code>
-                      </pre>
-                    </div>
-                  ) : null}
-                </article>
-              ))}
+    <div className="min-w-0 space-y-20">
+      {tags.map(({ name, description }) => (
+        <section key={name} id={name.toLowerCase()} className="scroll-mt-28 space-y-8">
+          <header className="space-y-2">
+            <h2 className="text-2xl font-semibold tracking-tight">{name}</h2>
+            <p className="max-w-2xl text-muted-foreground">{description}</p>
+          </header>
+          {operationsOf(name).map((entry) => (
+            <Operation key={entry.operation.operationId} {...entry} />
+          ))}
+        </section>
+      ))}
+      <section id="shapes" className="scroll-mt-28 space-y-8">
+        <h2 className="text-2xl font-semibold tracking-tight">Shapes</h2>
+        {Object.entries(components.schemas).map(([name, schema]) => (
+          <Shape key={name} title={name} schema={schema} />
+        ))}
+      </section>
+      <section id="errors" className="scroll-mt-28 space-y-6">
+        <h2 className="text-2xl font-semibold tracking-tight">Errors</h2>
+        <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[max-content_1fr]">
+          {ERRORS.map(([status, text]) => (
+            <div key={status} className="contents">
+              <dt className="font-mono">{status}</dt>
+              <dd className="text-muted-foreground">
+                <Text>{text}</Text>
+              </dd>
             </div>
-          </section>
-        );
-      })}
+          ))}
+        </dl>
+      </section>
     </div>
   );
 }
 
-function describeCategory(id: (typeof categories)[number]["id"]) {
-  switch (id) {
-    case "Auth":
-      return "Handle session management for secure administrative access.";
-    case "Content":
-      return "Serve published posts, pages, and machine-readable feeds for the Devlogia site.";
-    case "Analytics":
-      return "Summarise content performance and engagement metrics (requires admin session).";
-    case "Uploads":
-      return "Upload media assets to Supabase Storage (with a local stub fallback for development).";
-    default:
-      return "";
-  }
-}
-
 export function ApiDocsNavigation() {
+  const links = [...tags.map(({ name }) => name), "Shapes", "Errors"];
   return (
-    <nav aria-label="API categories" className="sticky top-28 space-y-3">
-      {categories.map((category) => (
-        <a
-          key={category.id}
-          href={`#${category.id.toLowerCase()}`}
-          className="block rounded-xl border border-border/60 bg-muted/40 px-4 py-2 text-sm font-medium text-muted-foreground transition hover:border-primary/60 hover:text-foreground"
-        >
-          {category.title}
-        </a>
-      ))}
+    <nav aria-label="API sections" className="lg:sticky lg:top-28 lg:self-start">
+      <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm lg:flex-col">
+        {links.map((name) => (
+          <li key={name}>
+            <a href={`#${name.toLowerCase()}`} className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+              {name}
+            </a>
+          </li>
+        ))}
+      </ul>
     </nav>
   );
 }
 
 export function ApiHero() {
-  const { info, servers } = openApiDocument;
   return (
-    <section className="rounded-3xl border border-border/60 bg-gradient-to-br from-primary/5 via-background to-background p-8 shadow-sm">
-      <p className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">{info.title}</p>
-      <h1 className="mt-3 text-3xl font-semibold text-foreground">Developer API Reference</h1>
-      <p className="mt-3 max-w-2xl text-sm text-muted-foreground">
-        {info.description}
+    <header className="max-w-2xl space-y-4">
+      <h1 className="text-4xl font-semibold tracking-tight">API</h1>
+      <p className="text-lg leading-8 text-muted-foreground">
+        <Text>{info.description}</Text>
       </p>
-      <div className="mt-6 flex flex-wrap gap-4 text-xs text-muted-foreground">
-        {servers?.map((server) => (
-          <Fragment key={server.url}>
-            <span className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-background px-3 py-1">
-              <span aria-hidden>🌐</span>
-              {server.url}
-            </span>
-          </Fragment>
-        ))}
-      </div>
-    </section>
+      <p className="text-sm">
+        Send a key as <code className="font-mono">Authorization: Bearer devlogia_sk_…</code>. Administrators create keys in the console. For tools there is an{" "}
+        <a href="/api/openapi.json" className="underline underline-offset-4">
+          OpenAPI file
+        </a>
+        .
+      </p>
+    </header>
   );
 }

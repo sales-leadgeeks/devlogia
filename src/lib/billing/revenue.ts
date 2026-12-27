@@ -1,187 +1,93 @@
+import type { OrderStatus, Prisma } from "@prisma/client";
+
+import { toDecimal } from "@/lib/billing/money";
+import { findPage } from "@/lib/pagination";
 import { prisma } from "@/lib/prisma";
-import { markdownToReportBuffer } from "@/lib/pdf";
 
-export type RevenueFilters = {
-  tenantId?: string | null;
-  from?: Date | null;
-  to?: Date | null;
-  limit?: number;
+export type RevenueFilter = { readonly tenantId?: string; readonly from?: Date; readonly to?: Date };
+
+export type RevenueTotals = {
+  readonly currency: string;
+  readonly orders: number;
+  readonly totalCents: number;
+  readonly taxCents: number;
+  readonly platformCents: number;
+  readonly authorCents: number;
+  readonly refundedOrders: number;
+  readonly refundedCents: number;
 };
 
-export type RevenueSummary = {
-  totals: {
-    grossCents: number;
-    taxCents: number;
-    platformCents: number;
-    authorCents: number;
-    tenantCents: number;
-    orders: number;
-  };
-  orders: Array<{
-    id: string;
-    tenantId: string;
-    productId: string;
-    productName: string;
-    type: string;
-    totalCents: number;
-    taxCents: number;
-    currency: string;
-    createdAt: Date;
-    status: string;
-    platformAmountCents: number;
-    authorAmountCents: number;
-    tenantAmountCents: number;
-    invoiceNumber: string | null;
-  }>;
-};
+const toWhere = ({ tenantId, from, to }: RevenueFilter): Prisma.OrderWhereInput => ({ tenantId, status: { not: "PENDING" }, createdAt: { gte: from, lte: to } });
 
-export async function getRevenueSummary(filters: RevenueFilters = {}): Promise<RevenueSummary> {
-  const where: Record<string, unknown> = {};
-  if (filters.tenantId) {
-    where.tenantId = filters.tenantId;
-  }
-  if (filters.from || filters.to) {
-    where.createdAt = {
-      ...(filters.from ? { gte: filters.from } : {}),
-      ...(filters.to ? { lte: filters.to } : {}),
-    };
-  }
+const orderSelect = {
+  id: true,
+  status: true,
+  totalCents: true,
+  taxCents: true,
+  invoiceNumber: true,
+  createdAt: true,
+  tenant: { select: { name: true } },
+  product: { select: { currency: true, plugin: { select: { name: true } } } },
+  revenueSplit: { select: { platformAmountCents: true, authorAmountCents: true, payout: { select: { status: true } } } },
+} satisfies Prisma.OrderSelect;
 
-  const orders = await prisma.order.findMany({
-    where,
-    include: { product: true, revenueSplit: true },
-    orderBy: { createdAt: "desc" },
-    take: filters.limit ?? 100,
+const toRow = ({ tenant, product, revenueSplit, createdAt, ...order }: Prisma.OrderGetPayload<{ select: typeof orderSelect }>) => ({
+  ...order,
+  buyer: tenant.name,
+  plugin: product.plugin?.name ?? "A plugin that no longer exists",
+  currency: product.currency,
+  platformCents: revenueSplit?.platformAmountCents ?? 0,
+  authorCents: revenueSplit?.authorAmountCents ?? 0,
+  /** Whether the author has their share. Null when there is no author to pay. */
+  isPaidOut: revenueSplit?.payout ? revenueSplit.payout.status === "PAID" : null,
+  createdAt: createdAt.toISOString(),
+});
+export type RevenueRow = ReturnType<typeof toRow>;
+
+/** Sums over every order, per currency: adding dollars and rupiah would mean nothing. */
+export async function revenueTotals(filter: RevenueFilter = {}): Promise<RevenueTotals[]> {
+  const currencies = await prisma.product.findMany({ where: { orders: { some: toWhere(filter) } }, distinct: ["currency"], select: { currency: true }, orderBy: { currency: "asc" } });
+  return Promise.all(
+    currencies.map(async ({ currency }) => {
+      const where = (status: OrderStatus) => ({ ...toWhere(filter), status, product: { currency } });
+      const [paid, refunded, shares] = await Promise.all([
+        prisma.order.aggregate({ where: where("PAID"), _count: { _all: true }, _sum: { totalCents: true, taxCents: true } }),
+        prisma.order.aggregate({ where: where("REFUNDED"), _count: { _all: true }, _sum: { totalCents: true } }),
+        prisma.revenueSplit.aggregate({ where: { order: where("PAID") }, _sum: { platformAmountCents: true, authorAmountCents: true } }),
+      ]);
+      return {
+        currency,
+        orders: paid._count._all,
+        totalCents: paid._sum.totalCents ?? 0,
+        taxCents: paid._sum.taxCents ?? 0,
+        platformCents: shares._sum.platformAmountCents ?? 0,
+        authorCents: shares._sum.authorAmountCents ?? 0,
+        refundedOrders: refunded._count._all,
+        refundedCents: refunded._sum.totalCents ?? 0,
+      };
+    }),
+  );
+}
+
+export async function listOrders(filter: RevenueFilter, page: { readonly cursor?: string; readonly limit: number }) {
+  const { items, nextCursor } = await findPage({
+    ...page,
+    sortBy: "createdAt",
+    find: ({ where, ...options }) => prisma.order.findMany({ ...options, where: { AND: [where, toWhere(filter)] }, select: orderSelect }),
   });
+  return { orders: items.map(toRow), nextCursor };
+}
 
-  let grossCents = 0;
-  let taxCents = 0;
-  let platformCents = 0;
-  let authorCents = 0;
-  let tenantCents = 0;
-
-  const mapped = orders.map((order) => {
-    const metadata = order.product?.metadata;
-    let productName = order.product?.id ?? order.productId;
-    if (metadata && typeof metadata === "object") {
-      const candidate = (metadata as Record<string, unknown>).name;
-      if (typeof candidate === "string" && candidate.trim().length > 0) {
-        productName = candidate;
-      }
+/** Every order as rows for a CSV file. */
+export async function* orderRows(filter: RevenueFilter): AsyncGenerator<Array<string | number>> {
+  yield ["order", "date", "status", "buyer", "plugin", "currency", "total", "tax", "platform", "author", "author paid", "invoice"];
+  let cursor: string | undefined;
+  do {
+    const { orders, nextCursor } = await listOrders(filter, { cursor, limit: 100 });
+    for (const order of orders) {
+      const { id, createdAt, status, buyer, plugin, currency, totalCents, taxCents, platformCents, authorCents, isPaidOut, invoiceNumber } = order;
+      yield [id, createdAt, status.toLowerCase(), buyer, plugin, currency, ...[totalCents, taxCents, platformCents, authorCents].map((cents) => toDecimal(cents, currency)), isPaidOut === null ? "" : isPaidOut ? "yes" : "no", invoiceNumber ?? ""];
     }
-
-    grossCents += order.totalCents;
-    taxCents += order.taxCents;
-    if (order.revenueSplit) {
-      platformCents += order.revenueSplit.platformAmountCents;
-      authorCents += order.revenueSplit.authorAmountCents;
-      tenantCents += order.revenueSplit.tenantAmountCents;
-    }
-
-    return {
-      id: order.id,
-      tenantId: order.tenantId,
-      productId: order.productId,
-      productName,
-      type: order.product?.type ?? "unknown",
-      totalCents: order.totalCents,
-      taxCents: order.taxCents,
-      currency: order.product?.currency ?? "usd",
-      createdAt: order.createdAt,
-      status: order.status,
-      platformAmountCents: order.revenueSplit?.platformAmountCents ?? 0,
-      authorAmountCents: order.revenueSplit?.authorAmountCents ?? 0,
-      tenantAmountCents: order.revenueSplit?.tenantAmountCents ?? 0,
-      invoiceNumber: order.invoiceNumber,
-    };
-  });
-
-  return {
-    totals: {
-      grossCents,
-      taxCents,
-      platformCents,
-      authorCents,
-      tenantCents,
-      orders: orders.length,
-    },
-    orders: mapped,
-  };
-}
-
-function toCurrency(amountCents: number) {
-  return (amountCents / 100).toFixed(2);
-}
-
-export function buildRevenueCsv(summary: RevenueSummary) {
-  const header = [
-    "order_id",
-    "tenant_id",
-    "product_id",
-    "product_name",
-    "type",
-    "total",
-    "tax",
-    "platform_share",
-    "author_share",
-    "tenant_share",
-    "currency",
-    "invoice",
-    "created_at",
-  ];
-
-  const rows = summary.orders.map((order) => [
-    order.id,
-    order.tenantId,
-    order.productId,
-    order.productName,
-    order.type,
-    toCurrency(order.totalCents),
-    toCurrency(order.taxCents),
-    toCurrency(order.platformAmountCents),
-    toCurrency(order.authorAmountCents),
-    toCurrency(order.tenantAmountCents),
-    order.currency,
-    order.invoiceNumber ?? "",
-    order.createdAt.toISOString(),
-  ]);
-
-  return [header, ...rows].map((row) => row.map((value) => `"${String(value).replace(/"/g, '""')}"`).join(",")).join("\n");
-}
-
-export function buildRevenueReport(summary: RevenueSummary, format: "csv" | "pdf" | "markdown" = "markdown") {
-  if (format === "csv") {
-    const csv = buildRevenueCsv(summary);
-    return { buffer: Buffer.from(csv, "utf8"), contentType: "text/csv" } as const;
-  }
-
-  const markdownLines = [
-    "# Devlogia Revenue Report",
-    "",
-    `Generated: ${new Date().toISOString()}`,
-    "",
-    `Total orders: ${summary.totals.orders}`,
-    `Gross merchandise volume: $${toCurrency(summary.totals.grossCents)}`,
-    `Platform share: $${toCurrency(summary.totals.platformCents)}`,
-    `Author share: $${toCurrency(summary.totals.authorCents)}`,
-    `Tenant share: $${toCurrency(summary.totals.tenantCents)}`,
-    "",
-    "| Order | Tenant | Product | Total | Platform | Author | Tenant | Created |",
-    "| --- | --- | --- | --- | --- | --- | --- | --- |",
-    ...summary.orders.map((order) =>
-      [
-        order.id,
-        order.tenantId,
-        order.productId,
-        `$${toCurrency(order.totalCents)}`,
-        `$${toCurrency(order.platformAmountCents)}`,
-        `$${toCurrency(order.authorAmountCents)}`,
-        `$${toCurrency(order.tenantAmountCents)}`,
-        order.createdAt.toISOString(),
-      ].join(" | "),
-    ),
-  ];
-
-  const markdown = markdownLines.join("\n");
-  return markdownToReportBuffer(markdown, format === "pdf" ? "pdf" : "markdown");
+    cursor = nextCursor ?? undefined;
+  } while (cursor);
 }

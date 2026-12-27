@@ -1,299 +1,176 @@
 import { z } from "zod";
-import {
-  OpenAPIRegistry,
-  OpenApiGeneratorV31,
-  extendZodWithOpenApi,
-  type RouteConfig,
-} from "@asteasolutions/zod-to-openapi";
 
-extendZodWithOpenApi(z);
+import type { RouteSpec } from "@/lib/api/handler";
+import { OPERATIONS, TAGS, type Operation } from "@/lib/openapi/operations";
+import { errorSchema } from "@/lib/openapi/schemas";
 
-const registry = new OpenAPIRegistry();
+type Json = Record<string, unknown>;
 
-registry.registerComponent("securitySchemes", "CookieAuth", {
-  type: "apiKey",
-  in: "cookie",
-  name: "next-auth.session-token",
-  description: "Session token issued by NextAuth. In browsers it is managed automatically after sign-in.",
-});
+export type OpenApiDocument = {
+  readonly openapi: string;
+  readonly info: { readonly title: string; readonly version: string; readonly description: string; readonly license: Json };
+  readonly servers?: ReadonlyArray<{ readonly url: string }>;
+  readonly tags: ReadonlyArray<{ readonly name: string; readonly description: string }>;
+  readonly paths: Readonly<Record<string, Readonly<Record<string, OpenApiOperation>>>>;
+  readonly components: { readonly schemas: Json; readonly securitySchemes: Json };
+};
 
-registry.registerComponent("securitySchemes", "ApiKeyAuth", {
-  type: "http",
-  scheme: "bearer",
-  bearerFormat: "devlogia_sk_...",
-  description: "Scoped API key issued from /admin/api-keys; send as Authorization: Bearer",
-});
+export type OpenApiOperation = {
+  readonly operationId: string;
+  readonly tags: readonly string[];
+  readonly summary: string;
+  readonly description?: string;
+  readonly security: ReadonlyArray<Readonly<Record<string, readonly string[]>>>;
+  readonly parameters?: readonly Json[];
+  readonly requestBody?: Json;
+  readonly responses: Readonly<Record<string, Json>>;
+};
 
-const SessionUserSchema = registry.register(
-  "SessionUser",
-  z
-    .object({
-      name: z.string().nullable().openapi({ example: "Amalia" }),
-      email: z.string().email().nullable().openapi({ example: "editor@devlogia.test" }),
-      image: z.string().url().nullable().optional(),
-      role: z.string().optional().openapi({ example: "admin" }),
-    })
-    .openapi({ description: "Authenticated user metadata." }),
-);
+const SECURITY_SCHEMES = {
+  apiKey: { type: "http", scheme: "bearer", description: "A key from the console under API keys. The header `X-Api-Key` works as well. It acts for the account that created it, within its scopes." },
+  session: { type: "apiKey", in: "cookie", name: "next-auth.session-token", description: "Somebody who is signed in to the console." },
+  cron: { type: "http", scheme: "bearer", description: "`CRON_SECRET`, or in the header `X-Cron-Secret`." },
+  metrics: { type: "http", scheme: "bearer", description: "`METRICS_API_KEY`, or in the header `X-Metrics-Key`." },
+};
 
-const SessionSchema = registry.register(
-  "Session",
-  z
-    .object({
-      user: SessionUserSchema.optional(),
-      expires: z.string().datetime().openapi({ example: "2026-07-23T12:19:12.720Z" }),
-    })
-    .openapi({ title: "NextAuth Session" }),
-);
+const ERRORS = {
+  400: "The request has a mistake. `issues` says where.",
+  401: "Who are you? The key, session or signature is missing or no longer valid.",
+  403: "This account or key may not do that.",
+  404: "It does not exist, or it is not public.",
+  409: "Somebody else changed it, or the step is not possible now.",
+  429: "Too many requests. `Retry-After` says how many seconds to wait.",
+  503: "Not available right now, or not set up on this site.",
+} as const;
 
-const PostSchema = registry.register(
-  "Post",
-  z
-    .object({
-      id: z.string().openapi({ example: "post_123" }),
-      title: z.string().openapi({ example: "Introducing Devlogia" }),
-      slug: z.string().openapi({ example: "introducing-devlogia" }),
-      summary: z.string().nullable().openapi({ example: "Learn how Devlogia keeps your content workflow nimble." }),
-      publishedAt: z.string().datetime().nullable(),
-      updatedAt: z.string().datetime(),
-      url: z.string().url(),
-    })
-    .openapi({ title: "PublicPost" }),
-);
-
-const PageSchema = registry.register(
-  "Page",
-  z
-    .object({
-      id: z.string().openapi({ example: "page_123" }),
-      title: z.string(),
-      slug: z.string().openapi({ example: "about" }),
-      published: z.boolean(),
-      updatedAt: z.string().datetime(),
-      url: z.string().url(),
-    })
-    .openapi({ title: "PublicPage" }),
-);
-
-const AnalyticsTrafficPoint = registry.register(
-  "TrafficPoint",
-  z
-    .object({
-      month: z.string().openapi({ example: "2024-06" }),
-      views: z.number().int().nonnegative().openapi({ example: 1200 }),
-    })
-    .openapi({ description: "Monthly view summary." }),
-);
-
-const AnalyticsResponse = registry.register(
-  "AnalyticsResponse",
-  z.object({
-    posts: z.object({
-      drafts: z.number().int().nonnegative(),
-      published: z.number().int().nonnegative(),
-      scheduled: z.number().int().nonnegative(),
-      views: z.number().int().nonnegative(),
-    }),
-    pages: z.object({ total: z.number().int().nonnegative(), published: z.number().int().nonnegative() }),
-    users: z.object({ total: z.number().int().nonnegative(), active: z.number().int().nonnegative(), inactive: z.number().int().nonnegative() }),
-    tags: z.object({
-      total: z.number().int().nonnegative(),
-      top: z
-        .array(
-          z.object({
-            tag: z.string(),
-            count: z.number().int().nonnegative(),
-          }),
-        )
-        .openapi({ description: "Top tags with usage frequency." }),
-    }),
-    traffic: z.object({
-      timeframe: z.string().openapi({ example: "6 months" }),
-      points: z.array(AnalyticsTrafficPoint),
-    }),
-    generatedAt: z.string().datetime(),
-  }),
-);
-
-const UploadFileSchema = registry.register(
-  "UploadFile",
-  z.object({
-    id: z.string().openapi({ example: "media_123" }),
-    url: z.string().url().openapi({ example: "https://cdn.devlogia.test/uploads/2024-04-01/header.png" }),
-    path: z.string().openapi({ example: "uploads/2024-04-01/header.png" }),
-    mimeType: z.string().openapi({ example: "image/png" }),
-    sizeBytes: z.number().openapi({ example: 24576 }),
-    checksum: z.string().length(64).openapi({ example: "0f343b0931126a20f133d67c2b018a3b" }),
-    alt: z.string().openapi({ example: "Team photo" }),
-    createdAt: z.string().datetime(),
-  }),
-);
-
-const UploadResponseSchema = registry.register(
-  "UploadResponse",
-  z.object({
-    success: z.boolean(),
-    provider: z.enum(["supabase", "stub"]),
-    files: z.array(UploadFileSchema),
-  }),
-);
-
-const ErrorResponse = registry.register(
-  "ErrorResponse",
-  z.object({
-    error: z.string().openapi({ example: "Unauthorized" }),
-  }),
-);
-
-const cacheHeadersDescription =
-  "Responses include `Cache-Control: public, s-maxage=60, stale-while-revalidate=300` to keep content fresh while allowing CDN reuse.";
-
-function registerPath(route: RouteConfig) {
-  registry.registerPath(route);
+/** Turns `#/$defs/Post` into a reference to the shared schemas, and collects those. */
+function toSchema(schema: z.ZodType, io: "input" | "output", shared: Json): Json {
+  const { $defs = {}, ...json } = z.toJSONSchema(schema, { io, unrepresentable: "any" }) as Json & { $defs?: Json };
+  delete json.$schema;
+  const link = (value: unknown): unknown => {
+    if (Array.isArray(value)) {
+      return value.map(link);
+    }
+    if (typeof value !== "object" || value === null) {
+      return value;
+    }
+    return Object.fromEntries(
+      Object.entries(value).flatMap(([name, entry]) => {
+        // The limits of safe integers say nothing about the API. The names are in the references.
+        if (name === "id" || (name === "maximum" && entry === Number.MAX_SAFE_INTEGER) || (name === "minimum" && entry === Number.MIN_SAFE_INTEGER)) {
+          return typeof entry === "string" || typeof entry === "number" ? [] : [[name, link(entry)]];
+        }
+        return [[name, name === "$ref" && typeof entry === "string" ? entry.replace("#/$defs/", "#/components/schemas/") : link(entry)]];
+      }),
+    );
+  };
+  for (const [name, definition] of Object.entries($defs)) {
+    shared[name] = link(definition);
+  }
+  if (typeof (json as { id?: string }).id === "string") {
+    const { id } = json as { id: string };
+    shared[id] = link(json);
+    return { $ref: `#/components/schemas/${id}` };
+  }
+  return link(json) as Json;
 }
 
-registerPath({
-  method: "get",
-  path: "/api/auth/session",
-  tags: ["Auth"],
-  summary: "Read the active session",
-  responses: {
-    200: {
-      description: "Current NextAuth session for the authenticated user.",
-      content: { "application/json": { schema: SessionSchema } },
-    },
-    401: { description: "No active session.", content: { "application/json": { schema: ErrorResponse } } },
-  },
-});
+function parametersOf({ path }: Operation, spec: RouteSpec | undefined, shared: Json) {
+  const inPath = [...path.matchAll(/\{(\w+)\}/g)].map(([, name]) => ({ name, in: "path", required: true, schema: { type: "string" } }));
+  if (!spec?.query) {
+    return inPath;
+  }
+  const { properties = {}, required = [] } = toSchema(spec.query, "input", shared) as { properties?: Record<string, Json>; required?: string[] };
+  const inQuery = Object.entries(properties).map(([name, { description, ...schema }]) => ({
+    name,
+    in: "query",
+    required: required.includes(name),
+    ...(description ? { description } : {}),
+    // Numbers are written as text in an address, so the schema says nothing about their type.
+    schema: Object.keys(schema).some((key) => key === "type" || key === "enum" || key === "anyOf") ? schema : { type: "string", ...schema },
+  }));
+  return [...inPath, ...inQuery];
+}
 
-registerPath({
-  method: "get",
-  path: "/api/posts",
-  tags: ["Content"],
-  summary: "List published posts",
-  description: cacheHeadersDescription,
-  responses: {
-    200: {
-      description: "Published posts ordered by publish date.",
-      content: { "application/json": { schema: z.object({ posts: z.array(PostSchema) }) } },
-    },
-  },
-});
+function securityOf({ security }: Operation, spec: RouteSpec | undefined) {
+  if (security === "cron" || security === "metrics") {
+    return [{ [security]: [] }];
+  }
+  const key = spec?.apiKeyScope ? [{ apiKey: [spec.apiKeyScope] }] : [];
+  if (!spec || spec.access === "public" || spec.access === "optional") {
+    // An empty entry means that it also works without.
+    return key.length > 0 ? [{}, ...key] : [];
+  }
+  return [...key, { session: [] }];
+}
 
-registerPath({
-  method: "get",
-  path: "/api/pages",
-  tags: ["Content"],
-  summary: "List site pages",
-  description: cacheHeadersDescription,
-  responses: {
-    200: {
-      description: "All CMS pages with visibility flags.",
-      content: { "application/json": { schema: z.object({ pages: z.array(PageSchema) }) } },
-    },
-  },
-});
+function errorsOf(operation: Operation, spec: RouteSpec | undefined) {
+  const isClosed = spec && spec.access !== "public" && spec.access !== "optional";
+  const statuses: Array<keyof typeof ERRORS> = [];
+  if (spec?.body || spec?.query || operation.body) statuses.push(400);
+  if (isClosed || operation.security || spec?.apiKeyScope) statuses.push(401);
+  if (isClosed || spec?.apiKeyScope) statuses.push(403);
+  if (operation.path.includes("{")) statuses.push(404);
+  if (operation.method === "PATCH" || operation.path.endsWith("/replay")) statuses.push(409);
+  if (spec?.rateLimit || operation.tag === "AI") statuses.push(429);
+  if (operation.method !== "GET" || operation.tag === "Operations") statuses.push(503);
+  return statuses;
+}
 
-registerPath({
-  method: "get",
-  path: "/api/rss",
-  tags: ["Content"],
-  summary: "RSS feed",
-  responses: {
-    200: {
-      description: "RSS 2.0 XML feed.",
-      content: { "application/rss+xml": { schema: z.string() } },
-    },
-  },
-});
+const operationId = ({ method, path }: Operation) =>
+  `${method.toLowerCase()}${path
+    .replace(/^\/api/, "")
+    .split(/[/{}.\-_]+/)
+    .filter(Boolean)
+    .map((word) => word[0].toUpperCase() + word.slice(1))
+    .join("")}`;
 
-registerPath({
-  method: "get",
-  path: "/api/sitemap",
-  tags: ["Content"],
-  summary: "XML sitemap",
-  responses: {
-    200: {
-      description: "Sitemap XML for search crawlers.",
-      content: { "application/xml": { schema: z.string() } },
+async function describe(operation: Operation, shared: Json): Promise<OpenApiOperation> {
+  const handler = (await operation.load?.())?.[operation.method];
+  const spec = handler && "spec" in handler ? handler.spec : undefined;
+  if (operation.load && !spec) {
+    throw new Error(`${operation.method} ${operation.path} is not made with route()`);
+  }
+  const { answer, answerType = "application/json", status = 200, tag, summary, description } = operation;
+  const content = typeof answer === "string" ? { [answer]: { schema: { type: "string" } } } : { [answerType]: { schema: toSchema(answer, "output", shared) } };
+  const body = operation.body ?? spec?.body;
+  const parameters = parametersOf(operation, spec, shared);
+  const scope = spec?.apiKeyScope ? `With an API key: scope \`${spec.apiKeyScope}\`.` : "";
+  const text = [description, scope].filter(Boolean).join(" ");
+  const errors = Object.fromEntries(errorsOf(operation, spec).map((code) => [code, { description: ERRORS[code], content: { "application/json": { schema: toSchema(errorSchema, "output", shared) } } }]));
+  return {
+    operationId: operationId(operation),
+    tags: [tag],
+    summary,
+    ...(text ? { description: text } : {}),
+    security: securityOf(operation, spec),
+    ...(parameters.length > 0 ? { parameters } : {}),
+    ...(body ? { requestBody: { required: true, content: { "application/json": { schema: toSchema(body, "input", shared) } } } } : {}),
+    responses: {
+      [status]: { description: "It worked.", content },
+      ...(operation.path.endsWith("/comments") && operation.method === "POST" ? { 202: { description: "The comment waits for approval.", content } } : {}),
+      ...errors,
     },
-  },
-});
+  };
+}
 
-registerPath({
-  method: "get",
-  path: "/api/analytics",
-  tags: ["Analytics"],
-  summary: "Content analytics overview",
-  security: [{ CookieAuth: [] }],
-  responses: {
-    200: {
-      description: "Aggregated metrics for authenticated admins.",
-      content: { "application/json": { schema: AnalyticsResponse } },
+/** The whole description. Runs while generating (scripts/utils/generate-openapi.ts), because it loads every route. */
+export async function buildOpenApiDocument(): Promise<OpenApiDocument> {
+  const shared: Json = {};
+  const paths: Record<string, Record<string, OpenApiOperation>> = {};
+  for (const operation of OPERATIONS) {
+    (paths[operation.path] ??= {})[operation.method.toLowerCase()] = await describe(operation, shared);
+  }
+  return {
+    openapi: "3.1.0",
+    info: {
+      title: "Devlogia API",
+      version: "2.0.0",
+      description: "Read and write articles, use the AI tools, read the statistics, and keep a site running. Errors have the same form everywhere. Lists are read page by page with `cursor`.",
+      license: { name: "MIT", identifier: "MIT" },
     },
-    401: { description: "Not authenticated", content: { "application/json": { schema: ErrorResponse } } },
-    403: { description: "Forbidden", content: { "application/json": { schema: ErrorResponse } } },
-  },
-});
-
-registerPath({
-  method: "post",
-  path: "/api/uploadthing",
-  tags: ["Uploads"],
-  summary: "Upload media to the configured storage provider",
-  security: [{ CookieAuth: [] }],
-  request: {
-    body: {
-      content: {
-        "multipart/form-data": {
-          schema: z.object({
-            file: z.string().openapi({ type: "string", format: "binary", description: "File contents" }),
-          }),
-        },
-      },
-    },
-  },
-  responses: {
-    200: {
-      description: "Upload succeeded (returns stub provider when Supabase Storage isn't configured).",
-      content: { "application/json": { schema: UploadResponseSchema } },
-    },
-    400: { description: "Bad request", content: { "application/json": { schema: ErrorResponse } } },
-    401: { description: "Unauthorized", content: { "application/json": { schema: ErrorResponse } } },
-  },
-});
-
-registerPath({
-  method: "get",
-  path: "/api/openapi.json",
-  tags: ["Auth"],
-  summary: "Download the OpenAPI schema",
-  responses: {
-    200: {
-      description: "OpenAPI 3.1 definition for Devlogia's public API.",
-      content: { "application/json": { schema: z.any() } },
-    },
-  },
-});
-
-const generator = new OpenApiGeneratorV31(registry.definitions);
-
-export const openApiDocument = generator.generateDocument({
-  openapi: "3.1.0",
-  info: {
-    title: "Devlogia Public API",
-    version: "1.0.0",
-    description:
-      "OpenAPI definition covering the public content and analytics endpoints exposed by Devlogia. Authentication is handled via NextAuth session cookies.",
-    contact: {
-      name: "Devlogia Engineering",
-      url: "https://devlogia.test",
-      email: "engineering@devlogia.test",
-    },
-  },
-  servers: [
-    { url: "https://devlogia.test", description: "Production" },
-    { url: "http://localhost:3001", description: "Local development" },
-  ],
-  security: [{ CookieAuth: [] }],
-});
+    tags: Object.entries(TAGS).map(([name, description]) => ({ name, description })),
+    paths,
+    components: { schemas: Object.fromEntries(Object.entries(shared).sort(([a], [b]) => a.localeCompare(b))), securitySchemes: SECURITY_SCHEMES },
+  };
+}

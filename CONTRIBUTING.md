@@ -1,72 +1,52 @@
-# Contributing to Devlogia
+# Contributing
 
-Thanks for helping improve Devlogia! This guide outlines the expectations for contributors and the quickest path to a green PR.
+Thank you for helping. Small pull requests with one purpose are the easiest to review. For something big, open an issue first.
 
-## 🧭 Project workflow
+## Start
 
-1. **Install dependencies**
-   ```bash
-   pnpm install
-   ```
-2. **Copy environment defaults and create the local database** (SQLite, no Docker)
-   ```bash
-   cp .env.example .env
-   # set DATABASE_URL="file:./dev.db" in .env
-   pnpm db:local
-   ```
-   Prisma blocks the forced reset inside `pnpm db:local` when an AI agent runs it, so run this step yourself. Prefer MySQL? Keep the `mysql://` URL and run `pnpm db:up && pnpm db:reset` instead (requires Docker).
-3. **Start the dev server**
-   ```bash
-   pnpm dev:local   # or `pnpm dev` on the MySQL path
-   ```
+You need Node.js 22 or 24, pnpm 9 (`corepack enable`) and Docker for MySQL. The [README](README.md#try-it) has the steps, also for working without Docker.
 
-See the root [README](README.md#quick-start) for how the SQLite flow works and its parity caveats.
+`pnpm db:fresh` makes a new database whenever you want a clean one. It never deletes anything, so coding agents may run it. Prisma does not let them run `pnpm db:reset` and `pnpm db:local`, which empty a database: a person has to do that.
 
-Admin credentials are seeded automatically (e.g. `owner@devlogia.test` / `owner123`).
+## How things are done here
 
-## 🌿 Branching & commits
+- **API routes** are made with `route()` from `src/lib/api/handler.ts`. Declare who may call it, its schemas and its limit there, not in the body. Then run `pnpm openapi:generate`; a test tells you if a route is neither described nor listed as internal.
+- **Permissions** come from `src/lib/rbac.ts`. Never compare role names. See [Adding an action](docs/AUTHORIZATION.md#adding-an-action).
+- **Content** changes only through `src/lib/cms`. That is where versions, the audit log, webhooks and conflicts are handled.
+- **The database**: add a migration with `pnpm prisma migrate dev`, never change one that exists, and only add. Dropping or renaming takes two releases. `node scripts/database/verify-migrations.mjs` must pass.
+- **Environment variables**: read them where they are used, add them to `src/lib/env.ts` if their value has a form, and explain them in the `.env` templates. `pnpm env:check` compares.
+- **Text for readers** is in `src/i18n/messages`, in every language. The console is in English.
+- **The interface** uses the components in `src/components/ui`. Look at your change at 390 and 1440 pixels, in light and dark, and once with the keyboard alone.
+- Say in a comment why something is the way it is, not what the next line does.
 
-- Use the provided feature branches when possible (`feature/ux-polish`, `feature/api-docs`, `feature/perf-improve`, `feature/devx`).
-- Keep commits focused; reference user stories or issues in the message body when relevant.
-
-## ✅ Pre-PR checklist
-
-Run the same commands that GitHub Actions executes:
+## Before a pull request
 
 ```bash
 pnpm lint
+```
+
+```bash
 pnpm typecheck
+```
+
+```bash
 pnpm test
+```
+
+```bash
 pnpm build
 ```
 
-If you added or changed a route that external clients use, register it in `src/lib/openapi/document.ts` (the spec is a curated subset, not generated from every route handler), then regenerate the OpenAPI bundle and commit it:
-
 ```bash
-pnpm openapi:generate
+pnpm test:e2e
 ```
 
-For major UI updates, capture a screenshot and attach it to the PR.
+- `pnpm test:unit` needs no database. `pnpm test:integration` creates one of its own on the MySQL server of your `.env`.
+- `pnpm test:e2e` starts the site by itself. The database needs the example content.
+- A fix comes with a test that fails without it.
+- Changes of the interface come with pictures in the pull request.
+- CI runs all of this on MySQL 8, and also checks packages, secrets, migrations, a backup, the Docker image and Lighthouse.
 
-## 🧪 Testing tips
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org), for example `fix(editor): keep the text when saving fails`.
 
-- `pnpm test` executes the Vitest suite with coverage. Its `pretest` hook regenerates the MySQL Prisma client; use `pnpm test:local` to run Vitest against the SQLite client, and rerun `pnpm db:local` before `pnpm dev:local` after a plain `pnpm test`.
-- `pnpm test:e2e` runs the Playwright specs. You do not need a separate dev server: `playwright.config.ts` starts one automatically (`next dev` locally, `pnpm start` in CI). The prerequisite is a seeded database:
-  - SQLite: `pnpm db:local`, then `pnpm test:e2e:local`.
-  - MySQL: `pnpm db:up && pnpm db:reset && pnpm test:e2e`.
-- CI runs against MySQL 8 and is the authoritative gate; a green local SQLite run does not guarantee a green CI run.
-- `pnpm analyze` builds the Next.js bundle with the analyzer enabled — helpful when working on performance issues.
-
-## 🗄️ Database utilities
-
-- `pnpm db:local` regenerates the SQLite schema and client, resets `prisma/sqlite/dev.db`, and seeds it.
-- `pnpm db:reset` drops, migrates, and re-seeds the configured database (for a `file:` URL it uses `prisma db push --force-reset` instead of migrations). Use it whenever you need a clean slate.
-- `pnpm db:up` / `pnpm db:down` manage the optional Docker Compose MySQL 8 stack.
-
-## 📦 OpenAPI outputs
-
-- `openapi.yaml` is a serialized snapshot of the curated document in `src/lib/openapi/document.ts`; `/api/openapi.json` and `/api/docs/openapi.json` both serve that same document, and CI uploads `openapi.yaml` to SwaggerHub.
-- The spec covers only the routes registered in `document.ts` (see [README → OpenAPI and SDK](README.md#openapi-and-sdk)). Regenerate with `pnpm openapi:generate` after changing it; `pnpm openapi:validate` checks validity, not coverage.
-- Permission changes must update [docs/AUTHORIZATION.md](docs/AUTHORIZATION.md) alongside `src/lib/rbac.ts`.
-
-Happy shipping! 🚀
+Found a security problem? Do not open an issue, see [Security](SECURITY.md).

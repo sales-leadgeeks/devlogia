@@ -1,6 +1,6 @@
-import { PrismaClient } from "@prisma/client";
-
-const prisma = new PrismaClient();
+// The app client decrypts the excerpts.
+import { csvLine } from "../../src/lib/csv";
+import { prisma } from "../../src/lib/prisma";
 
 type Options = {
   from?: string;
@@ -45,23 +45,11 @@ async function main() {
   });
 
   if (format === "csv") {
-    const header = ["id", "userId", "postId", "task", "model", "provider", "tokens", "moderated", "createdAt", "promptHash", "promptExcerpt"].join(",");
-    const rows = audits.map((item) =>
-      [
-        item.id,
-        item.userId ?? "",
-        item.postId ?? "",
-        item.task,
-        item.model,
-        item.provider,
-        item.tokens,
-        item.moderated ? "true" : "false",
-        item.createdAt.toISOString(),
-        item.promptHash,
-        JSON.stringify(item.promptExcerpt ?? ""),
-      ].join(","),
-    );
-    console.log([header, ...rows].join("\n"));
+    const columns = ["id", "userId", "postId", "task", "model", "provider", "tokens", "moderated", "createdAt", "promptHash", "promptExcerpt"] as const;
+    process.stdout.write(csvLine(columns));
+    for (const audit of audits) {
+      process.stdout.write(csvLine(columns.map((column) => audit[column])));
+    }
   } else {
     console.log(JSON.stringify(audits, null, 2));
   }

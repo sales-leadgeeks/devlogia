@@ -1,32 +1,30 @@
 "use client";
 
-import { useId } from "react";
+import { useTranslator } from "@/i18n/client";
 
 import { useTheme } from "./theme-provider";
 
+/** Takes the color of the text around it, so it works on light and on dark surfaces. */
 export function ThemeToggle() {
   const { theme, toggleTheme } = useTheme();
-  const labelId = useId();
+  const t = useTranslator();
+  const isDark = theme === "dark";
 
   return (
     <button
       type="button"
-      aria-labelledby={labelId}
-      aria-pressed={theme === "dark"}
+      aria-pressed={isDark}
       onClick={toggleTheme}
-      className="group inline-flex items-center gap-2 rounded-full border border-border bg-muted/60 px-3 py-1.5 text-xs font-medium text-muted-foreground transition hover:border-foreground/60 hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      className="inline-flex h-8 w-fit shrink-0 items-center whitespace-nowrap gap-2 rounded-full border border-current/30 px-3 text-xs font-medium transition hover:border-current/70"
     >
-      <span aria-hidden className="relative block h-4 w-4">
-        <span
-          className="absolute inset-0 rounded-full border border-border bg-background transition group-hover:border-primary"
-        />
-        <span
-          className="absolute inset-1 rounded-full bg-gradient-to-br from-primary/90 via-primary/70 to-primary/40 opacity-0 transition group-hover:opacity-100"
-        />
-      </span>
-      <span id={labelId} className="uppercase tracking-wide">
-        {theme === "dark" ? "Dark" : "Light"} mode
-      </span>
+      <svg aria-hidden="true" viewBox="0 0 16 16" className="size-3.5 fill-current">
+        {isDark ? (
+          <path d="M6.2 1.6a6.5 6.5 0 1 0 8.2 8.2A5.5 5.5 0 0 1 6.2 1.6z" />
+        ) : (
+          <path d="M8 4.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM7.4 0h1.2v2.6H7.4zm0 13.4h1.2V16H7.4zM0 7.4h2.6v1.2H0zm13.4 0H16v1.2h-2.6zM2 2.9l.9-.9 1.8 1.9-.8.8zm9.3 9.2.8-.8 1.9 1.8-.9.9zM13.1 2l.9.9-1.9 1.8-.8-.8zM3.9 11.3l.8.8L2.9 14l-.9-.9z" />
+        )}
+      </svg>
+      {t(isDark ? "theme.dark" : "theme.light")}
     </button>
   );
 }

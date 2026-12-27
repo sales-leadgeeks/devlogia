@@ -1,130 +1,50 @@
-import { performance } from "node:perf_hooks";
-
+import { publiclyVisible } from "@/lib/cms/visibility";
+import { canPublish, federationConfig } from "@/lib/federation/config";
 import { prisma } from "@/lib/prisma";
-import { tenantConfig } from "@/lib/tenant";
+import { siteConfig } from "@/lib/seo";
 
-export type FederationItem = {
-  postId: string;
-  slug: string;
-  title: string;
-  summary: string | null;
-  tags: string[];
-  embedding: unknown;
-  updatedAt: string;
-};
+const MAX_ITEMS = 100;
+const TIMEOUT_MS = 15_000;
 
-export type FederationPayload = {
-  tenant: {
-    slug: string;
-    plan: string;
-    mode: string;
-  };
-  generatedAt: string;
-  items: FederationItem[];
-};
-
-export type PublishOptions = {
-  limit?: number;
-  tenantSlug?: string;
-  push?: boolean;
-  fetchImpl?: typeof fetch;
-};
-
-function resolveFederationConfig() {
-  const indexUrl = (process.env.FEDERATION_INDEX_URL ?? tenantConfig.federation.indexUrl ?? "").trim();
-  const apiKey = (process.env.FEDERATION_API_KEY ?? tenantConfig.federation.apiKey ?? "").trim();
-
-  return {
-    indexUrl: indexUrl.length > 0 ? indexUrl : null,
-    apiKey: apiKey.length > 0 ? apiKey : null,
-  } as const;
-}
-
-export async function buildFederationPayload(options: PublishOptions = {}): Promise<FederationPayload> {
+/** What the index gets. Only articles that everybody can read anyway. */
+export async function buildFederationPayload(site: string, limit = MAX_ITEMS) {
   const posts = await prisma.post.findMany({
+    where: publiclyVisible(),
     orderBy: { updatedAt: "desc" },
-    take: Number.isFinite(options.limit) && options.limit ? Math.max(options.limit, 1) : 25,
-    include: {
-      tags: { include: { tag: true } },
-      embedding: true,
-      federationIndex: true,
-    },
+    take: Math.min(Math.max(limit, 1), MAX_ITEMS),
+    select: { id: true, slug: true, title: true, summary: true, locale: true, updatedAt: true, tags: { select: { tag: { select: { slug: true } } } } },
   });
-
   return {
-    tenant: {
-      slug: options.tenantSlug ?? process.env.TENANT_SLUG ?? "default",
-      plan: tenantConfig.defaultPlan,
-      mode: tenantConfig.mode,
-    },
+    tenant: { slug: site, url: siteConfig.url },
     generatedAt: new Date().toISOString(),
-    items: posts.map((post) => ({
-      postId: post.id,
-      slug: post.slug,
-      title: post.title,
-      summary: post.summary ?? null,
-      tags: post.tags.map((entry) => entry.tag.slug),
-      embedding: post.embedding?.vector ?? null,
-      updatedAt: post.updatedAt.toISOString(),
+    items: posts.map(({ id, slug, title, summary, locale, updatedAt, tags }) => ({
+      postId: id,
+      slug,
+      url: `${siteConfig.url}/blog/${slug}`,
+      title,
+      summary,
+      language: locale,
+      tags: tags.map(({ tag }) => tag.slug),
+      updatedAt: updatedAt.toISOString(),
     })),
   };
 }
 
-export async function publishFederationIndex(options: PublishOptions = {}) {
-  const start = performance.now();
-  const payload = await buildFederationPayload(options);
-
-  const federationConfig = resolveFederationConfig();
-
-  if (!options.push || !federationConfig.indexUrl || !federationConfig.apiKey) {
-    return {
-      status: "dry-run" as const,
-      payload,
-      durationMs: performance.now() - start,
-    };
+/** Sends the public articles to the index. Returns null when this site does not take part. */
+export async function publishFederationIndex(): Promise<{ sent: number } | null> {
+  const config = federationConfig();
+  if (!canPublish(config)) {
+    return null;
   }
-
-  const fetcher = options.fetchImpl ?? fetch;
-  const endpoint = `${federationConfig.indexUrl.replace(/\/$/, "")}/ingest`;
-  const response = await fetcher(endpoint, {
+  const payload = await buildFederationPayload(config.site);
+  const response = await fetch(`${config.indexUrl}/ingest`, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${federationConfig.apiKey}`,
-    },
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${config.apiKey}` },
     body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
   });
-
   if (!response.ok) {
-    const detail = await response.text().catch(() => "");
-    throw new Error(`Federation publish failed with ${response.status} ${response.statusText}: ${detail}`);
+    throw new Error(`The federation index answered ${response.status}`);
   }
-
-  return {
-    status: "published" as const,
-    payload,
-    durationMs: performance.now() - start,
-  };
-}
-
-export function scheduleFederationPublishing(options: PublishOptions & { intervalMinutes?: number } = {}) {
-  const intervalMinutes = options.intervalMinutes ?? 30;
-  const intervalMs = Math.max(intervalMinutes, 1) * 60_000;
-
-  const execute = async () => {
-    const startedAt = new Date();
-    try {
-      const result = await publishFederationIndex({ ...options, push: true });
-      console.info(
-        `[federation] ${startedAt.toISOString()} published ${result.payload.items.length} items in ${result.durationMs.toFixed(
-          1,
-        )}ms`,
-      );
-    } catch (error) {
-      console.error(`[federation] ${startedAt.toISOString()} publish failed`, error);
-    }
-  };
-
-  void execute();
-  return setInterval(execute, intervalMs);
+  return { sent: payload.items.length };
 }
