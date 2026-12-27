@@ -1,3 +1,5 @@
+import "dotenv/config";
+
 import bcrypt from "bcrypt";
 import { PrismaClient, PostStatus, RoleName } from "@prisma/client";
 

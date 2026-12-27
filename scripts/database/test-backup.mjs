@@ -19,8 +19,10 @@ import { PrismaClient } from "@prisma/client";
 
 import { backup, restore } from "./backup.mjs";
 import { createFreshDatabase } from "./db-fresh.mjs";
+import { loadEnvFileInto } from "./local-db.mjs";
 
 const { values: options } = parseArgs({ options: { container: { type: "string" } } });
+loadEnvFileInto(".env", process.env);
 const folder = await mkdtemp(path.join(tmpdir(), "devlogia-backup-"));
 const databases = [];
 let failures = 0;

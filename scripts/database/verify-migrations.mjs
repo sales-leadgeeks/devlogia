@@ -14,6 +14,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { loadEnvFileInto } from "./local-db.mjs";
+
 const repoRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "..",
@@ -355,6 +357,7 @@ async function main() {
     return;
   }
 
+  loadEnvFileInto(path.join(repoRoot, ".env"), process.env);
   const targets = resolveTargets(process.env.DATABASE_URL);
   log(
     `app database ${targets.dbName} (untouched); using ${targets.shadowDb} and ${targets.migDb}`,
