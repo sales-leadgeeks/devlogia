@@ -7,7 +7,7 @@ import { pageAdapter } from "@/lib/cms/pages";
 import { postAdapter } from "@/lib/cms/posts";
 import { originalHash } from "@/lib/cms/translations";
 import { fileKey, imageUrls, postPathOf, replaceImages } from "@/lib/import/links";
-import { FILE_PREFIX, type ImportedComment, type ImportEntry } from "@/lib/import/types";
+import { FILE_PREFIX, TAKEN_NOTE, type ImportedComment, type ImportEntry } from "@/lib/import/types";
 import { logger } from "@/lib/logger";
 import { countWords } from "@/lib/markdown/words";
 import { storeMedia } from "@/lib/media/store";
@@ -21,6 +21,8 @@ export const importOptionsSchema = z.object({
   /** Copies pictures from the old site. Pictures from an archive are always taken over. */
   copyImages: z.boolean().default(true),
   importComments: z.boolean().default(true),
+  /** For an export of this very site: leaves out what has the address of something else. */
+  skipTaken: z.boolean().default(false),
 });
 export type ImportOptions = z.infer<typeof importOptionsSchema>;
 
@@ -128,6 +130,9 @@ const findExisting = (tx: Tx | typeof prisma, { kind, importKey }: Pick<ImportIt
     ? tx.post.findUnique({ where: { importKey }, select: { id: true } })
     : tx.page.findUnique({ where: { importKey }, select: { id: true } });
 
+const findAtAddress = ({ kind, slug }: ImportEntry) =>
+  kind === "POST" ? prisma.post.findUnique({ where: { slug }, select: { id: true } }) : prisma.page.findUnique({ where: { slug }, select: { id: true } });
+
 type Saved = { readonly id: string; readonly slug: string };
 
 /** Creates the post or page. No webhooks and no newsletter: readers know these posts already. */
@@ -151,10 +156,13 @@ async function createEntry(tx: Tx, job: ImportJob, entry: ImportEntry, options: 
     return row;
   }
 
-  const { summary, coverUrl, seoTitle, seoDescription, tags, locale, series, translations = [] } = entry;
-  const content = { title, slug, contentMdx, summary, coverUrl, seoTitle, seoDescription, tags, locale, ...(series ? { series } : {}) };
+  const { summary, coverUrl, seoTitle, seoDescription, canonicalUrl, ogImageUrl, tags, locale, series, translations = [] } = entry;
+  const content = { title, slug, contentMdx, summary, coverUrl, seoTitle, seoDescription, canonicalUrl, ogImageUrl, tags, locale, ...(series ? { series } : {}) };
   const { id } = await postAdapter.create(tx, content, authorId);
   await tx.post.update({ where: { id }, data: columns });
+  if (series?.description) {
+    await tx.series.updateMany({ where: { posts: { some: { id } }, description: null }, data: { description: series.description.slice(0, 500) } });
+  }
   const row = await tx.post.findUniqueOrThrow({ where: { id }, include: { tags: { include: { tag: true } }, series: { select: { slug: true, title: true } } } });
   await postAdapter.snapshot(tx, row, job.userId, "manual");
   await tx.postTranslation.createMany({
@@ -188,15 +196,15 @@ async function findAuthor(job: ImportJob, email: string | null) {
 }
 
 async function processItem(job: ImportJob, item: ImportItem, options: ImportOptions, deadline: number, paths: Set<string>): Promise<Outcome> {
-  const existing = await findExisting(prisma, item);
-  if (existing || !item.data) {
+  const entry = item.data ? (JSON.parse(item.data) as ImportEntry) : null;
+  const existing = (await findExisting(prisma, item)) ?? (entry && options.skipTaken ? await findAtAddress(entry) : null);
+  if (existing || !entry) {
     await prisma.importItem.update({ where: { id: item.id }, data: { status: "SKIPPED", targetId: existing?.id, data: null } });
     return "done";
   }
 
-  const entry = JSON.parse(item.data) as ImportEntry;
   const texts = [entry.contentMdx, ...(entry.translations ?? []).map((translation) => translation.contentMdx)];
-  const wanted = [...texts.flatMap(imageUrls), ...(entry.coverUrl ? [entry.coverUrl] : [])].filter(
+  const wanted = [...texts.flatMap(imageUrls), entry.coverUrl ?? "", entry.ogImageUrl ?? ""].filter(
     (url) => url.startsWith(FILE_PREFIX) || (options.copyImages && /^https?:\/\//i.test(url)),
   );
   const pictures = new Map<string, string>();
@@ -216,20 +224,24 @@ async function processItem(job: ImportJob, item: ImportItem, options: ImportOpti
   }
 
   const author = await findAuthor(job, entry.authorEmail);
-  const cover = entry.coverUrl ? (pictures.get(entry.coverUrl) ?? entry.coverUrl) : null;
+  // Longer addresses do not fit, and a broken picture is worse than none.
+  const pictureFor = (url: string | null | undefined) => {
+    const address = url ? (pictures.get(url) ?? url) : null;
+    return address && address.length <= 512 && !missing.includes(url!.replace(FILE_PREFIX, "")) ? address : null;
+  };
   const ready: ImportEntry = {
     ...entry,
     contentMdx: replaceImages(entry.contentMdx, pictures),
     translations: entry.translations?.map((translation) => ({ ...translation, contentMdx: replaceImages(translation.contentMdx, pictures) })),
-    // Longer addresses do not fit, and a broken cover is worse than none.
-    coverUrl: cover && cover.length <= 512 && !missing.includes(entry.coverUrl!.replace(FILE_PREFIX, "")) ? cover : null,
+    coverUrl: pictureFor(entry.coverUrl),
+    ogImageUrl: pictureFor(entry.ogImageUrl),
   };
 
   await prisma.$transaction(
     async (tx) => {
       const { id, slug } = await createEntry(tx, job, ready, options, author.id);
       const notes = [
-        ...entry.notes,
+        ...entry.notes.filter((note) => note !== TAKEN_NOTE),
         ...(missing.length > 0 ? [`Pictures that could not be copied: ${missing.slice(0, 5).join(", ")}${missing.length > 5 ? " and more" : ""}.`] : []),
         ...(slug === entry.slug ? [] : [`The address ${postPathOf(entry)} was taken, so it is at ${postPathOf({ ...entry, slug })}.`]),
         ...(author.isMatch ? [] : [`Its author, ${entry.authorEmail}, has no account here, so it belongs to you.`]),

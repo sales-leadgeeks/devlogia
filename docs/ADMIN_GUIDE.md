@@ -94,7 +94,7 @@ Pages such as "About" work the same way under **Pages**. The address of the page
 **System** (administrator). Everything that happens by itself, when it ran, and what waits. A yellow note at the top means that nothing starts the jobs. Then scheduled articles do not appear: see [Jobs](OPERATIONS.md#jobs).
 
 **Import and export** (administrator).
-- *Import* takes the export file of WordPress (`.xml`) or Ghost (`.json`), or a ZIP with Markdown files. First it only reads and shows what will happen. Then it creates articles, pages, tags and approved comments, and copies pictures. If you run it again, nothing comes twice. Close the page if you like; it goes on.
+- *Import* takes the export file of WordPress (`.xml`) or Ghost (`.json`), or a ZIP with Markdown files. First it only reads and shows what will happen. Then it creates articles, pages, tags and approved comments, and copies pictures. If you run it again, nothing comes twice. The check also says when an address is taken here, for example because the file is an export of this very site, and offers to leave those entries out. Close the page if you like; it goes on.
 - *Export* gives you everything as Markdown and JSON in one ZIP file.
 
 **API keys** (administrator). A key acts for the person who made it, within the scopes you choose. You see it once. Revoke keys nobody uses any more; the list shows when each was used last.

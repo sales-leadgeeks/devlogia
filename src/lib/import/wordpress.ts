@@ -161,6 +161,7 @@ export async function readWordPress(source: string): Promise<ImportContent> {
         coverUrl: attachments.get(meta.get("_thumbnail_id") ?? "") || null,
         seoTitle: yoast("title"),
         seoDescription: yoast("metadesc"),
+        canonicalUrl: yoast("canonical"),
         isPublished: status === "publish" && !isProtected && !needsLook,
         publishedAt: readDate(item["wp:post_date_gmt"]) ?? readDate(item["wp:post_date"]),
         tags: (item.category ?? [])

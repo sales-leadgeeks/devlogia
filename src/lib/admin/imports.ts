@@ -1,6 +1,7 @@
 import type { ImportItemStatus } from "@prisma/client";
 
 import { notFound } from "@/lib/api/errors";
+import { TAKEN_NOTE } from "@/lib/import/types";
 import { prisma } from "@/lib/prisma";
 
 const summarySelect = { id: true, source: true, fileName: true, siteUrl: true, status: true, notes: true, createdAt: true, finishedAt: true } as const;
@@ -28,13 +29,19 @@ export async function listImports() {
 
 export type ImportSummary = Awaited<ReturnType<typeof listImports>>[number];
 
-export async function loadProgress(jobId: string): Promise<ImportSummary> {
+export type ImportProgress = ImportSummary & {
+  /** How many entries have the address of something else that is here. Only known before the start. */
+  readonly taken: number;
+};
+
+export async function loadProgress(jobId: string): Promise<ImportProgress> {
   const job = await prisma.importJob.findUnique({ where: { id: jobId }, select: summarySelect });
   if (!job) {
     throw notFound("There is no such import");
   }
   const counts = (await countItems([jobId])).get(jobId)!;
-  return { ...job, createdAt: job.createdAt.toISOString(), finishedAt: job.finishedAt?.toISOString() ?? null, counts };
+  const taken = job.status === "READY" ? await prisma.importItem.count({ where: { jobId, notes: { contains: TAKEN_NOTE } } }) : 0;
+  return { ...job, createdAt: job.createdAt.toISOString(), finishedAt: job.finishedAt?.toISOString() ?? null, counts, taken };
 }
 
 const PAGE_SIZE = 50;

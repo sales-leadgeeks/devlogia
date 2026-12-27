@@ -4,7 +4,7 @@ import { badRequest, conflict, notFound, payloadTooLarge } from "@/lib/api/error
 import { readGhost } from "@/lib/import/ghost";
 import { fileKey } from "@/lib/import/links";
 import { readMarkdown } from "@/lib/import/markdown";
-import { ImportFileError, type ImportContent } from "@/lib/import/types";
+import { ImportFileError, TAKEN_NOTE, type ImportContent, type ImportEntry } from "@/lib/import/types";
 import { readWordPress } from "@/lib/import/wordpress";
 import { prisma } from "@/lib/prisma";
 
@@ -66,6 +66,18 @@ function readFile(source: ImportSource, bytes: Buffer, fileName: string, siteUrl
   }
 }
 
+/** Which entries have the address of something that is here, unless it came from the same entry. */
+async function findTaken(entries: readonly ImportEntry[]) {
+  const query = (kind: ImportEntry["kind"]) => ({
+    where: { slug: { in: entries.filter((entry) => entry.kind === kind).map(({ slug }) => slug) } },
+    select: { slug: true, importKey: true },
+  });
+  const [posts, pages] = await Promise.all([prisma.post.findMany(query("POST")), prisma.page.findMany(query("PAGE"))]);
+  return ({ kind, slug, key }: ImportEntry) => (kind === "POST" ? posts : pages).some((row) => row.slug === slug && row.importKey !== key);
+}
+
+const withNotes = (entry: ImportEntry) => ({ data: JSON.stringify(entry), notes: entry.notes.join("\n") || null });
+
 /** Puts the parts together, reads the file and lists what is in it. Creates no posts yet. */
 export async function readImport(jobId: string) {
   const { job, parts, sizeBytes } = await requireUploading(jobId);
@@ -114,15 +126,16 @@ export async function readImport(jobId: string) {
     await prisma.importFile.create({ data: { jobId, key: fileKey(`import:${file.path}`), bytes: Buffer.from(file.bytes) } });
   }
   for (let start = 0; start < entries.length; start += 50) {
+    const batch = entries.slice(start, start + 50);
+    const isTaken = await findTaken(batch);
     await prisma.importItem.createMany({
-      data: entries.slice(start, start + 50).map((entry, offset) => ({
+      data: batch.map((entry, offset) => ({
         jobId,
         position: start + offset,
         kind: entry.kind,
         importKey: entry.key,
         title: entry.title,
-        data: JSON.stringify(entry),
-        notes: entry.notes.join("\n") || null,
+        ...withNotes(isTaken(entry) ? { ...entry, notes: [TAKEN_NOTE, ...entry.notes] } : entry),
       })),
     });
   }

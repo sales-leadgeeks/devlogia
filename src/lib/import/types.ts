@@ -26,13 +26,16 @@ export type ImportEntry = {
   readonly coverUrl: string | null;
   readonly seoTitle: string | null;
   readonly seoDescription: string | null;
+  /** Where the original is, when this is a copy of it. */
+  readonly canonicalUrl?: string | null;
+  readonly ogImageUrl?: string | null;
   readonly isPublished: boolean;
   readonly publishedAt: string | null;
   readonly tags: readonly string[];
   readonly authorEmail: string | null;
   readonly comments: readonly ImportedComment[];
   readonly locale: Locale;
-  readonly series?: { readonly title: string; readonly position: number | null } | null;
+  readonly series?: { readonly title: string; readonly position: number | null; readonly description?: string | null } | null;
   readonly translations?: readonly ImportedTranslation[];
   /** Its address on the old site. Links between imported posts are changed to the new addresses. */
   readonly sourceUrl: string | null;
@@ -59,6 +62,9 @@ export const SOURCE_NAMES: Record<ImportSource, string> = {
   GHOST: "Ghost",
   MARKDOWN: "Markdown files",
 };
+
+/** On entries whose address something else has here. */
+export const TAKEN_NOTE = "Its address is taken here already.";
 
 /** Starts the address of a picture from the archive. */
 export const FILE_PREFIX = "import:";

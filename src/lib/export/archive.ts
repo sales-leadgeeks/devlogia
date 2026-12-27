@@ -101,9 +101,12 @@ async function* exportFiles(withMedia: boolean): AsyncGenerator<ExportFile> {
       seriesPosition: post.seriesPosition,
       cover: inPosts.url(post.coverUrl),
       author: post.author.name,
+      // In data/authors.json, so that no email address is in the articles.
+      authorId: post.authorId,
       seoTitle: post.seoTitle,
       seoDescription: post.seoDescription,
       canonical: post.canonicalUrl,
+      socialImage: inPosts.url(post.ogImageUrl),
     };
     yield { name: `posts/${post.slug}.md`, data: frontMatter(fields, inPosts.text(post.contentMdx)) };
     for (const translation of post.translations) {
@@ -125,7 +128,7 @@ async function* exportFiles(withMedia: boolean): AsyncGenerator<ExportFile> {
 
   const authors = await prisma.user.findMany({
     where: { OR: [{ posts: { some: {} } }, { pages: { some: {} } }] },
-    select: { name: true, email: true, slug: true, bio: true, websiteUrl: true, avatarUrl: true },
+    select: { id: true, name: true, email: true, slug: true, bio: true, websiteUrl: true, avatarUrl: true },
   });
   yield { name: "data/authors.json", data: json(authors) };
   yield { name: "data/series.json", data: json(await prisma.series.findMany({ select: { slug: true, title: true, description: true } })) };

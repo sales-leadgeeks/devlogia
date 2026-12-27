@@ -7,6 +7,7 @@ import { GET as getImport, POST as act } from "@/app/api/admin/imports/[id]/rout
 import { PUT as putPart } from "@/app/api/admin/imports/[id]/parts/[index]/route";
 import { GET as listImports, POST as create } from "@/app/api/admin/imports/route";
 import { continueImports } from "@/lib/import/run";
+import { postAdapter } from "@/lib/cms/posts";
 import { readMarkdown } from "@/lib/import/markdown";
 import { downloadGuarded } from "@/lib/security/outbound-url";
 
@@ -176,6 +177,22 @@ describe("an import", () => {
     expect((await prisma.post.findUniqueOrThrow({ where: { id: item.targetId } })).slug).toMatch(new RegExp(`^${existing.slug}-\\d$`));
   });
 
+  test("an export of the same site can be left out, and the check says what is here", async () => {
+    const existing = await createPost(admin);
+    const files = {
+      "a.md": `---\ntitle: Twice\nslug: ${existing.slug}\n---\nText`,
+      [`pages/${existing.slug}.md`]: `---\ntitle: A page\nslug: ${existing.slug}\n---\nText`,
+    };
+    const id = await upload(zip(files));
+    expect((await send(id, "read")).body.import).toMatchObject({ taken: 1, counts: { PENDING: 2 } });
+    expect((await rows(id, "hasNotes=1")).items).toMatchObject([{ kind: "POST", notes: ["Its address is taken here already."], isExisting: false }]);
+    await send(id, "start", { skipTaken: true });
+    expect((await send(id, "run")).body.import).toMatchObject({ status: "DONE", counts: { DONE: 1, SKIPPED: 1 } });
+    expect((await rows(id, "status=SKIPPED")).items).toMatchObject([{ targetId: existing.id }]);
+    expect(await prisma.post.count({ where: { slug: { startsWith: existing.slug } } })).toBe(1);
+    expect(await prisma.page.count({ where: { slug: existing.slug } })).toBe(1);
+  });
+
   test("one entry that fails does not stop the others, and can be repeated", async () => {
     const slug = unique("fails");
     const id = await upload(zip({ [`${slug}-1.md`]: `# ${slug} one`, [`${slug}-2.md`]: `# ${slug} two` }));
@@ -239,12 +256,22 @@ test("the export as Markdown files can be imported again", async () => {
     const { id } = await importFiles({ [`${slug}.md`]: `---\ntitle: "Export: this"\nslug: ${slug}\ndate: 2021-01-01\ntags: [${slug}]\n---\n![p](p.png)`, "p.png": picture });
     const post = await prisma.post.findUniqueOrThrow({ where: { slug } });
     const media = await prisma.media.findFirstOrThrow({ where: { ownerId: admin.id } });
+    await prisma.post.update({
+      where: { id: post.id },
+      data: {
+        canonicalUrl: "https://original.example/cross",
+        ogImageUrl: media.publicUrl,
+        seriesPosition: 1,
+        series: { create: { slug, title: `Series ${slug}`, description: "All of it" } },
+      },
+    });
     await prisma.postTranslation.create({ data: { postId: post.id, locale: "id", title: "Ekspor", contentMdx: "Isi", status: "PUBLISHED" } });
     expect(id).toBeTruthy();
     return media;
   })();
   expect(mediaId).toBeTruthy();
-  await prisma.user.update({ where: { id: admin.id }, data: { name: `Ann ${slug}` } });
+  // Many accounts have no name.
+  await prisma.user.update({ where: { id: admin.id }, data: { name: null } });
 
   const response = await exportRoute(new Request("https://devlogia.test/api/admin/export?format=zip&media=1"), { params: Promise.resolve({}) } as never);
   expect(response.headers.get("content-type")).toBe("application/zip");
@@ -265,4 +292,18 @@ test("the export as Markdown files can be imported again", async () => {
   });
   const path = /import:([^)]+)/.exec(entry.contentMdx)![1];
   expect(pictures.find((file) => file.path === path)?.bytes.byteLength).toBeGreaterThan(50);
+
+  // Into a site that has none of it, by somebody else.
+  await prisma.series.delete({ where: { slug } });
+  await postAdapter.remove(prisma, (await prisma.post.findUniqueOrThrow({ where: { slug } })).id);
+  signIn(await createUser("admin"));
+  const name = `posts/${slug}.md`;
+  const { progress } = await importFiles({ [name]: files[name], ...Object.fromEntries(Object.entries(files).filter(([key]) => /^(data|media)\//.test(key))) });
+  expect(progress.counts).toMatchObject({ DONE: 1, FAILED: 0 });
+  expect(await prisma.post.findUniqueOrThrow({ where: { slug }, include: { series: true } })).toMatchObject({
+    authorId: admin.id,
+    canonicalUrl: "https://original.example/cross",
+    ogImageUrl: expect.stringMatching(/\.png$/),
+    series: { title: `Series ${slug}`, description: "All of it" },
+  });
 });

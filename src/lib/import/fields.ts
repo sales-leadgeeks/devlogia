@@ -35,8 +35,10 @@ function readSlug(kind: ImportEntry["kind"], slug: string | null, title: string,
 export function finishEntry(raw: RawEntry): ImportEntry {
   const title = cut(raw.title, 180) ?? "Untitled";
   const isFuture = raw.publishedAt !== null && raw.publishedAt > new Date();
+  const canonicalUrl = raw.canonicalUrl && raw.canonicalUrl.length <= 512 && /^https?:\/\//i.test(raw.canonicalUrl) && URL.canParse(raw.canonicalUrl) ? raw.canonicalUrl : null;
   const notes = [
     ...raw.notes,
+    ...(canonicalUrl && raw.kind === "POST" ? [`Search engines are told that the original is at ${canonicalUrl}.`] : []),
     ...(raw.title.trim() ? [] : ["It has no title."]),
     ...(raw.contentMdx.trim() ? [] : ["It has no text."]),
     ...(isFuture ? ["Its date is in the future, so it becomes a draft."] : []),
@@ -48,6 +50,7 @@ export function finishEntry(raw: RawEntry): ImportEntry {
     summary: cut(raw.summary, 320),
     seoTitle: cut(raw.seoTitle, 180),
     seoDescription: cut(raw.seoDescription, 500),
+    canonicalUrl,
     isPublished: raw.isPublished && !isFuture && raw.contentMdx.trim() !== "",
     publishedAt: raw.publishedAt && !isFuture ? raw.publishedAt.toISOString() : null,
     tags: [...new Set(raw.tags.map((tag) => cut(tag, 100)).filter((tag): tag is string => tag !== null))].slice(0, 30),

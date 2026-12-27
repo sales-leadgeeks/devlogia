@@ -14,6 +14,7 @@ import { FILE_PREFIX, ImportFileError, type ImportContent, type ImportedFile, ty
 const TEXT_FILE = /\.(?:md|mdx|markdown)$/i;
 const IMAGE_FILE = /\.(?:jpe?g|png|webp|avif|gif)$/i;
 const AUTHORS_FILE = "data/authors.json";
+const SERIES_FILE = "data/series.json";
 const MAX_UNPACKED_BYTES = 300 * 1024 * 1024;
 const MAX_FILES = 20_000;
 
@@ -27,7 +28,7 @@ function unzip(bytes: Uint8Array) {
   try {
     return unzipSync(bytes, {
       filter: ({ name, originalSize }) => {
-        if (name.endsWith("/") || isJunk(name) || !(TEXT_FILE.test(name) || IMAGE_FILE.test(name) || name === AUTHORS_FILE)) {
+        if (name.endsWith("/") || isJunk(name) || !(TEXT_FILE.test(name) || IMAGE_FILE.test(name) || name === AUTHORS_FILE || name === SERIES_FILE)) {
           return false;
         }
         total += originalSize;
@@ -95,11 +96,13 @@ function readCover(fields: FrontMatter) {
 
 type Context = {
   readonly findFile: (from: string, target: string) => string | null;
-  /** Email addresses by name, from an export of Devlogia. */
+  /** Email addresses by ID and by name, from an export of Devlogia. */
   readonly authors: ReadonlyMap<string, string>;
+  /** Descriptions of series by title. */
+  readonly series: ReadonlyMap<string, string>;
 };
 
-function readEntry(name: string, source: string, { findFile, authors }: Context): [ImportEntry, translationOf: string | null] {
+function readEntry(name: string, source: string, { findFile, authors, series: descriptions }: Context): [ImportEntry, translationOf: string | null] {
   const { fields, body, isBroken } = splitFrontMatter(source);
   const { contentMdx, notes, needsLook } = convertText(body, "markdown");
   const folder = path.posix.dirname(name);
@@ -128,7 +131,9 @@ function readEntry(name: string, source: string, { findFile, authors }: Context)
   const cover = readCover(fields);
   const urls = new Map(imageUrls(contentMdx).map((url) => [url, local(url)]));
 
+  const socialImage = readText(fields, "socialImage", "ogImage", "ogImageUrl");
   const author = readText(fields, "author");
+  const authorEmail = [readText(fields, "authorId"), author].flatMap((value) => (value && authors.get(value)) || []).at(0) ?? null;
   const series = readText(fields, "series");
   const entry = finishEntry({
     kind: isPage ? "PAGE" : "POST",
@@ -140,17 +145,20 @@ function readEntry(name: string, source: string, { findFile, authors }: Context)
     coverUrl: cover && local(cover),
     seoTitle: readText(fields, "seoTitle"),
     seoDescription: readText(fields, "seoDescription"),
+    canonicalUrl: readText(fields, "canonicalUrl", "canonical", "canonical_url"),
+    ogImageUrl: socialImage && local(socialImage),
     isPublished: !isDraft,
     publishedAt: readDate(fields.publishedAt ?? fields.date ?? fields.pubDate ?? fields.pubDatetime ?? fields.published_at ?? fileDate),
     tags: readList(fields, "tags", "categories", "keywords"),
-    authorEmail: (author && authors.get(author)) || null,
+    authorEmail,
     comments: [],
     locale: toLocale(readText(fields, "locale", "lang", "language")?.slice(0, 2).toLowerCase()),
     sourceUrl: readText(fields, "url", "canonical", "canonicalUrl"),
-    series: series ? { title: series.slice(0, 180), position: Number(readText(fields, "seriesPosition")) || null } : null,
+    series: series ? { title: series.slice(0, 180), position: Number(readText(fields, "seriesPosition")) || null, description: descriptions.get(series) ?? null } : null,
     notes: [
       ...(isBroken ? ["The lines between --- at the top could not be read, so it becomes a draft."] : []),
       ...notes,
+      ...(author && !authorEmail ? [`The file does not say who “${author.slice(0, 80)}” is, so it will belong to whoever starts the import.`] : []),
       ...(missing.length > 0 ? [`Pictures that are not in the archive: ${missing.slice(0, 5).join(", ")}${missing.length > 5 ? " and more" : ""}.`] : []),
     ],
   });
@@ -177,8 +185,17 @@ function groupTranslations(read: ReadonlyArray<readonly [ImportEntry, translatio
 
 function readAuthors(file: Uint8Array | undefined) {
   try {
-    const authors = z.array(z.object({ name: z.string().nullable(), email: z.string() })).parse(JSON.parse(strFromU8(file!)));
-    return new Map(authors.flatMap(({ name, email }) => (name ? [[name, email.toLowerCase()] as const] : [])));
+    const authors = z.array(z.object({ id: z.string().optional(), name: z.string().nullable(), email: z.string() })).parse(JSON.parse(strFromU8(file!)));
+    return new Map(authors.flatMap(({ id, name, email }) => [name, id].flatMap((key) => (key ? [[key, email.toLowerCase()] as const] : []))));
+  } catch {
+    return new Map<string, string>();
+  }
+}
+
+function readSeries(file: Uint8Array | undefined) {
+  try {
+    const series = z.array(z.object({ title: z.string(), description: z.string().nullable() })).parse(JSON.parse(strFromU8(file!)));
+    return new Map(series.flatMap(({ title, description }) => (description ? [[title, description] as const] : [])));
   } catch {
     return new Map<string, string>();
   }
@@ -214,7 +231,7 @@ export async function readMarkdown(bytes: Uint8Array, fileName: string): Promise
     return found;
   };
 
-  const context = { findFile, authors: readAuthors(files[AUTHORS_FILE]) };
+  const context = { findFile, authors: readAuthors(files[AUTHORS_FILE]), series: readSeries(files[SERIES_FILE]) };
   const read: Array<ReturnType<typeof readEntry>> = [];
   const pause = createPause();
   for (const name of texts) {

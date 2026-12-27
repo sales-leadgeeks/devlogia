@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { FormError } from "@/components/account/AuthCard";
 import { ImportStatusBadge } from "@/components/admin/import/ImportStatusBadge";
 import { Button } from "@/components/ui/button";
-import type { ImportSummary } from "@/lib/admin/imports";
+import type { ImportProgress } from "@/lib/admin/imports";
 import { sendJson } from "@/lib/client/fetch-json";
 import { useAction } from "@/lib/hooks/use-action";
 import type { ImportOptions } from "@/lib/import/run";
@@ -21,7 +21,7 @@ const OPTIONS: ReadonlyArray<{ name: keyof ImportOptions; label: string; hint: s
 const PAUSE_MS = 400;
 
 /** The options before the start, the progress while it runs, and the result after that. */
-export function ImportRun({ initial }: { readonly initial: ImportSummary }) {
+export function ImportRun({ initial }: { readonly initial: ImportProgress }) {
   const router = useRouter();
   const [state, setState] = useState(initial);
   const { isPending, error, run } = useAction();
@@ -30,14 +30,14 @@ export function ImportRun({ initial }: { readonly initial: ImportSummary }) {
   const isRunning = status === "RUNNING";
 
   async function send(body: object) {
-    const result = await run(() => sendJson<{ import: ImportSummary }>("POST", `/api/admin/imports/${state.id}`, body));
+    const result = await run(() => sendJson<{ import: ImportProgress }>("POST", `/api/admin/imports/${state.id}`, body));
     if (result) {
       setState(result.import);
     }
     return result?.import ?? null;
   }
 
-  const finish = useEffectEvent((next: ImportSummary) => {
+  const finish = useEffectEvent((next: ImportProgress) => {
     setState(next);
     toast.success(next.counts.FAILED > 0 ? "The import is finished, with some failures" : "The import is finished");
     router.refresh();
@@ -51,7 +51,7 @@ export function ImportRun({ initial }: { readonly initial: ImportSummary }) {
     void (async () => {
       while (isActive) {
         try {
-          const { import: next } = await sendJson<{ import: ImportSummary }>("POST", `/api/admin/imports/${state.id}`, { action: "run" });
+          const { import: next } = await sendJson<{ import: ImportProgress }>("POST", `/api/admin/imports/${state.id}`, { action: "run" });
           if (!isActive) {
             return;
           }
@@ -74,7 +74,7 @@ export function ImportRun({ initial }: { readonly initial: ImportSummary }) {
   async function handleStart(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    await send({ action: "start", options: Object.fromEntries(OPTIONS.map(({ name }) => [name, form.get(name) === "on"])) });
+    await send({ action: "start", options: Object.fromEntries([...OPTIONS.map(({ name }) => name), "skipTaken"].map((name) => [name, form.get(name) === "on"])) });
   }
 
   return (
@@ -91,6 +91,17 @@ export function ImportRun({ initial }: { readonly initial: ImportSummary }) {
 
       {status === "READY" ? (
         <form onSubmit={(event) => void handleStart(event)} className="space-y-4">
+          {state.taken > 0 ? (
+            <label className="flex items-start gap-3 rounded-xl border border-amber-500/50 bg-amber-500/10 p-4 text-sm">
+              <input type="checkbox" name="skipTaken" defaultChecked className="mt-0.5 size-4" />
+              <span>
+                <span className="block font-medium">Leave out what has an address that is taken here ({state.taken})</span>
+                <span className="block text-xs leading-5 text-muted-foreground">
+                  Keep this on for an export of this site. Otherwise everything is here twice, and the copies get a number at the end of their address.
+                </span>
+              </span>
+            </label>
+          ) : null}
           <fieldset disabled={isPending} className="grid gap-3 sm:grid-cols-3">
             <legend className="sr-only">Options</legend>
             {OPTIONS.map(({ name, label, hint }) => (
