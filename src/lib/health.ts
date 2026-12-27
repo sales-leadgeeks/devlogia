@@ -52,7 +52,17 @@ const checkRedis = () =>
       return isRedisRequired() ? { status: "error", details: { reason: "Redis is required, but REDIS_URL is not set." } } : { status: "disabled" };
     }
     const redis = await initRedis();
-    return { status: (await redis?.ping()) === "PONG" ? "ok" : "error", details: { rateLimit: getRateLimitDiagnostics() } };
+    const isAnswering = (await redis?.ping()) === "PONG";
+    // Written by `cache-handler.mjs`. Missing where the platform keeps the pages.
+    const pages = (globalThis as Record<symbol, unknown>)[Symbol.for("devlogia.page-cache")] as { isFollowing: boolean; hasUntold: boolean; tell: unknown } | undefined;
+    const isInStep = !pages?.tell || (pages.isFollowing && !pages.hasUntold);
+    return {
+      status: isAnswering && isInStep ? "ok" : "error",
+      details: {
+        rateLimit: getRateLimitDiagnostics(),
+        ...(isAnswering && !isInStep ? { reason: "Changes do not reach the other processes, or theirs do not arrive here. The log has the error." } : {}),
+      },
+    };
   }, "redis");
 
 /** After this many failures in a row, a job does not recover by itself. */

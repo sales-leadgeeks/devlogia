@@ -3,24 +3,43 @@ import { mkdtempSync, readdirSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 
-/** Redis as far as the handler uses it. Every connection hears what is published, its own messages too. */
+type Entry = [id: string, fields: string[]];
+
+/** Redis as far as the handler uses it: one stream, and switches for what can go wrong. */
 class FakeRedis extends EventEmitter {
-  static all: FakeRedis[] = [];
-  static messages: string[] = [];
+  static entries: Entry[] = [];
+  static isDown = false;
+  status = "ready";
   constructor() {
     super();
-    FakeRedis.all.push(this);
+    setTimeout(() => this.emit("ready"), 0);
   }
-  subscribe = async () => 1;
-  publish = async (_: string, message: string) => {
-    FakeRedis.messages.push(message);
-    FakeRedis.all.forEach((client) => client.emit("message", "devlogia:revalidate", message));
-    return 1;
-  };
+  private answer<T>(value: T) {
+    return FakeRedis.isDown ? Promise.reject(new Error("Connection is closed.")) : Promise.resolve(value);
+  }
+  static add(fields: string[]) {
+    FakeRedis.entries.push([`${FakeRedis.entries.length + 1}-0`, fields]);
+  }
+  async xadd(...args: string[]) {
+    await this.answer(null);
+    FakeRedis.add(args.slice(5));
+  }
+  xrevrange = () => this.answer(FakeRedis.entries.slice(-1));
+  async xread(...args: Array<string | number>) {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const last = Number.parseInt(String(args.at(-1)), 10);
+    const found = FakeRedis.entries.filter(([id]) => Number.parseInt(id, 10) > last);
+    return this.answer(found.length > 0 ? [["devlogia:revalidate", found]] : null);
+  }
+  disconnect() {}
 }
 vi.mock("ioredis", () => ({ default: FakeRedis }));
+
+const KEY = Symbol.for("devlogia.page-cache");
+const state = () => (globalThis as unknown as Record<symbol, { isFollowing: boolean; hasUntold: boolean }>)[KEY];
+const change = (from: string, value: object) => FakeRedis.add(["from", from, "change", JSON.stringify(value)]);
 
 const folder = mkdtempSync(path.join(tmpdir(), "devlogia-cache-"));
 const context = {
@@ -49,8 +68,10 @@ beforeEach(() => {
   vi.unstubAllEnvs();
   vi.stubEnv("RATE_LIMIT_REDIS_URL", "");
   vi.stubEnv("REDIS_URL", "");
-  FakeRedis.all = [];
-  FakeRedis.messages = [];
+  delete (globalThis as unknown as Record<symbol, unknown>)[KEY];
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  FakeRedis.entries = [];
+  FakeRedis.isDown = false;
 });
 
 test("pages stay in memory and leave no files behind", async () => {
@@ -58,31 +79,51 @@ test("pages stay in memory and leave no files behind", async () => {
   await cache.set(key, page, { isFallback: false });
   expect((await readPage(cache))?.value.html).toBe("<p>Hello</p>");
   expect(readdirSync(folder)).toEqual([]);
-  expect(FakeRedis.all).toEqual([]);
 });
 
-test("with Redis, a change is told to the other processes and heard from them", async () => {
-  vi.stubEnv("REDIS_URL", "redis://localhost");
-  const cache = await load();
-  await cache.revalidateTag("content", { expire: 0 });
-  expect(FakeRedis.messages.map((message) => JSON.parse(message))).toEqual([{ from: expect.any(String), tags: ["content"], durations: { expire: 0 } }]);
+describe("with Redis", () => {
+  const start = async () => {
+    vi.stubEnv("REDIS_URL", "redis://localhost");
+    const cache = await load();
+    return cache;
+  };
+  const isFollowing = () => vi.waitFor(() => expect(state().isFollowing).toBe(true), { timeout: 3_000 });
 
-  const { tagsManifest } = await import("next/dist/server/lib/incremental-cache/tags-manifest.external.js");
-  expect(tagsManifest.get("from-elsewhere")).toBeUndefined();
-  await FakeRedis.all[0].publish("", JSON.stringify({ from: "another process", tags: ["from-elsewhere"] }));
-  expect(tagsManifest.get("from-elsewhere")).toEqual({ expired: expect.any(Number) });
-});
+  test("a change is told to the other processes and read from them", async () => {
+    const cache = await start();
+    await isFollowing();
+    await cache.revalidateTag("content", { expire: 0 });
+    expect(FakeRedis.entries.map(([, fields]) => JSON.parse(fields[3]))).toEqual([{ tags: ["content"], durations: { expire: 0 } }]);
 
-test("after a lost connection, pages from before are not trusted", async () => {
-  vi.stubEnv("REDIS_URL", "redis://localhost");
-  const cache = await load();
-  const [listener] = FakeRedis.all;
-  listener.emit("ready");
-  await cache.set(key, page, { isFallback: false });
-  await new Promise((resolve) => setTimeout(resolve, 5));
-  expect(await readPage(cache)).not.toBeNull();
-  listener.emit("ready");
-  expect(await readPage(cache)).toBeNull();
-  await cache.set(key, page, { isFallback: false });
-  expect(await readPage(cache)).not.toBeNull();
+    const { tagsManifest } = await import("next/dist/server/lib/incremental-cache/tags-manifest.external.js");
+    change("another process", { tags: ["from-elsewhere"] });
+    await vi.waitFor(() => expect(tagsManifest.get("from-elsewhere")).toEqual({ expired: expect.any(Number) }));
+    // A page that was being rendered at that moment may have the old text, so it counts once more.
+    const first = tagsManifest.get("from-elsewhere")!.expired!;
+    await vi.waitFor(() => expect(tagsManifest.get("from-elsewhere")!.expired).toBeGreaterThan(first), { timeout: 4_000, interval: 200 });
+  });
+
+  test("nothing from before is used after a time without Redis, whatever was missed", async () => {
+    FakeRedis.isDown = true;
+    const cache = await start();
+    await cache.set(key, page, { isFallback: false });
+    expect(await readPage(cache)).not.toBeNull();
+    await cache.revalidateTag("unheard");
+    expect(state()).toMatchObject({ isFollowing: false, hasUntold: true });
+
+    FakeRedis.isDown = false;
+    await isFollowing();
+    expect(await readPage(cache)).toBeNull();
+    // The others have missed something as well.
+    await vi.waitFor(() => expect(FakeRedis.entries.map(([, fields]) => JSON.parse(fields[3]))).toEqual([{ tags: null }]));
+    await vi.waitFor(() => expect(state().hasUntold).toBe(false));
+  });
+
+  test("another process that could not tell its changes makes this one start again", async () => {
+    const cache = await start();
+    await isFollowing();
+    await cache.set(key, page, { isFallback: false });
+    change("another process", { tags: null });
+    await vi.waitFor(async () => expect(await readPage(cache)).toBeNull());
+  });
 });

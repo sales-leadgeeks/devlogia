@@ -177,7 +177,7 @@ First look at what changed last. If it was a deployment, [go back](DEPLOYMENT.md
 | What you see | Look at | Do |
 | --- | --- | --- |
 | `/api/health` answers 503 | `database` in the answer | Is MySQL running, full, or out of connections? The site recovers by itself within about a minute after it is back. If the log still says `P2024` after that, restart the site |
-| `degraded` | Which part has `error` | `redis`: limits are weaker, nothing else. `storage`: uploads fail, or the disk is full. `email`: emails have failed for 15 minutes. `jobs`: see the next line |
+| `degraded` | Which part has `error` | `redis`: each process counts limits for itself. With several processes they also stop hearing about changes, so an article that was taken offline can stay in the others. They drop their pages by themselves when Redis is back. Until then, restart the others after you have taken something offline. `storage`: uploads fail, or the disk is full. `email`: emails have failed for 15 minutes. `jobs`: see the next line |
 | Scheduled articles, emails or webhooks do not come | **System**: when did jobs run last? | Nothing calls `/api/cron/run`, or with the wrong `CRON_SECRET`. By hand: `APP_URL=… CRON_SECRET=… pnpm jobs:run` |
 | One job fails again and again, or "did not finish" | Its message under **System**, then the log with `job` | The others go on. Fix the reason, then press **Run now** |
 | Emails do not arrive | **System**, Queues: how many failed, and what the provider said | Failed ones are repeated for about a day. What was given up can be sent again there. Links for a new password are not sent after 30 minutes: ask for another one |

@@ -74,7 +74,7 @@ What to know:
 
 - The image does not contain the settings, so one image runs anywhere. The exceptions become part of the scripts or of the image optimizer and are build arguments: `NEXT_PUBLIC_SENTRY_DSN`, `NEXT_PUBLIC_SUPABASE_BUCKET`, `SUPABASE_URL`, `S3_PUBLIC_URL`, `S3_ENDPOINT` and `IMAGE_HOSTS`.
 - The container runs as the user `node` (1000). Uploads are in the volume `uploads`, unless `STORAGE_DRIVER` is `s3` or `supabase`. Back up `mysql-data` and `uploads`, see [Backup](BACKUP_RESTORE.md).
-- With several containers of the site, use `s3` or `supabase` for uploads. Each container caches pages for itself. They tell each other about changes through Redis, so set it as well: without it, the first visitor of a page in another container can still get the old version, even long after an article was taken offline.
+- With several containers of the site, use `s3` or `supabase` for uploads. Each container caches pages for itself. They tell each other about changes through a stream in Redis (`devlogia:revalidate`), so set it as well, with a user that may use streams. `/api/health` reports `redis: error` when changes do not arrive. Without Redis, the first visitor of a page in another container can still get the old version, even long after an article was taken offline.
 - Without compose: `docker build --tag devlogia .` and `docker build --tag devlogia-migrate --target migrate .`. Run the second one before each new version of the first, with the same `DATABASE_URL`.
 - `node scripts/docker/smoke-test.mjs --build` starts everything with empty volumes, signs in, publishes, restarts, and removes it again.
 
