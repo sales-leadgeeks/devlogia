@@ -45,5 +45,22 @@ test("restores the previous state when the server rejects the change", async () 
 
   await user.click(screen.getByRole("button", { name: "Save article" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "Save article" })).toBeEnabled());
-  expect(window.localStorage.getItem(KEY)).toBeNull();
+  expect(JSON.parse(window.localStorage.getItem(KEY) ?? "[]")).toEqual([]);
+});
+
+test("an article that is shown as saved is saved, also for people who leave before the answer", async () => {
+  let answer = () => {};
+  vi.mocked(fetch).mockImplementation(async (_url, init) => {
+    if (init?.method !== "POST") return Response.json({ bookmarks: [] });
+    expect(init.keepalive).toBe(true);
+    await new Promise<void>((resolve) => (answer = resolve));
+    return Response.json({ bookmarked: true, guest: true });
+  });
+  const user = userEvent.setup();
+  render(<BookmarkButton postId="post_1" postTitle="A post" slug="a-post" />);
+
+  await user.click(screen.getByRole("button", { name: "Save article" }));
+  expect(screen.getByRole("button", { name: /^Saved, remove/ })).toBeVisible();
+  expect(JSON.parse(window.localStorage.getItem(KEY) ?? "[]")).toEqual(["post_1"]);
+  answer();
 });

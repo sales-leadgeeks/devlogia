@@ -51,13 +51,16 @@ export function BookmarkButton({ postId, postTitle, slug, className }: BookmarkB
   async function handleToggleBookmark() {
     const wasBookmarked = isBookmarked;
     setIsSaving(true);
+    // Before the request, because the button says "Saved" from now on, and people leave the page.
     setChoice(!wasBookmarked);
+    setSaved(postId, !wasBookmarked);
 
     try {
       const result = await fetchJson<ToggleResponse>("/api/bookmarks", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ postId }),
+        keepalive: true,
       });
       // Guests have nothing stored on the server, so this browser decides.
       const next = result.guest ? !wasBookmarked : (result.bookmarked ?? !wasBookmarked);
@@ -72,6 +75,7 @@ export function BookmarkButton({ postId, postTitle, slug, className }: BookmarkB
       }
     } catch {
       setChoice(wasBookmarked);
+      setSaved(postId, wasBookmarked);
       toast.error(t("post.saveFailed"));
     } finally {
       setIsSaving(false);
