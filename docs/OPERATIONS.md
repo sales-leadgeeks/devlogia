@@ -100,8 +100,44 @@ Server-side uploads use a secret key and bypass RLS; client-side previews rely o
 
 ## 🩺 Health & Monitoring
 
-- The `/api/health` endpoint reports overall state plus database, storage, Redis, rate-limit, version, latency, and schema diagnostics. Hook it into uptime monitoring (Pingdom, Better Uptime, etc.).
-- The `/api/ready` endpoint returns HTTP 503 when maintenance mode is enabled, the database check fails, or migrations are pending; use it for readiness rather than liveness.
+- `/api/health` answers 200 while the site works and 503 when the database does not answer. Point an uptime monitor at it. The body names the parts (`database`, `storage`, `redis`, `jobs`) with `ok`, `error` or `disabled`, and `status` is `degraded` when one of them has a problem. With `METRICS_API_KEY`, or signed in as the owner, it also shows versions, migrations and which jobs are late or failing. The answer is kept for five seconds, so that nobody can load the services behind it.
+- `/api/ready` answers 503 during maintenance (`MAINTENANCE_MODE=true`), without a database, and while the database lacks a migration that this build needs. Load balancers and deployments use it. A database that is ahead of the build is fine.
+
+## Jobs
+
+One address starts everything that is due: `/api/cron/run`, called every five minutes with `Authorization: Bearer <CRON_SECRET>`. Each job knows its own interval, and a lock in the database makes sure that it runs once, however many schedulers call. The console shows the last run of each job under **System**, and can start one by hand. A failed job makes the address answer 500.
+
+| Job | Interval | What it does |
+| --- | --- | --- |
+| `publish-scheduled` | 5 minutes | Publishes posts and pages whose date has come |
+| `process-outbox` | 5 minutes | Sends webhooks and emails that are due, and repeats failed ones |
+| `newsletter` | 5 minutes | Sends new posts and weekly digests to subscribers |
+| `imports` | 5 minutes | Goes on with imports whose page was closed |
+| `statistics` | 30 minutes | Adds up visits per day |
+| `federation` | 30 minutes | Sends public articles to the federation index |
+| `payouts` | hourly | Transfers waiting shares to authors |
+| `images` | hourly | Measures images from before their size was stored |
+| `cleanup` | daily | Deletes what is no longer needed, see "Personal data" |
+
+Set up one of these:
+
+**System cron** (or the `scheduler` service of `docker-compose.yml`, which does the same):
+
+```
+*/5 * * * * curl -fsS -m 120 -X POST -H "Authorization: Bearer $CRON_SECRET" https://blog.example.com/api/cron/run >/dev/null
+```
+
+**GitHub Actions**: set the secrets `APP_URL` and `CRON_SECRET`, then enable the workflow "Scheduled Publishing". GitHub may start it some minutes late.
+
+**Vercel Cron**: needs a plan that allows schedules more often than once a day. Add this to `vercel.json`. Vercel sends `CRON_SECRET` by itself when the project has a variable with this name.
+
+```json
+{ "crons": [{ "path": "/api/cron/run", "schedule": "*/5 * * * *" }] }
+```
+
+It is not in the repository, because a deployment fails when the plan does not allow the schedule.
+
+`/api/cron/<name>` starts a single job, whether it is due or not.
 
 ### Logs
 

@@ -44,14 +44,17 @@ async function ensureReady(baseUrl) {
 }
 
 async function captureVersion(baseUrl) {
-  const versionUrl = new URL("/api/_version", baseUrl).toString();
-  const response = await fetch(versionUrl, { headers: { "Cache-Control": "no-cache" } });
+  const versionUrl = new URL("/api/health", baseUrl).toString();
+  const response = await fetch(versionUrl, { headers: { Authorization: `Bearer ${process.env.METRICS_API_KEY}` } });
   if (!response.ok) {
     throw new Error(`Failed to fetch version from ${versionUrl}`);
   }
-  const data = await response.json();
-  console.log(`[deploy:promote] Promoting build ${data.version.gitSha} (${data.version.schemaVersion})`);
-  return data.version.gitSha;
+  const { build } = await response.json();
+  if (!build) {
+    throw new Error("Set METRICS_API_KEY to the key of the staging site to see its version");
+  }
+  console.log(`[deploy:promote] Promoting build ${build.commit} (${build.schema})`);
+  return build.commit;
 }
 
 async function main() {

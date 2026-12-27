@@ -5,6 +5,7 @@ import path from "node:path";
 import type { NextConfig } from "next";
 import createMDX from "@next/mdx";
 
+import packageInfo from "./package.json";
 import { PRIVATE_CACHE_CONTROL, privateApiSource } from "./src/lib/api/cache-policy";
 import { SANDBOX_PATH, STATIC_SECURITY_HEADERS } from "./src/lib/security/headers";
 
@@ -127,6 +128,7 @@ const nextConfig: NextConfig = {
   env: {
     NEXT_PUBLIC_IMAGE_HOSTS: imageHosts.join(","),
     NEXT_PUBLIC_BUILD_TIME: buildTime,
+    NEXT_PUBLIC_APP_VERSION: packageInfo.version,
     NEXT_PUBLIC_GIT_SHA: gitSha,
     NEXT_PUBLIC_SCHEMA_VERSION: schemaVersion,
   },

@@ -7,8 +7,7 @@ import { listJobs } from "@/lib/jobs";
 import { logger } from "@/lib/logger";
 import { readRequestMetrics, renderPrometheus } from "@/lib/metrics";
 import { isDatabaseEnabled } from "@/lib/prisma";
-import { can } from "@/lib/rbac";
-import { safeEqual } from "@/lib/security/constant-time";
+import { mayMonitor } from "@/lib/security/monitoring";
 
 async function readBackground() {
   if (!isDatabaseEnabled) {
@@ -28,8 +27,7 @@ async function readBackground() {
 export const GET = route(
   { access: "optional", requiresDatabase: false, query: z.object({ format: z.enum(["json", "prometheus"]).default("json") }) },
   async ({ request, user, query: { format } }) => {
-    const key = request.headers.get("x-metrics-key") ?? /^Bearer (.+)$/.exec(request.headers.get("authorization") ?? "")?.[1] ?? null;
-    if (!safeEqual(key, process.env.METRICS_API_KEY) && !can(user, "metrics:view")) {
+    if (!mayMonitor(request, user)) {
       throw unauthorized();
     }
     const background = await readBackground();

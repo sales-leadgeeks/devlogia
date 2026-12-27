@@ -69,7 +69,7 @@ test.describe("Scheduled publishing", () => {
 
     const first = await runWorker();
     expect(first.status()).toBe(200);
-    expect((await first.json()).publishedCount).toBeGreaterThanOrEqual(1);
+    expect((await first.json()).summary.published).toBeGreaterThanOrEqual(1);
 
     const after = await page.goto(`/blog/${slug}`);
     expect(after?.status()).toBe(200);

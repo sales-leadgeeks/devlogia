@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { GET as runScheduler } from "@/app/api/cron/publish-scheduled/route";
+import { GET } from "@/app/api/cron/[job]/route";
 import { publishDueContent } from "@/lib/cms/scheduled-publishing";
 
 import { auditActions, createPage, createPost, createUser, prisma } from "./helpers/fixtures";
@@ -56,9 +56,13 @@ describe("publishDueContent", () => {
 test("the cron endpoint refreshes the pages it published", async () => {
   vi.stubEnv("CRON_SECRET", "cron-secret");
   const post = await createPost(await createUser("writer"), { status: "SCHEDULED", publishedAt: minutes(-1) });
-  expect((await call(runScheduler)).status).toBe(401);
-  const response = await call(runScheduler, { headers: { Authorization: "Bearer cron-secret" } });
-  expect(response.body).toMatchObject({ success: true, publishedCount: 1, failedCount: 0 });
+  const params = { job: "publish-scheduled" };
+  expect((await call(GET, { params })).status).toBe(401);
+  // Another test file may run the same job in this moment.
+  await vi.waitFor(async () => {
+    const { body } = await call(GET, { params, headers: { Authorization: "Bearer cron-secret" } });
+    expect(body).toMatchObject({ success: true, status: "ok", summary: { published: 1, failed: 0 } });
+  });
   expect(cacheCalls).toContain(`/en/blog/${post.slug}`);
   vi.unstubAllEnvs();
 });

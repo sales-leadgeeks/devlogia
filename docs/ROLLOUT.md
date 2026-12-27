@@ -15,7 +15,7 @@ Deployments follow a blue-green pattern:
 
 1. Ensure `MAINTENANCE_MODE=false` in staging.
 2. Deploy staging build.
-3. Verify `/api/_version` and `/api/health` on staging.
+3. Verify `/api/health` on staging, with `Authorization: Bearer <METRICS_API_KEY>` for the commit and the schema version.
 4. Run CMS/blog smoke coverage:
    - Login at `/admin/login`.
    - Create or edit a post in `/admin/posts`.

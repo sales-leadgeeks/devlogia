@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 /**
- * Triggers a scheduled job of a running deployment over HTTP, for system cron and CI schedules:
+ * Triggers the scheduled jobs of a running deployment over HTTP, for system cron and CI schedules:
  *
- *   APP_URL=https://example.com CRON_SECRET=... node scripts/utils/run-job.mjs publish-scheduled
+ *   APP_URL=https://example.com CRON_SECRET=... node scripts/utils/run-job.mjs run
+ *
+ * "run" starts every job that is due. A name such as "newsletter" starts that one.
  *
  * Jobs run inside the app because only the app can refresh its cached pages. APP_URL falls back to
  * NEXT_PUBLIC_APP_URL.

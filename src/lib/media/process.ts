@@ -17,7 +17,7 @@ export type ProcessedFile = {
 /** Longest edge kept. Larger originals only cost storage: nothing on the site shows more. */
 const MAX_IMAGE_EDGE = 4096;
 /** Refuses decompression bombs: a tiny file that expands to gigabytes of pixels. */
-const MAX_INPUT_PIXELS = 64_000_000;
+export const MAX_INPUT_PIXELS = 64_000_000;
 
 /**
  * Re-encodes an image. The output holds only pixels, so EXIF (including GPS position), comments

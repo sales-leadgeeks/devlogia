@@ -7,6 +7,7 @@ import { publishFederationIndex } from "@/lib/federation/indexer";
 import { continueImports } from "@/lib/import/run";
 import { cleanUp } from "@/lib/jobs/cleanup";
 import { isDue, runJob, type Job, type JobOutcome } from "@/lib/jobs/runner";
+import { measureOldImages } from "@/lib/media/measure";
 import { advanceAnnouncements, sendDigests, syncSubscribers } from "@/lib/newsletter/sending";
 import { processOutbox } from "@/lib/outbox";
 import { prisma } from "@/lib/prisma";
@@ -58,6 +59,11 @@ export const JOBS = {
       applyContentEffects(effects);
       return { continued, removed };
     },
+  },
+  images: {
+    description: "Measures images that were uploaded before their size was stored",
+    everyMinutes: 60,
+    run: () => measureOldImages(),
   },
   statistics: {
     description: "Adds up visits per day",

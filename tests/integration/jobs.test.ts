@@ -13,6 +13,8 @@ import { signIn } from "./helpers/session";
 
 // Other test files use the same tables. The work itself has tests of its own.
 vi.mock("@/lib/cms/scheduled-publishing", () => ({ publishDueContent: async () => ({ published: 0, failed: 0, effects: [] }) }));
+vi.mock("@/lib/cms/effects", () => ({ applyContentEffects: vi.fn() }));
+vi.mock("@/lib/media/measure", () => ({ measureOldImages: async () => ({ measured: 0, unreadable: 0 }) }));
 vi.mock("@/lib/outbox", () => ({ processOutbox: async () => ({ events: 0, delivered: 0, retrying: 0, dead: 0 }) }));
 vi.mock("@/lib/newsletter/sending", () => ({ advanceAnnouncements: async () => 0, sendDigests: async () => 0, syncSubscribers: async () => 0 }));
 vi.mock("@/lib/email", async (original) => {
@@ -72,6 +74,18 @@ describe("running a job", () => {
 });
 
 describe("the addresses for schedulers", () => {
+  test("answer 500 when a job failed, so that schedulers notice", async () => {
+    vi.stubEnv("CRON_SECRET", "");
+    const { applyContentEffects } = await import("@/lib/cms/effects");
+    vi.mocked(applyContentEffects).mockImplementationOnce(() => {
+      throw new Error("Broken");
+    });
+    await vi.waitFor(async () => {
+      const { status, body } = await call(runOne, { params: { job: "publish-scheduled" } });
+      expect([status, body.success, body.error]).toEqual([500, false, "Broken"]);
+    });
+  });
+
   test("need the secret, from a header", async () => {
     vi.stubEnv("CRON_SECRET", "a-secret");
     for (const handler of [runDue, runDueGet]) {

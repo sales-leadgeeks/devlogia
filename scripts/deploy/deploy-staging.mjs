@@ -53,7 +53,7 @@ async function main() {
   await run("pnpm", ["test:e2e"]);
 
   console.log("[deploy:staging] Deployment package ready. Use your platform CLI to push to staging.");
-  console.log("[deploy:staging] After deploy, hit /api/_version and /api/health to confirm.");
+  console.log("[deploy:staging] After deploy, ask /api/health with METRICS_API_KEY to confirm.");
 }
 
 main().catch((error) => {

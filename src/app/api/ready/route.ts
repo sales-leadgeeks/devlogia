@@ -1,60 +1,29 @@
-import { NextResponse } from "next/server";
-
+import { route } from "@/lib/api/handler";
 import { logger } from "@/lib/logger";
 import { isDatabaseEnabled, prisma } from "@/lib/prisma";
-import { fetchSchemaState } from "@/lib/version";
+import { readSchemaState } from "@/lib/version";
 
-type ReadyStatus = "ok" | "fail" | "skip";
+type Reason = "maintenance" | "database" | "schema";
 
-export async function GET() {
-  const startedAt = Date.now();
-  const maintenanceMode = process.env.MAINTENANCE_MODE === "true";
-
-  const checks: Record<string, { status: ReadyStatus; details?: Record<string, unknown> }> = {
-    maintenance: { status: maintenanceMode ? "fail" : "ok" },
-  };
-
-  let overall: ReadyStatus = maintenanceMode ? "fail" : "ok";
-
-  if (!maintenanceMode && isDatabaseEnabled) {
-    try {
-      await prisma.$queryRawUnsafe("SELECT 1");
-      const schema = await fetchSchemaState();
-      const pending = schema.pending ?? 0;
-      const dbStatus: ReadyStatus = pending > 0 ? "fail" : "ok";
-      checks.database = {
-        status: dbStatus,
-        details: { pendingMigrations: pending, schemaVersion: schema.version },
-      };
-      if (dbStatus === "fail") {
-        overall = "fail";
-      }
-    } catch (error) {
-      logger.error({ err: error }, "Readiness database check failed");
-      checks.database = {
-        status: "fail",
-        details: { error: error instanceof Error ? error.message : "Unknown error" },
-      };
-      overall = "fail";
-    }
-  } else if (!isDatabaseEnabled) {
-    checks.database = { status: "skip", details: { reason: "database-disabled" } };
+async function findReason(): Promise<Reason | null> {
+  if (process.env.MAINTENANCE_MODE === "true") {
+    return "maintenance";
   }
-
-  const statusCode = overall === "ok" ? 200 : 503;
-
-  return NextResponse.json(
-    {
-      status: overall,
-      checks,
-      timestamp: new Date().toISOString(),
-      durationMs: Date.now() - startedAt,
-    },
-    {
-      status: statusCode,
-      headers: {
-        "Cache-Control": "no-store",
-      },
-    },
-  );
+  if (!isDatabaseEnabled) {
+    return null;
+  }
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+  } catch (error) {
+    logger.error({ err: error }, "Not ready: the database does not answer");
+    return "database";
+  }
+  // Only what this build needs. While a newer release migrates, the running one stays ready.
+  return (await readSchemaState()).isCurrent === false ? "schema" : null;
 }
+
+/** Whether this process should get visitors, for load balancers and deployments. */
+export const GET = route({ access: "public", requiresDatabase: false }, async () => {
+  const reason = await findReason();
+  return Response.json(reason ? { status: "not_ready", reason } : { status: "ok" }, { status: reason ? 503 : 200 });
+});

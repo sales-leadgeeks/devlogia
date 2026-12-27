@@ -177,7 +177,7 @@ Operational/API routes:
 - `/api/tts` extracts clean audio narration prose, estimated duration, and chapter breakdown for articles.
 - `/api/admin/posts/[id]/review` & `/api/admin/reviews` manage the editorial review queue pipeline.
 - `/api/admin/api-keys` & `/api/admin/api-keys/[id]` list, issue, and revoke scoped API keys and access tokens.
-- `/api/health` reports component status, latency, version, schema state, and rate-limit diagnostics.
+- `/api/health` tells uptime monitors whether the site works; with `METRICS_API_KEY` it has versions and details.
 - `/api/ready` returns `503` during maintenance, database failure, or pending migrations.
 - `/api/docs` renders the MDX-powered API reference.
 - `/api/openapi.json` and `/api/docs/openapi.json` both serve the curated OpenAPI document from `src/lib/openapi/document.ts` (see [OpenAPI and SDK](#openapi-and-sdk)).
@@ -186,7 +186,7 @@ Operational/API routes:
 - `/api/plugins` and `/api/plugins/[id]` support marketplace plugin publishing and configuration updates.
 - `/api/extensions` and `/api/extensions/[id]` support extension registration and lifecycle management.
 - `/api/ai/extensions` supports tenant AI extension registry CRUD for writer/optimizer/SEO/summarizer capabilities.
-- `/api/cron/process-outbox` reliably drains pending webhook delivery events.
+- `/api/cron/run` starts every job that is due. A scheduler has to call it every five minutes, see [Operations](docs/OPERATIONS.md#jobs).
 
 ## Configuration
 
@@ -234,8 +234,7 @@ When `DATABASE_URL` is absent, build-time read helpers return empty results so s
 | `pnpm openapi:generate`              | Regenerate `openapi.yaml` after API changes                               |
 | `pnpm openapi:validate`              | Validate the checked-in OpenAPI schema                                    |
 | `pnpm sdk:build` | Build the beta SDK into `packages/sdk/dist` |
-| `pnpm posts:publish-scheduled` | Publish due scheduled posts idempotently |
-| `pnpm outbox:process` | Drain pending outbox events for webhook delivery |
+| `pnpm jobs:run` | Start the jobs that are due on a running site (`APP_URL`, `CRON_SECRET`) |
 
 `package.json` is the canonical inventory for analytics, AI, billing, federation, tenant, deployment, and developer-portal scripts.
 
@@ -266,7 +265,7 @@ The full Playwright suite should still be run for the target release environment
 - Posts support six states - `DRAFT`, `IN_REVIEW`, `CHANGES_REQUESTED`, `APPROVED`, `SCHEDULED`, and `PUBLISHED` - plus cursor pagination and filters. See the **Editorial Approval Pipeline** entry under [Release scope](#release-scope) for how posts move between them.
 - Static pages use the same `status`/`publishedAt` fields; the page form still exposes a single published toggle, and only `PUBLISHED` pages with `publishedAt` in the past are served publicly.
 - Successful post/page writes create revision snapshots; the admin UI can restore prior revisions.
-- `pnpm posts:publish-scheduled` publishes due posts and records scheduled-worker audit metadata.
+- Scheduled posts, emails and webhooks need a scheduler that calls `/api/cron/run` every five minutes, see [Operations](docs/OPERATIONS.md#jobs).
 - Writers remain draft-only; higher roles receive publish/schedule capabilities according to RBAC. See [docs/AUTHORIZATION.md](docs/AUTHORIZATION.md) for the full role × action matrix and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for allowed status transitions.
 - Media uses Supabase in configured deployments and local files during offline/CI flows.
 - AI editor controls remain disabled when no provider is configured.

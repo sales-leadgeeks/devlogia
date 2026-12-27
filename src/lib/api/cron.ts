@@ -11,7 +11,7 @@ import { safeEqual } from "@/lib/security/constant-time";
  */
 const paramsSchema = z.object({ job: z.string().max(64).optional() });
 
-export function cronRoute(run: (params: z.infer<typeof paramsSchema>) => Promise<object>) {
+export function cronRoute(run: (params: z.infer<typeof paramsSchema>) => Promise<{ readonly success: boolean }>) {
   return route({ access: "public", params: paramsSchema }, async ({ request, params }) => {
     const secret = process.env.CRON_SECRET;
     const presented =
@@ -21,6 +21,8 @@ export function cronRoute(run: (params: z.infer<typeof paramsSchema>) => Promise
       throw unauthorized();
     }
 
-    return { success: true, ...(await run(params)), timestamp: new Date().toISOString() };
+    const result = await run(params);
+    // Schedulers notice a failure by the status, for example to send an email.
+    return Response.json({ ...result, timestamp: new Date().toISOString() }, { status: result.success ? 200 : 500 });
   });
 }
