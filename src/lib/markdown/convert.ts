@@ -107,7 +107,7 @@ function keepExpressions(source: string, tree: MdxNode) {
       return;
     }
     if (/^mdx(?:Flow|Text)Expression$/.test(node.type) && !/^\s*(?:\/\*[\s\S]*\*\/\s*)?$/.test(node.value ?? "")) {
-      changes.push({ start, end, text: source.slice(start, end).replace(/[{}<]/g, "\\$&") });
+      changes.push({ start, end, text: source.slice(start, end).replace(/[\\{}<]/g, "\\$&") });
       return;
     }
     if (node.type.startsWith("mdxJsx") && /^[A-Z]/.test(node.name ?? "") && !KNOWN_COMPONENTS.has(node.name!)) {

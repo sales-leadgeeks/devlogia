@@ -225,6 +225,13 @@ describe("Markdown", () => {
     expect(broken.contentMdx).toContain("- [x] done");
   });
 
+  test("backslashes inside braces stay", () => {
+    const { contentMdx } = toMdx('Use {"a\\"b"} here.');
+    expect(contentMdx).toBe('Use \\{"a\\\\"b"\\} here.');
+    // Reading it again changes nothing, so it is valid and means the same.
+    expect(toMdx(contentMdx)).toEqual({ contentMdx, notes: [] });
+  });
+
   test("what would vanish without a trace stays as text, and missing components are named", () => {
     const { contentMdx, notes } = toMdx(
       'import Chart from "./chart";\nimport { a, b } from "./c";\n\nHello {{ user.name }} and {a < b}. {/* a comment */}\n\n`{{ code }}`\n\n<Chart data={[1]}>Legend</Chart>\n\n<Callout>Known</Callout>',
