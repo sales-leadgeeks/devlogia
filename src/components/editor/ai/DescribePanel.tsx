@@ -25,7 +25,7 @@ function Choice({ text, label, isUsed, onUse }: ChoiceProps) {
   return (
     <li className="flex items-start justify-between gap-3 text-sm">
       <span className="min-w-0 break-words leading-6">{text}</span>
-      <Button type="button" size="sm" variant="outline" aria-label={label} disabled={isUsed} onClick={onUse}>
+      <Button type="button" size="sm" variant="outline" aria-label={label} isBusy={isUsed} onClick={onUse}>
         {isUsed ? "Used" : "Use"}
       </Button>
     </li>

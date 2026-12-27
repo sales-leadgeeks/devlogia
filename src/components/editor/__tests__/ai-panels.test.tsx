@@ -215,7 +215,7 @@ test("title, summary and tags are taken over one by one", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Suggest" }));
   await userEvent.click(await screen.findByRole("button", { name: "Use this summary" }));
   expect(shown()).toMatchObject({ title: "A title", summary: "What it is about", slug: "a-title", tags: ["ts"] });
-  expect(screen.getByRole("button", { name: "Use the tag “TS”" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Use the tag “TS”" })).toHaveAttribute("aria-disabled", "true");
   await userEvent.click(screen.getByRole("button", { name: "Use the tag “testing”" }));
   await userEvent.click(screen.getByRole("button", { name: "Use the title “Better title”" }));
   expect(shown()).toMatchObject({ title: "Better title", tags: ["ts", "testing"] });

@@ -201,11 +201,14 @@ export function TranslationEditor({ original, locale, initial, user, aiEnabled }
       </div>
       {kept ? <RestoreNotice savedAt={kept.savedAt} onRestore={() => restore(kept)} onDiscard={() => removeCopy(kept.key)} /> : null}
       {isOvertaken ? (
-        <div role="alert" className="space-y-3 rounded-xl border border-red-500/50 bg-red-500/10 p-4 text-sm">
-          <p className="font-medium">This translation was changed after you wrote this</p>
-          <p className="text-muted-foreground">
-            Lines marked − are only in the saved version, lines marked + only in yours. Take over what you need below, then decide.
-          </p>
+        <div className="space-y-3 rounded-xl border border-red-500/50 bg-red-500/10 p-4 text-sm">
+          {/* Without the comparison, which changes with every key and would be read out each time. */}
+          <div role="alert" className="space-y-1">
+            <p className="font-medium">This translation was changed after you wrote this</p>
+            <p className="text-muted-foreground">
+              Lines marked − are only in the saved version, lines marked + only in yours. Take over what you need below, then decide.
+            </p>
+          </div>
           {FIELDS.filter((name) => text[name] !== base[name]).map((name) => (
             <div key={name} className="space-y-1">
               <p className="text-xs font-medium">{LABELS[name]}</p>

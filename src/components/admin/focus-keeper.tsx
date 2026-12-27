@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 
 const ITEMS = "li, article, tr";
+const LISTS = "ul, ol, table";
 const PLACES = "li, article, fieldset, form, section, details, ul, ol, table, [role=group], [role=region], main";
 
 /** An element on the way from the focus to the page, with its neighbours at that time, the nearest first. */
@@ -12,13 +13,11 @@ function readTrail(target: Element | null): Step[] {
   const trail: Step[] = [];
   for (let element = target; element && element !== document.body; element = element.parentElement) {
     const neighbours: Element[] = [];
-    if (element.matches(ITEMS)) {
-      for (let next = element.nextElementSibling; next; next = next.nextElementSibling) {
-        neighbours.push(next);
-      }
-      for (let previous = element.previousElementSibling; previous; previous = previous.previousElementSibling) {
-        neighbours.push(previous);
-      }
+    for (let next = element.nextElementSibling; next; next = next.nextElementSibling) {
+      neighbours.push(next);
+    }
+    for (let previous = element.previousElementSibling; previous; previous = previous.previousElementSibling) {
+      neighbours.push(previous);
     }
     trail.push({ element, neighbours });
   }
@@ -29,7 +28,9 @@ function readTrail(target: Element | null): Step[] {
 function findPlace(trail: readonly Step[], isSamePage: boolean) {
   const kept = trail.findIndex(({ element }) => element.isConnected);
   const removed = trail[kept - 1];
-  const neighbour = removed?.neighbours.find((element) => element.isConnected && element.matches(ITEMS));
+  // The next entry, or the list next to the bar for what was selected in it.
+  const wanted = removed?.element.matches(ITEMS) ? ITEMS : LISTS;
+  const neighbour = removed?.neighbours.find((element) => element.isConnected && element.matches(wanted));
   if (neighbour) {
     return neighbour;
   }
@@ -37,8 +38,8 @@ function findPlace(trail: readonly Step[], isSamePage: boolean) {
   if (place?.matches("details")) {
     return place.querySelector("summary") ?? place;
   }
-  // The browser remembers where the button was. Going to the start of the same page would lose that.
-  return place?.matches("main") && isSamePage ? null : place;
+  // The last entry is gone, and its list with it. The heading says which page this is.
+  return place?.matches("main") && isSamePage ? (place.querySelector("h1") ?? place) : place;
 }
 
 /**

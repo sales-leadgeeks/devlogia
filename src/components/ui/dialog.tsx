@@ -65,7 +65,8 @@ export function Dialog({ title, description, onClose, children, footer, size = "
         className,
       )}
     >
-      <div className="flex max-h-[85dvh] flex-col">
+      {/* In low windows, for example with a zoom of 400%, everything scrolls together. Otherwise a strip is left. */}
+      <div className="flex max-h-[85dvh] flex-col [@media(max-height:30rem)]:block [@media(max-height:30rem)]:max-h-[92dvh] [@media(max-height:30rem)]:overflow-y-auto">
         <header className="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
           <div className="min-w-0 space-y-1">
             <h2 id={`${id}-title`} className="text-base font-semibold leading-6">

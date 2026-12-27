@@ -128,7 +128,7 @@ function PriceDialog({ name, price, hasPublisher, isPending, error, onClose, onS
     }
     const cents = parseMoney(amount, currency);
     if (cents === null || cents < 50) {
-      setProblem("Enter an amount such as 12.50 and a currency such as usd.");
+      setProblem(cents === null ? "Enter an amount such as 12.50 and a currency such as usd." : "The smallest price is 0.50.");
       return;
     }
     setProblem(null);
@@ -150,7 +150,7 @@ function PriceDialog({ name, price, hasPublisher, isPending, error, onClose, onS
         </div>
         {hasPublisher ? null : (
           <p className="rounded-xl border border-amber-500/50 bg-amber-500/10 p-3 text-sm">
-            Nobody is named as its publisher, so this site keeps everything it sells for. To pay its author, first choose their organization under Edit.
+            Nobody is named as its publisher, so this site keeps everything it sells for. To pay its author, first choose their organization under Change.
           </p>
         )}
         <FormError>{problem ?? error}</FormError>

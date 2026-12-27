@@ -45,24 +45,37 @@ type RevisionHistoryProps = {
 
 /** Earlier versions, loaded when somebody opens the section. */
 export function RevisionHistory(props: RevisionHistoryProps) {
+  const { kind, id, version, current, canRestore, onRestore } = props;
   const [isOpen, setIsOpen] = useState(false);
+  /** Kept out here, because the list starts again with every save, and somebody may be reading. */
+  const [selected, setSelected] = useState<Revision | null>(null);
   return (
     <details
       className="rounded-xl border border-border bg-muted/20 p-4"
       onToggle={(event) => setIsOpen(event.currentTarget.open)}
     >
       <summary className="cursor-pointer text-sm font-semibold">Revision history</summary>
-      {isOpen ? <RevisionItems key={props.version} {...props} /> : null}
+      {isOpen ? <RevisionItems key={version} base={baseOf(kind, id)} onSelect={setSelected} /> : null}
+      {selected ? (
+        <RevisionDialog
+          url={`${baseOf(kind, id)}/${selected.id}`}
+          revision={selected}
+          current={current}
+          canRestore={canRestore}
+          onClose={() => setSelected(null)}
+          onRestore={() => onRestore(selected.id)}
+        />
+      ) : null}
     </details>
   );
 }
 
-function RevisionItems({ kind, id, current, canRestore, onRestore }: RevisionHistoryProps) {
-  const base = `/api/admin/${kind}s/${id}/revisions`;
+const baseOf = (kind: ContentKind, id: string) => `/api/admin/${kind}s/${id}/revisions`;
+
+function RevisionItems({ base, onSelect }: { readonly base: string; readonly onSelect: (revision: Revision) => void }) {
   const load = useCallback((signal: AbortSignal) => fetchJson<RevisionList>(`${base}?limit=10`, { signal }), [base]);
   const { data: first, error, isLoading, reload } = useAsyncData(load);
   const [older, setOlder] = useState<RevisionList | null>(null);
-  const [selected, setSelected] = useState<Revision | null>(null);
 
   const revisions = [...(first?.revisions ?? []), ...(older?.revisions ?? [])];
   const nextCursor = older ? older.nextCursor : first?.nextCursor;
@@ -95,7 +108,7 @@ function RevisionItems({ kind, id, current, canRestore, onRestore }: RevisionHis
           <li key={revision.id}>
             <button
               type="button"
-              onClick={() => setSelected(revision)}
+              onClick={() => onSelect(revision)}
               className="w-full rounded-lg px-2 py-1.5 text-left text-xs hover:bg-muted"
             >
               <span className="block font-medium">
@@ -112,16 +125,6 @@ function RevisionItems({ kind, id, current, canRestore, onRestore }: RevisionHis
         <Button type="button" size="sm" variant="outline" onClick={() => void loadOlder()}>
           Older versions
         </Button>
-      ) : null}
-      {selected ? (
-        <RevisionDialog
-          url={`${base}/${selected.id}`}
-          revision={selected}
-          current={current}
-          canRestore={canRestore}
-          onClose={() => setSelected(null)}
-          onRestore={() => onRestore(selected.id)}
-        />
       ) : null}
     </div>
   );

@@ -77,6 +77,9 @@ export function InteractiveCodeBlock({ children, ...props }: ComponentPropsWitho
           >
             <span>{t(copied ? "code.copied" : "code.copy")}</span>
           </button>
+          <span role="status" className="sr-only">
+            {copied ? t("code.copied") : ""}
+          </span>
         </div>
       }
       output={

@@ -191,6 +191,16 @@ The attacker found no hole: the fixes of round 2, scripts in articles and commen
 | V7 | Order of webhooks | done | `changedAt` in every message, with a rule in the guide: `translations.test.ts` |
 | V8 | Choosing the saved translation (fix of T1) | done | `translation-editor.test.tsx` |
 | V9 | Dates of live posts, dates of comments, webhooks for translations | done | `editor-workflow.test.tsx`, `translations.test.ts` |
+| F1 | Bar over selected comments | done | same rule as for posts: `keyboard.spec.ts` checks both lists |
+| F2 | Announcement of an overtaken translation (fix of T1) | done | only the sentence is announced, the comparison is next to it |
+| F3 | Focus ring on inverted areas | done | a ring of its own on inverted areas, about 9:1 and 6:1 |
+| F4 | Errors of forms in Indonesian | done | addresses are explained in the language of the page, and the field is marked: `keyboard.spec.ts` |
+| F5 | Where the focus goes, the rest (fix of L1 and L7) | done | busy instead of disabled; after the last entry the heading of the page, after several at once the list: `keyboard.spec.ts` |
+| F6 | Results that are not announced | done | media picker, AI review, pasted pictures and copied code say what happened |
+| F7 | An open revision closes by itself | done | the open version is kept outside of the list: `keyboard.spec.ts` |
+| F8 | Dialogs at 400% zoom | done | the whole dialog scrolls in low windows: `keyboard.spec.ts` |
+| F9 | Border of a text field | done | the usual text field |
+| F10 | Words of the price dialog (fix of T7) | done | right name of the button, and the smallest price |
 
 ## Decisions
 

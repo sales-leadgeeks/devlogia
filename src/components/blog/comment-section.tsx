@@ -153,7 +153,7 @@ function CommentForm({ url, parentId, canNotify, onSent }: CommentFormProps) {
   const [notifyReplies, setNotifyReplies] = useState(false);
   const [website, setWebsite] = useState("");
   const [result, setResult] = useState<"approved" | "pending" | null>(null);
-  const { isPending, error, run } = useAction();
+  const { isPending, error, isEmailWrong, run } = useAction();
   const shownAt = useRef(0);
   useEffect(() => {
     shownAt.current = Date.now();
@@ -202,6 +202,7 @@ function CommentForm({ url, parentId, canNotify, onSent }: CommentFormProps) {
             type="email"
             required
             autoComplete="email"
+            aria-invalid={isEmailWrong || undefined}
             aria-describedby="comment-email-hint"
             value={authorEmail}
             onChange={(event) => setAuthorEmail(event.target.value)}

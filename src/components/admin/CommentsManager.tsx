@@ -124,6 +124,7 @@ export function CommentsManager({ comments, canDelete }: CommentsManagerProps) {
         <div
           role="region"
           aria-label="Actions for selected comments"
+          data-bottom-bar=""
           className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-3 shadow-xl"
         >
           <span className="text-xs font-semibold">{count(selected.length)} selected</span>

@@ -18,7 +18,7 @@ export function NewsletterForm() {
   const [email, setEmail] = useState("");
   const [frequency, setFrequency] = useState<SubscriptionFrequency>("EVERY_POST");
   const [sentTo, setSentTo] = useState<string | null>(null);
-  const { isPending, error, run } = useAction();
+  const { isPending, error, isEmailWrong, run } = useAction();
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -50,6 +50,7 @@ export function NewsletterForm() {
           type="email"
           name="email"
           autoComplete="email"
+          aria-invalid={isEmailWrong || undefined}
           required
           maxLength={191}
           placeholder="you@example.com"

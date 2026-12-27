@@ -185,14 +185,15 @@ test("a translation that somebody saved meanwhile is not overwritten without a q
   await page.getByRole("button", { name: "Restore changes" }).click();
   await expect(title).toHaveValue("Judul saya");
   const question = page.getByRole("alert").filter({ hasText: "This translation was changed after you wrote this" });
-  await expect(question).toContainText("Teks rekan");
+  const notice = question.locator("..");
+  await expect(notice).toContainText("Teks rekan");
   await expect(page.getByRole("button", { name: "Save translation" })).toBeDisabled();
 
   // The answer is still open after a reload.
   await page.reload();
   await page.getByRole("button", { name: "Restore changes" }).click();
   await expect(question).toBeVisible();
-  await question.getByRole("button", { name: "Go on with my version" }).click();
+  await notice.getByRole("button", { name: "Go on with my version" }).click();
   await expect(question).toBeHidden();
   await page.getByRole("button", { name: "Save translation" }).click();
   await expect(page.getByText("Translation saved")).toBeVisible();

@@ -15,6 +15,15 @@ const focused = (page: Page) =>
     return { name: element.getAttribute("aria-label") ?? element.textContent?.trim().slice(0, 60) ?? "", tag: element.tagName, isVisible };
   });
 
+/** Each comment comes from another address, because one of them may only send a few per minute. */
+async function comment(page: Page, postId: string, authorName: string, content: string) {
+  const response = await page.request.post(`/api/posts/${postId}/comments`, {
+    headers: { "X-Forwarded-For": `203.0.113.${Math.ceil(Math.random() * 250)}` },
+    data: { authorName, authorEmail: "reader@devlogia.test", content, parentId: null, notifyReplies: false, website: "", elapsedMs: 60_000 },
+  });
+  expect(response.ok()).toBe(true);
+}
+
 test("the link that skips the navigation is seen when it has the focus", async ({ page }) => {
   await page.goto("/blog");
   await page.keyboard.press("Tab");
@@ -24,24 +33,31 @@ test("the link that skips the navigation is seen when it has the focus", async (
   expect(await page.evaluate(() => document.querySelector("main")!.contains(document.activeElement))).toBe(true);
 });
 
-test("nothing covers what has the focus while posts are selected", async ({ page }) => {
+test("nothing covers what has the focus while posts or comments are selected", async ({ page }) => {
   await loginAsSuperadmin(page);
-  for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }, { width: 320, height: 256 }]) {
-    await page.setViewportSize(viewport);
-    await page.goto("/admin/posts");
-    const first = page.getByRole("checkbox", { name: /^Select / }).nth(1);
-    await first.focus();
-    await page.keyboard.press("Space");
-    await expect(page.getByRole("region", { name: "Actions for selected posts" })).toBeVisible();
-    const hidden: string[] = [];
-    for (let stop = 0; stop < 30; stop += 1) {
-      await page.keyboard.press("Tab");
-      const { name, tag, isVisible } = await focused(page);
-      if (tag !== "BODY" && !isVisible) {
-        hidden.push(name);
+  const post = await createPostViaApi(page, { title: uniquePostName("Selected"), slug: `selected-${Date.now()}`, contentMdx: "Text.", status: "PUBLISHED" });
+  const word = `selected${Date.now()}`;
+  for (const number of [1, 2, 3, 4, 5]) {
+    await comment(page, post.id!, `Reader ${number}`, `${word} number ${number}`);
+  }
+  for (const [path, region] of [["/admin/posts", "Actions for selected posts"], [`/admin/comments?q=${word}`, "Actions for selected comments"]]) {
+    for (const viewport of [{ width: 1280, height: 600 }, { width: 390, height: 740 }, { width: 320, height: 256 }]) {
+      await page.setViewportSize(viewport);
+      await page.goto(path);
+      const first = page.getByRole("checkbox", { name: /^Select / }).nth(1);
+      await first.focus();
+      await page.keyboard.press("Space");
+      await expect(page.getByRole("region", { name: region })).toBeVisible();
+      const hidden: string[] = [];
+      for (let stop = 0; stop < 30; stop += 1) {
+        await page.keyboard.press("Tab");
+        const { name, tag, isVisible } = await focused(page);
+        if (tag !== "BODY" && !isVisible) {
+          hidden.push(name);
+        }
       }
+      expect(hidden, `${path} at ${viewport.width}x${viewport.height}`).toEqual([]);
     }
-    expect(hidden, `${viewport.width}x${viewport.height}`).toEqual([]);
   }
 });
 
@@ -118,10 +134,7 @@ test("a long list can be worked through without starting again after every decis
   const post = await createPostViaApi(page, { title: uniquePostName("Queue"), slug: `queue-${Date.now()}`, contentMdx: "Text.", status: "PUBLISHED" });
   const word = `queue${Date.now()}`;
   for (const number of [1, 2, 3, 4]) {
-    const response = await page.request.post(`/api/posts/${post.id}/comments`, {
-      data: { authorName: `Reader ${number}`, authorEmail: `reader${number}@devlogia.test`, content: `${word} number ${number}`, parentId: null, notifyReplies: false, website: "", elapsedMs: 60_000 },
-    });
-    expect(response.ok()).toBe(true);
+    await comment(page, post.id!, `Reader ${number}`, `${word} number ${number}`);
   }
   await page.goto(`/admin/comments?q=${word}`);
   const entries = page.getByRole("main").getByRole("listitem").filter({ hasText: word });
@@ -136,6 +149,20 @@ test("a long list can be worked through without starting again after every decis
   await page.keyboard.press("Tab");
   expect(await entries.nth(1).evaluate((entry) => entry.contains(document.activeElement))).toBe(true);
   expect(before).not.toBe(following);
+
+  // After several at once it is the list, and after the last one the heading of the page.
+  await entries.nth(0).getByRole("checkbox").focus();
+  await page.keyboard.press("Space");
+  await page.getByRole("region", { name: "Actions for selected comments" }).getByRole("button", { name: "Approve" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(entries).toHaveCount(2);
+  await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe("UL");
+  for (const left of [1, 0]) {
+    await entries.nth(0).getByRole("button", { name: /Approve/ }).focus();
+    await page.keyboard.press("Enter");
+    await expect(entries).toHaveCount(left);
+  }
+  await expect(page.getByRole("heading", { level: 1, name: "Comments" })).toBeFocused();
 });
 
 test("a wide table scrolls on its own and leaves the page alone", async ({ page }) => {
@@ -190,4 +217,40 @@ test("a form that was sent hands the focus to its answer", async ({ page }) => {
   await page.getByLabel("Email address").fill(`keyboard-${Date.now()}@devlogia.test`);
   await page.keyboard.press("Enter");
   await expect(page.getByRole("status").filter({ hasText: "Check your inbox" })).toBeFocused();
+});
+
+test("an address that the browser accepts and the site does not is explained in the language of the page", async ({ page }) => {
+  await page.goto("/id/contact");
+  await page.getByLabel("Nama Anda").fill("Budi");
+  const email = page.getByLabel("Alamat email Anda");
+  await email.fill("budi@gmail");
+  await page.getByRole("textbox", { name: "Pesan" }).fill("Halo, ini pesan saya.");
+  await page.keyboard.press("Tab");
+  await page.getByRole("button", { name: "Kirim pesan" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "nama@contoh.com" })).toBeVisible();
+  await expect(email).toHaveAttribute("aria-invalid", "true");
+});
+
+test("dialogs can be read in a very low window, and a version stays open while the text is saved", async ({ page }) => {
+  await loginAsSuperadmin(page);
+  const post = await createPostViaApi(page, { title: uniquePostName("Low"), slug: `low-${Date.now()}`, contentMdx: "First text." });
+  await page.goto(`/admin/posts/${post.id}`);
+  await page.getByLabel("Content", { exact: true }).fill("Second text.");
+  await expect(page.getByRole("region", { name: "Editorial status" }).getByRole("status")).toContainText("Saved");
+  await page.getByText("Revision history").click();
+  await page.getByLabel("Title", { exact: true }).fill(`${post.title} again`);
+  await page.getByRole("listitem").getByRole("button").filter({ hasText: "Saved" }).first().click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Full text of this version")).toBeVisible();
+  await page.waitForResponse((response) => response.request().method() === "PATCH");
+  await page.waitForTimeout(500);
+  await expect(dialog).toBeVisible();
+
+  await page.setViewportSize({ width: 320, height: 256 });
+  const box = await dialog.evaluate((element) => {
+    const scroller = element.firstElementChild as HTMLElement;
+    return { visible: scroller.clientHeight, canScroll: scroller.scrollHeight > scroller.clientHeight };
+  });
+  expect(box.visible).toBeGreaterThan(200);
+  expect(box.canScroll).toBe(true);
 });

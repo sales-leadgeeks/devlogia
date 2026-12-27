@@ -165,7 +165,7 @@ describe("copies in the browser", () => {
       await write();
       reopen(newer);
       expect(screen.getByText("Somebody else changed this post")).toBeVisible();
-      expect(screen.getByRole("button", { name: "Update post" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Update post" })).toHaveAttribute("aria-disabled", "true");
       expect(field("Title")).toHaveValue("My title");
       fireEvent.click(screen.getByRole("button", { name: "Compare and combine" }));
       const dialog = within(screen.getByRole("dialog"));
@@ -489,7 +489,7 @@ describe("conflicts", () => {
     type("Title", "My second title");
     await pause(20_000);
     expect(sent).toHaveLength(1);
-    expect(screen.getByRole("button", { name: "Save draft" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save draft" })).toHaveAttribute("aria-disabled", "true");
   });
 
   it("keeps my changes and their other changes", async () => {

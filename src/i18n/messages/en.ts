@@ -13,6 +13,8 @@ export const en = {
   loading: "Loading",
   required: "Required",
   "error.generic": "That did not work. Try again.",
+  "error.email": "This email address is not complete. It needs the form name@example.com.",
+  "error.invalid": "Something in the form is not right. Check it and try again.",
   "error.tooMany": "That was too often in a short time. Wait a minute and try again.",
 
   // Navigation

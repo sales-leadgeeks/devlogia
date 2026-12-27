@@ -35,6 +35,8 @@
   --card: 0 0% 100%;
   --card-foreground: 222 47% 10%;
   --ring: 224 76% 48%;
+  /* On areas with the colors the other way round. */
+  --ring-inverted: 199 92% 66%;
   --surface-elevated: 0 0% 100%;
   --surface-subtle: 216 33% 96%;
   --accent-glow: 224 84% 62%;
@@ -66,6 +68,7 @@
   --card: 224 39% 9%;
   --card-foreground: 213 31% 93%;
   --ring: 199 92% 66%;
+  --ring-inverted: 224 76% 48%;
   --surface-elevated: 224 39% 10%;
   --surface-subtle: 224 35% 12%;
   --accent-glow: 199 92% 66%;
@@ -140,6 +143,10 @@ body {
   min-height: 100vh;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+}
+
+[data-inverted] {
+  --ring: var(--ring-inverted);
 }
 
 *:focus-visible {

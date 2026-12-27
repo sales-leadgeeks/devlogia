@@ -242,7 +242,9 @@ export function ContentField({ lang, value, onChange, field }: ContentFieldProps
       <p role="status" className="sr-only">
         {isMenuOpen ? `${matches.length} commands` : ""}
       </p>
-      {isUploading ? <p className="text-xs text-muted-foreground">Uploading image…</p> : null}
+      <p role="status" className="text-xs text-muted-foreground">
+        {isUploading ? "Uploading image…" : ""}
+      </p>
       {uploadError ? (
         <p role="alert" className="text-xs text-destructive">
           {uploadError}

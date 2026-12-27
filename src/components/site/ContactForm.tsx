@@ -15,7 +15,7 @@ import { useAction } from "@/lib/hooks/use-action";
 export function ContactForm() {
   const t = useTranslator();
   const [sentFrom, setSentFrom] = useState<string | null>(null);
-  const { isPending, error, run } = useAction();
+  const { isPending, error, isEmailWrong, run } = useAction();
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -47,6 +47,7 @@ export function ContactForm() {
           required
           maxLength={191}
           autoComplete="email"
+          aria-invalid={isEmailWrong || undefined}
           aria-describedby="contact-email-hint"
         />
         <p id="contact-email-hint" className="text-xs text-muted-foreground">

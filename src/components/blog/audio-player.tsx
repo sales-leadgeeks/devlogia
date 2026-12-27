@@ -37,6 +37,21 @@ export function AudioArticlePlayer({ title, articleId, minutes }: AudioArticlePl
   const positionRef = useRef(0);
   /** Grows with every start and stop, so that events of an earlier run are ignored. */
   const runRef = useRef(0);
+  const sectionRef = useRef<HTMLElement>(null);
+  const playButtonRef = useRef<HTMLButtonElement>(null);
+  /** Set when the controls go away while one of them has the focus. */
+  const hadFocusRef = useRef(false);
+
+  const finish = useCallback(() => {
+    hadFocusRef.current = sectionRef.current?.contains(document.activeElement) ?? false;
+    setStatus("idle");
+  }, []);
+  useEffect(() => {
+    if (status === "idle" && hadFocusRef.current) {
+      hadFocusRef.current = false;
+      playButtonRef.current?.focus();
+    }
+  }, [status]);
 
   const isSupported = isHydrated && "speechSynthesis" in window;
 
@@ -68,7 +83,7 @@ export function AudioArticlePlayer({ title, articleId, minutes }: AudioArticlePl
         positionRef.current = index;
         setProgress(part ? part.start : 1);
         if (!part) {
-          setStatus("idle");
+          finish();
           return;
         }
         const utterance = new SpeechSynthesisUtterance(part.text);
@@ -83,7 +98,7 @@ export function AudioArticlePlayer({ title, articleId, minutes }: AudioArticlePl
         };
         utterance.onerror = () => {
           if (run === runRef.current) {
-            setStatus("idle");
+            finish();
             setHasFailed(true);
           }
         };
@@ -94,7 +109,7 @@ export function AudioArticlePlayer({ title, articleId, minutes }: AudioArticlePl
       setStatus("playing");
       speak(start);
     },
-    [articleId],
+    [articleId, finish],
   );
 
   function play() {
@@ -107,8 +122,10 @@ export function AudioArticlePlayer({ title, articleId, minutes }: AudioArticlePl
   function halt(next: "idle" | "paused") {
     runRef.current += 1;
     window.speechSynthesis.cancel();
-    setStatus(next);
-    if (next === "idle") {
+    if (next === "paused") {
+      setStatus("paused");
+    } else {
+      finish();
       positionRef.current = 0;
       setProgress(0);
     }
@@ -138,9 +155,10 @@ export function AudioArticlePlayer({ title, articleId, minutes }: AudioArticlePl
   }
 
   return (
-    <section aria-label={t("listen.label")} className="rounded-2xl border border-border bg-card px-4 py-3">
+    <section ref={sectionRef} aria-label={t("listen.label")} className="rounded-2xl border border-border bg-card px-4 py-3">
       <div className="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-3">
         <Button
+          ref={playButtonRef}
           type="button"
           size="sm"
           disabled={!isSupported}

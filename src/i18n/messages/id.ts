@@ -10,6 +10,8 @@ export const id: Messages = {
   loading: "Memuat",
   required: "Wajib diisi",
   "error.generic": "Tidak berhasil. Coba lagi.",
+  "error.email": "Alamat email ini tidak lengkap. Bentuknya harus nama@contoh.com.",
+  "error.invalid": "Ada isian yang belum benar. Periksa lalu coba lagi.",
   "error.tooMany": "Terlalu sering dalam waktu singkat. Tunggu satu menit lalu coba lagi.",
 
   "nav.main": "Utama",

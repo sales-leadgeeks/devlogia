@@ -40,7 +40,7 @@ export function SiteFooter({ t }: { readonly t: Translator }) {
   ];
 
   return (
-    <footer className="border-t border-border/70 bg-foreground text-background">
+    <footer data-inverted="" className="border-t border-border/70 bg-foreground text-background">
       <div className="mx-auto max-w-[90rem] px-4 py-14 sm:px-6 lg:px-10 lg:py-20">
         <div className="grid gap-12 border-b border-background/15 pb-14 max-sm:grid-cols-2 sm:grid-cols-3 lg:grid-cols-[1.4fr_repeat(3,1fr)]">
           <div className="max-w-sm space-y-4 max-sm:col-span-2 sm:col-span-3 lg:col-span-1">

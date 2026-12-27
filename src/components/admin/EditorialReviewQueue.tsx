@@ -47,6 +47,7 @@ export function EditorialReviewQueue({ items, user, aiEnabled }: EditorialReview
   const [tab, setTab] = useState<PostStatus | "ALL">("ALL");
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [aiNews, setAiNews] = useState("");
   const [aiReviews, setAiReviews] = useState<Readonly<Record<string, string>>>({});
 
   const shown = items.filter((item) => tab === "ALL" || item.status === tab);
@@ -77,8 +78,10 @@ export function EditorialReviewQueue({ items, user, aiEnabled }: EditorialReview
 
   const askAi = (item: ReviewItem) =>
     withBusy(item, async () => {
+      setAiNews(`The AI is reading “${item.title}”.`);
       const { review } = await fetchJson<{ review: string }>(`/api/admin/posts/${item.id}/ai-review`, { method: "POST" });
       setAiReviews((current) => ({ ...current, [keyOf(item)]: review }));
+      setAiNews(`The review of the AI is below “${item.title}”.`);
     });
 
   function start(item: ReviewItem, action: AvailableAction) {
@@ -91,6 +94,9 @@ export function EditorialReviewQueue({ items, user, aiEnabled }: EditorialReview
 
   return (
     <div className="space-y-6">
+      <p role="status" className="sr-only">
+        {aiNews}
+      </p>
       <div role="group" aria-label="Filter by status" className="flex flex-wrap gap-2">
         {(["ALL", ...TABS] as const).map((status) => (
           <button

@@ -8,6 +8,7 @@ import type { EditorConflict, EditorPost } from "@/components/editor/types";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { LocalTime } from "@/components/ui/local-time";
+import { Textarea } from "@/components/ui/textarea";
 import { LineDiffView } from "@/components/workflow/line-diff-view";
 import type { ContentKind } from "@/lib/cms/lifecycle";
 
@@ -139,11 +140,11 @@ function CompareDialog({ kind, base, mine, theirs, onResolve, onClose }: Compare
                   into your version below.
                 </p>
                 {choices.contentMdx === "mine" ? (
-                  <textarea
+                  <Textarea
                     aria-label="My version of the content"
                     value={content}
                     onChange={(event) => setContent(event.target.value)}
-                    className="min-h-48 w-full rounded-lg border border-border bg-background p-3 font-mono text-xs leading-5"
+                    className="min-h-48 font-mono text-xs leading-5"
                   />
                 ) : (
                   <Button

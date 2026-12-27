@@ -31,6 +31,7 @@ export function MediaPicker({ purpose, onPick, onClose }: MediaPickerProps) {
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<UploadedImage | null>(null);
   const [remoteUrl, setRemoteUrl] = useState("");
+  const [isAdded, setIsAdded] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const { isUploading, error: uploadError, upload, importUrl } = useImageUpload();
 
@@ -46,13 +47,26 @@ export function MediaPicker({ purpose, onPick, onClose }: MediaPickerProps) {
   const { data: images, error, isLoading, reload } = useAsyncData(load);
 
   async function add(image: Promise<UploadedImage | null>) {
+    setIsAdded(false);
     const added = await image;
     if (added) {
       setPicked(added);
+      setIsAdded(true);
       setRemoteUrl("");
       reload();
     }
   }
+
+  const found = images?.length ?? 0;
+  const news = isUploading
+    ? "Uploading…"
+    : isAdded
+      ? "The image is in your library now, and it is chosen."
+      : search && !isLoading && !error
+        ? found === 0
+          ? "No image matches your search."
+          : `${found} ${found === 1 ? "image" : "images"} found`
+        : "";
 
   return (
     <Dialog
@@ -142,6 +156,9 @@ export function MediaPicker({ purpose, onPick, onClose }: MediaPickerProps) {
           </div>
         ) : null}
 
+        <p role="status" className="sr-only">
+          {news}
+        </p>
         <div aria-busy={isLoading}>
           {error ? (
             <div className="flex items-center justify-between gap-3 rounded-lg border border-border p-3">

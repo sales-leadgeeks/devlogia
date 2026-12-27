@@ -49,7 +49,7 @@ export default async function AdminLayout({ children }: { readonly children: Rea
       <CommandPalette links={links} />
       <FocusKeeper />
       <div className="mx-auto flex w-full max-w-[100rem] flex-col lg:h-full lg:flex-row lg:gap-6 lg:p-6">
-        <header className="sticky top-0 z-40 flex h-16 items-center justify-between gap-3 bg-foreground px-4 text-background lg:hidden">
+        <header data-inverted="" className="sticky top-0 z-40 flex h-16 items-center justify-between gap-3 bg-foreground px-4 text-background lg:hidden">
           {brand}
           <div className="flex items-center gap-2">
             <CommandPaletteTrigger />
@@ -61,6 +61,7 @@ export default async function AdminLayout({ children }: { readonly children: Rea
         </header>
         <aside
           aria-label="Console"
+          data-inverted=""
           className="hidden w-60 shrink-0 flex-col gap-5 overflow-hidden rounded-3xl bg-foreground p-4 text-background lg:flex"
         >
           <div className="space-y-4 px-3 pt-2">
