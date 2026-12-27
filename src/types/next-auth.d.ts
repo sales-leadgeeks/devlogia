@@ -12,6 +12,8 @@ declare module "next-auth" {
       /** The `UserSession` row behind the cookie. Not set for API keys. */
       sessionId?: string;
     };
+    /** The cookie is fine, but the database did not say whether the session still exists. */
+    isUnknown?: boolean;
   }
 
   interface User {
@@ -27,5 +29,6 @@ declare module "next-auth/jwt" {
     ver?: number;
     role?: Role;
     isActive?: boolean;
+    isUnknown?: boolean;
   }
 }

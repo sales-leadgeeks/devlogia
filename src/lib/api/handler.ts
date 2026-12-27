@@ -200,7 +200,8 @@ async function resolvePrincipal(access: Access, scope: ApiKeyScope | undefined, 
     return { user: null, apiKey: null };
   }
 
-  const session = await auth();
+  // Somebody whose session cannot be checked is a guest where guests are welcome.
+  const session = await (access === "optional" ? auth().catch(() => null) : auth());
   const user = session?.user && session.user.isActive !== false ? session.user : null;
   if (access === "optional") {
     return { user, apiKey: null };

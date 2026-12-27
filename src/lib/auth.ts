@@ -8,6 +8,7 @@ import { z } from "zod";
 import { authenticate, LoginError } from "@/lib/account/login";
 import { nextAuthOAuthProviders, signInWithOAuth } from "@/lib/account/oauth";
 import { createSession, loadSession, SESSION_MAX_AGE_SECONDS, type ClientInfo } from "@/lib/account/sessions";
+import { unavailable } from "@/lib/api/errors";
 import { recordAuditLog } from "@/lib/audit";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
@@ -46,6 +47,11 @@ export const authOptions: NextAuthOptions = {
     error: "/admin/login",
   },
   debug: process.env.NEXTAUTH_DEBUG === "true",
+  logger: {
+    error: (code, metadata) => logger.error({ err: metadata instanceof Error ? metadata : (metadata as { error?: unknown })?.error, code }, "NextAuth reported an error"),
+    warn: (code) => logger.warn({ code }, "NextAuth warned"),
+    debug: (code, metadata) => logger.info({ code, metadata }, "NextAuth"),
+  },
   providers: [
     Credentials({
       name: "Credentials",
@@ -100,10 +106,16 @@ export const authOptions: NextAuthOptions = {
       }
 
       const { sub, sid, ver } = token;
-      const loaded = sub && sid && typeof ver === "number" ? await loadSession({ userId: sub, sessionId: sid, tokenVersion: ver }) : null;
-      return loaded
-        ? { ...token, email: loaded.email, name: loaded.name, role: loaded.role, isActive: true }
-        : { ...token, isActive: false };
+      try {
+        const loaded = sub && sid && typeof ver === "number" ? await loadSession({ userId: sub, sessionId: sid, tokenVersion: ver }) : null;
+        return loaded
+          ? { ...token, email: loaded.email, name: loaded.name, role: loaded.role, isActive: true, isUnknown: false }
+          : { ...token, isActive: false, isUnknown: false };
+      } catch (error) {
+        // NextAuth would take this for "signed out" and delete the cookie.
+        logger.error({ err: error }, "A session could not be checked");
+        return { ...token, isActive: false, isUnknown: true };
+      }
     },
     async session({ session, token }) {
       session.user = {
@@ -114,6 +126,7 @@ export const authOptions: NextAuthOptions = {
         isActive: token.isActive === true,
         sessionId: token.sid,
       };
+      session.isUnknown = token.isUnknown === true;
       return session;
     },
   },
@@ -144,9 +157,15 @@ export async function loadActiveUser(id: string): Promise<SessionWithUser["user"
   };
 }
 
-/** The current session, or null when signed out, deactivated or deleted. Loaded once per page. */
+/**
+ * The current session, or null when signed out, deactivated or deleted. Loaded once per page. Throws
+ * when nobody can tell, because the database does not answer: that is no reason to sign in again.
+ */
 export const auth = cache(async () => {
   const session = await getServerSession(authOptions);
+  if (session?.isUnknown) {
+    throw unavailable("The database does not answer at the moment. Try again shortly.");
+  }
   return session?.user?.isActive ? session : null;
 });
 

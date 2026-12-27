@@ -13,7 +13,8 @@ import { siteConfig } from "@/lib/seo";
 export const dynamic = "force-dynamic";
 
 export default async function AdminLayout({ children }: { readonly children: ReactNode }) {
-  const session = await auth();
+  // Without the database the page says so, inside of this frame.
+  const session = await auth().catch(() => null);
   const groups = adminNavigationFor(session?.user);
   const links = [
     ...groups.flatMap(({ items }) => items),

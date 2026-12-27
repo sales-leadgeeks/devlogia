@@ -24,7 +24,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   const read = (name: string) => (typeof params[name] === "string" ? params[name] : undefined);
   const callbackPath = safeCallbackPath(read("callbackUrl"));
   // The proxy only sees that there is a cookie. Whether its session still exists is checked here.
-  if (await auth()) {
+  if (await auth().catch(() => null)) {
     redirect(callbackPath);
   }
 
