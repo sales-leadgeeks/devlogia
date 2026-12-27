@@ -70,3 +70,18 @@ export async function createMedia(ownerId: string | null) {
 
 export const auditActions = async (targetId: string) =>
   (await prisma.auditLog.findMany({ where: { targetId }, orderBy: { createdAt: "asc" } })).map((entry) => entry.action);
+
+/** Keeps test files apart that change the same rows on purpose. All files share one database. */
+export async function withLock<T>(name: string, work: () => Promise<T>) {
+  return prisma.$transaction(
+    async (tx) => {
+      await tx.$queryRaw`SELECT GET_LOCK(${name}, 20)`;
+      try {
+        return await work();
+      } finally {
+        await tx.$queryRaw`SELECT RELEASE_LOCK(${name})`;
+      }
+    },
+    { timeout: 30_000 },
+  );
+}

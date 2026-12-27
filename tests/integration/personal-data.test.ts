@@ -17,7 +17,7 @@ import { cleanUp } from "@/lib/jobs/cleanup";
 import { updateStatistics } from "@/lib/statistics/rollup";
 
 import { emailsTo } from "./helpers/email";
-import { createComment, createPost, createUser, prisma, unique } from "./helpers/fixtures";
+import { createComment, createPost, createUser, prisma, unique, withLock } from "./helpers/fixtures";
 import { cacheCalls } from "./helpers/next";
 import { call } from "./helpers/request";
 import { signIn } from "./helpers/session";
@@ -57,7 +57,8 @@ async function busyWriter() {
   const post = await createPost(user, { status: "PUBLISHED", publishedAt: daysAgo(1), contentMdx: "My words" });
   const other = await createPost(await createUser("writer"), { status: "PUBLISHED", publishedAt: daysAgo(1) });
   const comment = await createComment(other.id, { authorName: name, authorEmail: user.email, content: "I agree", status: "APPROVED", notifyReplies: true });
-  await prisma.subscriber.create({ data: { email: user.email, status: "ACTIVE", confirmedAt: new Date() } });
+  // Weekly, so that the tests of the newsletter, which may run right now, send nothing to this address.
+  await prisma.subscriber.create({ data: { email: user.email, status: "ACTIVE", confirmedAt: new Date(), frequency: "WEEKLY", lastDigestAt: new Date() } });
   await prisma.bookmark.create({ data: { userId: user.id, postId: other.id } });
   await prisma.aIAuditLog.create({ data: { userId: user.id, task: "draft", promptHash: "0".repeat(64), promptExcerpt: "Secret plans", model: "m", provider: "p" } });
   await prisma.aIUsage.create({ data: { userId: user.id, task: "draft", model: "m", provider: "p", tokensIn: 5, usd: 0 } });
@@ -122,6 +123,8 @@ describe("deleting my account", () => {
     vi.stubEnv("EMAIL_PROVIDER", "none");
     const { user, slug, name, bio, ipAddress, session, post, comment, inviter } = await busyWriter();
     await prisma.postTranslation.create({ data: { postId: post.id, locale: "id", title: "T", contentMdx: "T", sourceHash: "x", editorId: user.id } });
+    const syncedAt = new Date("2020-01-01T00:00:00.000Z");
+    await prisma.subscriber.update({ where: { email: user.email }, data: { syncedAt } });
     signIn(user);
     expect((await call(deleteAccount, { method: "DELETE", body: { password: "wrong" } })).status).toBe(400);
     expect((await row(user.id)).deletedAt).toBeNull();
@@ -131,8 +134,11 @@ describe("deleting my account", () => {
     for (const text of [name, slug, bio, ipAddress]) {
       expect(await tracesOf(text)).toEqual([]);
     }
-    // The newsletter address goes with the next cleanup, once an external service knows.
-    expect(await prisma.subscriber.findUniqueOrThrow({ where: { email: user.email } })).toMatchObject({ status: "UNSUBSCRIBED", syncedAt: null });
+    // The newsletter address goes with a later cleanup, once an external service knows. The tests of the
+    // newsletter tell that service about everybody, maybe in this moment.
+    const subscriber = await prisma.subscriber.findUniqueOrThrow({ where: { email: user.email } });
+    expect(subscriber.status).toBe("UNSUBSCRIBED");
+    expect(subscriber.syncedAt).not.toEqual(syncedAt);
 
     expect(await getPost(post.slug, "en")).toMatchObject({ author: { name: null, slug: null } });
     expect(cacheCalls.length).toBeGreaterThan(0);
@@ -257,8 +263,10 @@ describe("the daily cleanup", () => {
     vi.stubEnv("BUTTONDOWN_API_KEY", "key");
     const leave = (syncedAt: Date | null) =>
       prisma.subscriber.create({ data: { email: `${unique("s")}@devlogia.test`, status: "UNSUBSCRIBED", unsubscribedAt: daysAgo(40), syncedAt }, select: { id: true } });
-    const [told, waiting] = [await leave(daysAgo(39)), await leave(null)];
-    await cleanUp(TODAY);
-    expect(await prisma.subscriber.findMany({ where: { id: { in: [told.id, waiting.id] } }, select: { id: true } })).toEqual([waiting]);
+    await withLock("subscribers", async () => {
+      const [told, waiting] = [await leave(daysAgo(39)), await leave(null)];
+      await cleanUp(TODAY);
+      expect(await prisma.subscriber.findMany({ where: { id: { in: [told.id, waiting.id] } }, select: { id: true } })).toEqual([waiting]);
+    });
   });
 });

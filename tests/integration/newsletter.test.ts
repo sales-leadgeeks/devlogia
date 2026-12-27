@@ -13,7 +13,7 @@ import { advanceAnnouncements, sendDigests, syncSubscribers } from "@/lib/newsle
 import { writeSettings } from "@/lib/settings";
 
 import { emailsTo, lastLinkSecret } from "./helpers/email";
-import { auditActions, createPost, createUser, prisma, unique } from "./helpers/fixtures";
+import { auditActions, createPost, createUser, prisma, unique, withLock } from "./helpers/fixtures";
 import { call } from "./helpers/request";
 import { signIn, signOut } from "./helpers/session";
 
@@ -256,12 +256,13 @@ describe("external newsletter service", () => {
       calls.push([init.method!, decodeURIComponent(url), JSON.parse(String(init.body))]);
       return new Response("{}", { status: answer(init.method!, url) });
     });
-    await syncSubscribers();
+    // It tells the service about everybody, also about the subscribers of other test files.
+    await withLock("subscribers", syncSubscribers);
     return calls;
   };
 
   test("hears about new and lost subscribers once", async () => {
-    await prisma.subscriber.updateMany({ data: { syncedAt: new Date() } });
+    await withLock("subscribers", () => prisma.subscriber.updateMany({ data: { syncedAt: new Date() } }));
     const [active, gone, pending] = [
       await createSubscriber(),
       await createSubscriber({ status: "UNSUBSCRIBED" }),
