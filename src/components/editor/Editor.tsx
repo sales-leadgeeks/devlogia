@@ -73,7 +73,7 @@ export function PostEditor({ kind = "post", initialPost, user, aiEnabled, newsEn
     [kind],
   );
   const [initialReason] = useState(() => readOnlyReason(kind, user, initialPost));
-  const draft = useEditorDraft({ kind, initialPost, isReadOnly: initialReason !== null, onCreated: openSaved, onStatusChanged: router.refresh });
+  const draft = useEditorDraft({ kind, initialPost, userId: user.id, isReadOnly: initialReason !== null, onCreated: openSaved, onStatusChanged: router.refresh });
   const { post, saved, updateFields, persist } = draft;
   const author = { ...post, authorId: post.id ? post.authorId : user.id };
   const reason = post.id ? readOnlyReason(kind, user, { ...author, status: saved.status }) : null;

@@ -7,13 +7,17 @@ export type LocalCopy<T> = { readonly key: string; readonly savedAt: string; rea
 const NONE: readonly never[] = [];
 const subscribeToNothing = () => () => {};
 
-function readCopies<T>(prefix: string): ReadonlyArray<LocalCopy<T>> {
+function readCopies<T>(prefix: string, userId: string): ReadonlyArray<LocalCopy<T>> {
   try {
     return Object.keys(window.localStorage)
       .filter((key) => key === prefix || key.startsWith(`${prefix}::`))
       .flatMap((key) => {
         try {
-          const { snapshot, autosavedAt } = JSON.parse(window.localStorage.getItem(key)!) as { snapshot: T; autosavedAt: string };
+          const { snapshot, autosavedAt, writtenBy } = JSON.parse(window.localStorage.getItem(key)!) as { snapshot: T; autosavedAt: string; writtenBy?: string };
+          if (writtenBy !== undefined && writtenBy !== userId) {
+            // Several people use this computer. The text waits for the one who wrote it.
+            return [];
+          }
           return [{ key, savedAt: autosavedAt, snapshot }];
         } catch (error) {
           console.error("Ignoring an unreadable local copy", error);
@@ -30,12 +34,12 @@ function readCopies<T>(prefix: string): ReadonlyArray<LocalCopy<T>> {
 export const forgetCopy = (key: string) => write(key, null);
 
 /** Private windows and full disks refuse storage. Then work goes on without a copy. */
-function write<T>(key: string, snapshot: T | null) {
+function write<T>(key: string, snapshot: T | null, writtenBy?: string) {
   try {
     if (snapshot === null) {
       window.localStorage.removeItem(key);
     } else {
-      window.localStorage.setItem(key, JSON.stringify({ snapshot, autosavedAt: new Date().toISOString() }));
+      window.localStorage.setItem(key, JSON.stringify({ snapshot, autosavedAt: new Date().toISOString(), writtenBy }));
     }
   } catch (error) {
     console.error("Could not update the local copy", error);
@@ -57,16 +61,17 @@ function exists(key: string) {
  * the copy of another visit: only `remove` does, when somebody has decided about it.
  *
  * @param prefix What is being edited. Copies are found again under the same prefix.
+ * @param userId Who is signed in. Nobody is offered the work of somebody else.
  * @param unsaved The work to keep, or null when everything is saved. Has to be stable between renders.
  */
-export function useLocalCopies<T>(prefix: string, unsaved: T | null) {
+export function useLocalCopies<T>(prefix: string, userId: string, unsaved: T | null) {
   const [visit] = useState(() => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`);
   const ownKey = `${prefix}::${visit}`;
 
   // Read once, on first use in the browser. The server knows of no copies.
   const [readOnce] = useState(() => {
     let found: ReadonlyArray<LocalCopy<T>> | null = null;
-    return () => (found ??= readCopies<T>(prefix));
+    return () => (found ??= readCopies<T>(prefix, userId));
   });
   const found = useSyncExternalStore<ReadonlyArray<LocalCopy<T>>>(subscribeToNothing, readOnce, () => NONE);
   const [removed, setRemoved] = useState<readonly string[]>([]);
@@ -78,8 +83,8 @@ export function useLocalCopies<T>(prefix: string, unsaved: T | null) {
       write(lastKey.current, null);
       lastKey.current = ownKey;
     }
-    write(ownKey, unsaved);
-  }, [ownKey, unsaved]);
+    write(ownKey, unsaved, userId);
+  }, [ownKey, unsaved, userId]);
 
   // Only when the browser could not keep the work does leaving need a question.
   const hasUnsaved = unsaved !== null;
@@ -103,9 +108,9 @@ export function useLocalCopies<T>(prefix: string, unsaved: T | null) {
   /** Whether closing the page now would lose something. */
   const isKept = useCallback(() => exists(lastKey.current), []);
   /** Puts a second copy aside, before something else takes its place here. */
-  const setAside = useCallback((snapshot: T) => write(`${prefix}::${Date.now().toString(36)}aside`, snapshot), [prefix]);
+  const setAside = useCallback((snapshot: T) => write(`${prefix}::${Date.now().toString(36)}aside`, snapshot, userId), [prefix, userId]);
   /** For something that was deleted. */
-  const removeAll = useCallback(() => readCopies<T>(prefix).forEach(({ key }) => write(key, null)), [prefix]);
+  const removeAll = useCallback(() => readCopies<T>(prefix, userId).forEach(({ key }) => write(key, null)), [prefix, userId]);
 
   return { earlier: found.filter(({ key }) => !removed.includes(key)), remove, isKept, setAside, removeAll };
 }

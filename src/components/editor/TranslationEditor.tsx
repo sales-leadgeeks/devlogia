@@ -100,6 +100,7 @@ export function TranslationEditor({ original, locale, initial, user, aiEnabled }
   // Nothing here is saved without a click, so this browser keeps a copy.
   const { earlier, remove: removeCopy, setAside, removeAll } = useLocalCopies<Text>(
     `devlogia-translation-${original.id}-${locale}`,
+    user.id,
     hasNewText && !lockedReason ? text : null,
   );
   const kept = lockedReason ? undefined : earlier.find(({ snapshot }) => FIELDS.some((field) => snapshot[field] !== base[field]));

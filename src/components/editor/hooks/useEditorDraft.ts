@@ -55,6 +55,7 @@ function describeFailure(error: unknown, isKept: boolean): SaveState {
 type UseEditorDraftOptions = {
   readonly kind: ContentKind;
   readonly initialPost?: EditorPost;
+  readonly userId: string;
   readonly isReadOnly: boolean;
   /** Called once a new post or page has an address of its own. */
   readonly onCreated: (post: EditorPost) => void;
@@ -66,7 +67,7 @@ type UseEditorDraftOptions = {
 const isNews = (kind: ContentKind, snapshot: EditorPost, stored: EditorPost = EMPTY_POST) =>
   changedFields(kind, { ...EMPTY_POST, ...snapshot }, stored).length > 0;
 
-export function useEditorDraft({ kind, initialPost, isReadOnly, onCreated, onStatusChanged }: UseEditorDraftOptions) {
+export function useEditorDraft({ kind, initialPost, userId, isReadOnly, onCreated, onStatusChanged }: UseEditorDraftOptions) {
   const [post, setPost] = useState<EditorPost>(initialPost ?? EMPTY_POST);
   const [saved, setSaved] = useState<EditorPost>(initialPost ?? EMPTY_POST);
   const [saveState, setSaveState] = useState<SaveState>({ status: "idle" });
@@ -84,7 +85,7 @@ export function useEditorDraft({ kind, initialPost, isReadOnly, onCreated, onSta
   }, []);
 
   const isDirty = hasUnsavedChanges(kind, post, saved);
-  const copies = useLocalCopies<EditorPost>(storagePrefix(kind, post.id), isDirty && !isReadOnly ? post : null);
+  const copies = useLocalCopies<EditorPost>(storagePrefix(kind, post.id), userId, isDirty && !isReadOnly ? post : null);
   const { isKept, remove: removeCopy, setAside } = copies;
 
   // What was written for another new post does not belong into this one once it is stored.

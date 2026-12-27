@@ -120,6 +120,19 @@ describe("copies in the browser", () => {
     await waitFor(() => expect(copies()).toEqual([other]));
   });
 
+  it("are only offered to the person who wrote them", async () => {
+    serve(live);
+    const first = open();
+    type("Title", "Between us");
+    await pause(100);
+    first.unmount();
+    const colleague = render(<PostEditor user={{ id: "somebody-else", role: "editor" }} aiEnabled={false} initialPost={live} />);
+    expect(offer()).toBeNull();
+    colleague.unmount();
+    open();
+    expect(offer()).toBeVisible();
+  });
+
   it("can be discarded for good", async () => {
     serve(live);
     const first = open();
