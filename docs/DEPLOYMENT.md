@@ -53,7 +53,7 @@ Never run `pnpm prisma:seed` in production. It creates example content and accou
 
 `docker-compose.yml` runs the whole site on one machine: MySQL, Redis, the migrations, the site and a scheduler for its [jobs](OPERATIONS.md#jobs).
 
-1. Write `.env`, starting from `.env.production.example`. The site does not start without `NEXTAUTH_SECRET`, `NEXTAUTH_URL` and `NEXT_PUBLIC_APP_URL` (both the public address), and `CRON_SECRET`. Add `MYSQL_PASSWORD` and `MYSQL_ROOT_PASSWORD`; they count when the volume is created. `DATABASE_URL` and `REDIS_URL` are set by the compose file.
+1. Write `.env`, starting from `.env.production.example`. The site does not start without `NEXTAUTH_SECRET`, `NEXTAUTH_URL` and `NEXT_PUBLIC_APP_URL` (both the public address), and `CRON_SECRET`. Add `MYSQL_PASSWORD` and `MYSQL_ROOT_PASSWORD`, for example from `openssl rand -hex 32`; they count when the volume is created. The first one becomes part of an address, so use letters and digits only. `DATABASE_URL` and `REDIS_URL` are set by the compose file.
 2. Build and start:
 
    ```bash

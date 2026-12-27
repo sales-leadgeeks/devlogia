@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 
 import { DEFAULT_LOCALE, localePath, LOCALES, type Locale } from "@/i18n/config";
 
-const defaultUrl =
-  process.env.NEXT_PUBLIC_APP_URL ?? process.env.NEXTAUTH_URL ?? "http://localhost:3001";
+/** Without a slash at the end, because paths start with one. */
+const defaultUrl = (process.env.NEXT_PUBLIC_APP_URL || process.env.NEXTAUTH_URL || "http://localhost:3001").trim().replace(/\/+$/, "");
 
 export const siteConfig = {
   name: "Devlogia",

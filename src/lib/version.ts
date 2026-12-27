@@ -36,6 +36,8 @@ export async function readSchemaState(expected: string = buildInfo.schema): Prom
     };
   } catch (error) {
     logger.debug({ err: error }, "The database has no list of migrations");
-    return { applied: null, isCurrent: null, unfinished: [] };
+    // An empty MySQL database has none, and nothing else either.
+    const mayHaveNone = expected === "unknown" || process.env.DATABASE_URL?.startsWith("file:");
+    return { applied: null, isCurrent: mayHaveNone ? null : false, unfinished: [] };
   }
 }

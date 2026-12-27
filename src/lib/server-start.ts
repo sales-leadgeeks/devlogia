@@ -1,7 +1,7 @@
 import { subscribe } from "node:diagnostics_channel";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
-import { validateEnvironment } from "@/lib/env";
+import { trimEnvironment, validateEnvironment } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { withRequest } from "@/lib/logging/context";
 import { recordRequest } from "@/lib/metrics";
@@ -32,6 +32,7 @@ function measurePages() {
 
 /** Runs once, before the server answers its first request. */
 export async function startServer() {
+  trimEnvironment();
   validateEnvironment();
   if (process.env.SENTRY_DSN) {
     const { startSentry } = await import("@/lib/sentry/server");

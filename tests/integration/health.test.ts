@@ -141,4 +141,11 @@ describe("/api/ready", () => {
     expect((await readSchemaState("20250101000000_mysql_init")).isCurrent).toBe(true);
     expect((await readSchemaState("29990101000000_from_the_future")).isCurrent).toBe(false);
   });
+
+  test("an empty database gets no visitors", async () => {
+    // It answers, but it has no tables yet.
+    vi.spyOn(prisma, "$queryRaw").mockRejectedValue(new Error("Table 'devlogia._prisma_migrations' doesn't exist"));
+    expect(await readSchemaState("20250101000000_mysql_init")).toMatchObject({ applied: null, isCurrent: false });
+    expect((await readSchemaState("unknown")).isCurrent).toBeNull();
+  });
 });

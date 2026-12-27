@@ -17,7 +17,7 @@ Change a secret when somebody leaves who knew it, when it may have been seen, an
 | API keys of the site | **API keys** → replace. The old one works for another 24 hours |
 | `SENTRY_DSN`, `LOGTAIL_TOKEN` | Nothing else. `NEXT_PUBLIC_SENTRY_DSN` is part of the build, so build again |
 
-Generate values with `openssl rand -base64 32`.
+Generate values with `openssl rand -base64 32`, and passwords for the database with `openssl rand -hex 32`, because they become part of an address.
 
 ## The encryption key
 

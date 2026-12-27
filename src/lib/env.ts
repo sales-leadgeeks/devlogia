@@ -139,6 +139,8 @@ export function checkEnvironment(env: Environment): EnvReport {
     errors.push({ name: "DATABASE_URL", message: "is required, for example mysql://user:password@host:3306/devlogia" });
   } else if (!/^(mysql:\/\/|file:)/.test(databaseUrl)) {
     errors.push({ name: "DATABASE_URL", message: "must start with mysql:// (or file: for local SQLite)" });
+  } else if (databaseUrl.startsWith("mysql:") && !URL.canParse(databaseUrl)) {
+    errors.push({ name: "DATABASE_URL", message: "is no valid address. In a password, write / as %2F, @ as %40, # as %23 and ? as %3F, or use one with letters and digits only" });
   }
   if (read("REDIS_REQUIRED") === "true" && !read("REDIS_URL") && !read("RATE_LIMIT_REDIS_URL")) {
     errors.push({ name: "REDIS_URL", message: "is required when REDIS_REQUIRED is true" });
@@ -197,6 +199,15 @@ export function checkEnvironment(env: Environment): EnvReport {
 
 export function formatProblems(title: string, problems: readonly EnvProblem[]) {
   return [title, ...problems.map(({ name, message }) => `  - ${name} ${message}`)].join("\n");
+}
+
+/** Takes away spaces around values, which are easy to copy by accident and hard to see. The check ignores them too. */
+export function trimEnvironment(env: Record<string, string | undefined> = process.env) {
+  for (const [name, value] of Object.entries(env)) {
+    if (value && value !== value.trim()) {
+      env[name] = value.trim();
+    }
+  }
 }
 
 /** Called by `instrumentation.ts`. Values never appear in the output, because many are secret. */

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 
-import { checkEnvironment, ENV_SCHEMA, validateEnvironment } from "@/lib/env";
+import { checkEnvironment, trimEnvironment, ENV_SCHEMA, validateEnvironment } from "@/lib/env";
 
 import { checkTemplates, namesInCode, namesInTemplate } from "../../../scripts/utils/check-env.mjs";
 
@@ -30,6 +30,9 @@ describe("environment", () => {
   it("requires what the server cannot run without", () => {
     expect(names(checkEnvironment({}).errors)).toEqual(["DATABASE_URL", "NEXTAUTH_SECRET", "NEXTAUTH_URL"]);
     expect(errors({ DATABASE_URL: "postgres://x" })).toEqual(["DATABASE_URL"]);
+    // A password from `openssl rand -base64` often has a slash.
+    expect(errors({ DATABASE_URL: "mysql://devlogia:kR3/x9Zq+Lm8vT1=@mysql:3306/devlogia" })).toEqual(["DATABASE_URL"]);
+    expect(errors({ DATABASE_URL: "mysql://devlogia:kR3%2Fx9Zq@mysql:3306/devlogia" })).toEqual([]);
     expect(errors({ DATABASE_URL: "fake://stub" })).toEqual(["DATABASE_URL"]);
     expect(errors({ NEXTAUTH_SECRET: undefined, AUTH_SECRET: SECRET })).toEqual([]);
   });
@@ -97,4 +100,10 @@ describe("environment templates", () => {
     expect([...namesInCode(code)].sort()).toEqual(["FIVE", "FOUR", "ONE", "THREE", "TWO"]);
     expect([...namesInTemplate('ONE="1"\n# TWO=""\n# Text about THREE\n')]).toEqual(["ONE", "TWO"]);
   });
+});
+
+it("spaces around a value do no harm", () => {
+  const env = { CRON_SECRET: "abc \n", MAINTENANCE_MODE: "true ", NAME: "two words", EMPTY: "" };
+  trimEnvironment(env);
+  expect(env).toEqual({ CRON_SECRET: "abc", MAINTENANCE_MODE: "true", NAME: "two words", EMPTY: "" });
 });
