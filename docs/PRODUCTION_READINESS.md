@@ -92,10 +92,15 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 | 5 | 2026-12-27: the same checks pass with 1745 tests (89.7% lines in src/lib) and 79/79 E2E, now including payments, federation, a report to Sentry, and a second instance with every module off. |
 | 6 | 2026-12-27: 1748 tests, 79/79 E2E, Docker smoke test (14 checks), backup cycle, load test, Lighthouse and actionlint pass locally. No CI run: Actions is not enabled on the fork. |
 | 7 | 2026-12-27: 2146 tests (lines: 93.8% `src/lib`, 94.3% `src/app/api`, limit 92%), 80/80 E2E, OpenAPI without drift, migrations, Docker smoke test and audit pass locally. CI runs since `75e47f8`, and all its jobs are green since `fdafa8f` ([run](https://github.com/sales-leadgeeks/devlogia/actions/runs/52137162672)). The separate check of CodeQL shows one false positive, see Owner actions. |
+| Final | 2026-12-27, after the audit, on a clean clone of `137852d` with a fresh MySQL 8.4 database: install, lint, typecheck, environment templates, 2234 tests (lines: 94.3% `src/lib`, 94.8% `src/app/api`, limit 92%), build, OpenAPI without drift, migrations, backup cycle and 100/100 E2E (`CI=1`) pass. `pnpm audit --prod`: 0 critical, 0 high, 15 moderate, 2 low. The Docker image of the same version passes the smoke test: sign-in, publishing, the article, pictures, a restart and the health check. |
 
 ## Final audit
 
-Four independent auditors used a production build with their own database: an attacker (twice), a first-time writer (W), a person with keyboard and screen reader (K), and an engineer on call (O). The first attacker found no hole. That viewers read drafts was reported and is how the role is meant (see Decisions).
+Three rounds. In each of them four independent auditors used a production build with their own database: an attacker, a first-time writer, a person with keyboard and screen reader, and an engineer on call. Every finding was checked against the code, fixed and tested. The later rounds tried to break the fixes of the earlier ones, and some did not hold at first (marked "fix of").
+
+The third round was the last one the mission allows. It still found problems, all of them fixed, so there was no round without findings. The number of serious ones went down: the third had no security hole, two ways to lose words that are typed while something else is running, and faults that need several processes or a slow email provider.
+
+In round 1 the attacker found no hole. That viewers read drafts was reported and is how the role is meant (see Decisions).
 
 ### Round 1
 
@@ -292,13 +297,14 @@ Things only the owner can do, in this order. `CHANGELOG.md` has the upgrade note
 3. **Make a new backup** and check that it ends with `-- Dump completed`. The old `pnpm db:backup` could write an empty file and report success.
 4. **Set the variables**: compare production with `.env.production.example`. The server refuses to start with secrets from the templates, an auth secret under 32 characters, or an address without `https://`. New and needed: `CRON_SECRET`, `WEBHOOKS_SIGNING_SECRET`, `DATA_ENCRYPTION_KEY` (each `openssl rand -base64 32`), and `TRUSTED_PROXY_HOPS` if there is not exactly one proxy.
 5. **Email**: verify a domain at Resend, then set `RESEND_API_KEY` and `EMAIL_FROM`. Until then nothing is sent, and links for invitations and passwords have to be copied under **Users**.
-6. **Docker only**: set `MYSQL_PASSWORD` and `MYSQL_ROOT_PASSWORD` before the first start.
+6. **Docker only**: set `MYSQL_PASSWORD` and `MYSQL_ROOT_PASSWORD` before the first start, letters and digits only (`openssl rand -hex 32`).
+   **Several processes only**: set `REDIS_URL` with a user that may use streams. The processes tell each other about changed pages through it.
 7. **AI models**: OpenAI shuts down gpt-4o-mini on 14 January 2027, and Groq has retired llama-3.3-70b-versatile. Leave `AI_MODEL` and `GROQ_MODEL` empty for the new defaults, and try one request in the editor with the real key.
-8. Tell the team that everybody has to sign in again, and receivers of webhooks that the signature is new.
+8. Tell the team that everybody has to sign in again, and receivers of webhooks that the signature is new and that they get `post.updated` and `page.updated` as well.
 
 **The deployment**, as in `docs/DEPLOYMENT.md`, "Updating"
 
-9. Back up, `pnpm prisma migrate status`, build without visitors, `pnpm prisma migrate deploy`, switch, check `/api/ready`. If `20260801200700_add_page_scheduled_publishing` is still waiting, follow the section about databases from before instead.
+9. Back up, `pnpm prisma migrate status`, build without visitors (never in the folder that is being served), `pnpm prisma migrate deploy`, switch, check `/api/ready`. If `20260801200700_add_page_scheduled_publishing` is still waiting, follow the section about databases from before instead.
 10. **Start one scheduler** that calls `/api/cron/run` with `CRON_SECRET` every five minutes. The workflow `Scheduled Publishing` does it with the secrets `APP_URL` and `CRON_SECRET`; it is still disabled, as you left it. Remove other schedulers of the old scripts.
 
 **Right after**
