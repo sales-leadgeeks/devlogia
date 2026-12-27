@@ -14,6 +14,7 @@ import { signIn } from "./helpers/session";
 // Other test files use the same tables. The work itself has tests of its own.
 vi.mock("@/lib/cms/scheduled-publishing", () => ({ publishDueContent: async () => ({ published: 0, failed: 0, effects: [] }) }));
 vi.mock("@/lib/cms/effects", () => ({ applyContentEffects: vi.fn() }));
+vi.mock("@/lib/statistics/rollup", async (original) => ({ ...(await original<typeof import("@/lib/statistics/rollup")>()), updateStatistics: async () => 0 }));
 vi.mock("@/lib/media/measure", () => ({ measureOldImages: async () => ({ measured: 0, unreadable: 0 }) }));
 vi.mock("@/lib/outbox", () => ({ processOutbox: async () => ({ events: 0, delivered: 0, retrying: 0, dead: 0 }) }));
 vi.mock("@/lib/newsletter/sending", () => ({ advanceAnnouncements: async () => 0, sendDigests: async () => 0, syncSubscribers: async () => 0 }));
