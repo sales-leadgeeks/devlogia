@@ -89,6 +89,7 @@ One address starts everything that is due: `/api/cron/run`, called every five mi
 | `federation` | 30 minutes | Sends public articles to the federation index |
 | `payouts` | hourly | Transfers waiting shares to authors |
 | `images` | hourly | Measures images from before their size was stored |
+| `topics` | daily | Groups articles by meaning, when `AI_PROVIDER` can create embeddings |
 | `cleanup` | daily | Deletes what is no longer needed, see "Personal data" |
 
 Set up one of these:
@@ -197,12 +198,6 @@ If orders are missing, compare the deliveries of the endpoint in the Stripe dash
 - The job `statistics` adds up `PageView` per day into `PageStat` and `ReferrerStat`. The analytics page does the same when its numbers are older than a minute, so it is right without a scheduler. The daily numbers stay when single visits are deleted.
 - `/admin/analytics` shows the numbers and exports them as CSV. Writers see the numbers of their own posts.
 - Notes that readers send below an article are private. They are in `ReaderFeedback` and at `/admin/feedback`.
-
-## Data Migration Aids
-
-- `pnpm etl` — ETL helper for importing legacy data into MySQL. The legacy source must be a MySQL database, not PostgreSQL: legacy pages are read with a raw MySQL `SELECT ... published ... FROM Page`, and each `published` value is mapped to `status`/`publishedAt`.
-- `pnpm shadow:compare` — Compare JSON hashes between the legacy API and the new stack for parity verification.
-- Always run migrations in a staging environment before touching production data.
 
 ## Load
 

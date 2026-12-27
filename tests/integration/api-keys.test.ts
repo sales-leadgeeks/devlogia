@@ -167,8 +167,9 @@ describe("writing posts with a key", () => {
     const headers = bearer(key);
 
     const created = await call(writePost, { headers, body: { title: "From a script", contentMdx: "Hello" } });
-    expect(created).toMatchObject({ status: 201, body: { post: { status: "DRAFT", authorId: owner.id } } });
+    expect(created).toMatchObject({ status: 201, body: { post: { status: "DRAFT" } } });
     const { id, updatedAt } = created.body.post;
+    expect(await prisma.post.findUniqueOrThrow({ where: { id } })).toMatchObject({ authorId: owner.id });
 
     const read = await call(readPost, { headers, params: { id } });
     expect(read.body.post).toMatchObject({ contentMdx: "Hello", status: "DRAFT", updatedAt });

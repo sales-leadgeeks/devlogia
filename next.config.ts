@@ -87,6 +87,7 @@ const nextConfig: NextConfig = {
       { source: "/internal/reviews", destination: "/admin/submissions", permanent: true },
       { source: "/admin/insights/:path*", destination: "/admin/analytics", permanent: true },
       { source: "/api/docs", destination: "/api-docs", permanent: true },
+      { source: "/api/docs/openapi.json", destination: "/api/openapi.json", permanent: true },
       // Before there was a search page, the list of posts did everything. The query string is kept.
       { source: "/blog", has: [{ type: "query", key: "q", value: ".+" }], destination: "/search", permanent: true },
       {

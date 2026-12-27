@@ -9,7 +9,6 @@
 export const PRIVATE_CACHE_CONTROL = "private, no-store";
 
 export const PUBLIC_CACHEABLE_API_PATHS = [
-  "/api/docs/openapi.json",
   "/api/og",
   "/api/openapi.json",
   "/api/pages",

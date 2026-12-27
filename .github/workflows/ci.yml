@@ -27,7 +27,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm env:check
       - name: openapi.yaml matches the code
-        run: pnpm openapi:generate && pnpm openapi:validate && git diff --exit-code openapi.yaml
+        run: pnpm openapi:generate && pnpm openapi:validate && git diff --exit-code openapi.yaml src/lib/openapi/openapi.json
       - name: The SDK can be built
         run: pnpm sdk:build
       - name: No package with a known high or critical problem

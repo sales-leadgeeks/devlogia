@@ -17,6 +17,6 @@ export const POST = route(
       throw badRequest("This link is not valid");
     }
     await stopReplyNotifications(email);
-    return { success: true };
+    return { ok: true };
   },
 );

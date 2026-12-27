@@ -75,7 +75,7 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 | 6.3  | Docker image | done | `Dockerfile`, profile `app` in docker-compose.yml, `scripts/docker/smoke-test.mjs`: 14 checks pass in 27 s (non-root, healthy, login, upload, image optimizer, publishing, restart, every job done) | Runs in CI with 6.4 |
 | 6.4  | CI | done | `ci.yml` (checks, tests on Node 22 and 24, browser with axe and Lighthouse, Docker), `security.yml` (CodeQL, gitleaks, dependency review), `dependabot.yml`; actionlint passes; every step was run here as written: OpenAPI drift, SDK build, audit, coverage thresholds (85% for lib and API), Lighthouse 100/100/96+/100 on three pages, gitleaks | GitHub has not run it yet: Actions is not enabled on the fork |
 | 6.5  | Backup, rollout rehearsal, load test | done | `test-backup.mjs` (69 tables compared after a restore, half files and wrong passwords refused; in CI); rollout rehearsed with `f830f7d` against the new schema: 107 checks before, during, after and back, results in docs/DEPLOYMENT.md; `migrations-additive.test.ts`; `pnpm load:test` with 10,000 articles: about 420 pages/s, p95 under 70 ms, search p95 242 ms, no errors | Before, a failed mysqldump ended with success and a 35-byte file |
-| 7.1  | OpenAPI coverage and SDK alignment              | todo   |          |       |
+| 7.1  | OpenAPI coverage and SDK alignment | done | 36 operations in `openapi.yaml`, made from the route handlers themselves; `document.test.ts` (every route is documented or internal with a reason), `openapi.test.ts` (every operation is called and its answer compared with the description), `sdk-types.test.ts` (types and methods of the SDK equal the API); CI fails on drift | Found this way: POST /api/posts returned the raw database row, and the feed is Atom, not RSS |
 | 7.2  | Handler tests, role matrix, coverage thresholds | todo   |          |       |
 | 7.3  | E2E journeys                                    | todo   |          |       |
 | 7.4  | Documentation                                   | todo   |          |       |
@@ -89,6 +89,8 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 | 2 | 2026-12-26: the same checks pass with 1373 tests (74.36% lines) and 41/41 E2E. |
 | 3 | 2026-12-26: the same checks pass with 1460 tests (76.04% lines) and 47/47 E2E. Lighthouse numbers are in row 3.5. |
 | 4 | 2026-12-26: the same checks pass with 1487 tests (76.03% lines) and 55/55 E2E. |
+| 5 | 2026-12-27: the same checks pass with 1745 tests (89.7% lines in src/lib) and 79/79 E2E, now including payments, federation, a report to Sentry, and a second instance with every module off. |
+| 6 | 2026-12-27: 1748 tests, 79/79 E2E, Docker smoke test (14 checks), backup cycle, load test, Lighthouse and actionlint pass locally. No CI run: Actions is not enabled on the fork. |
 
 ## Decisions
 
@@ -152,6 +154,8 @@ Environment: Node 24.24.0, pnpm 9.15.9, MySQL 8.4.13 (Docker), Redis 7 (Docker),
 - Secret scanning looks at commits after f830f7d. Older ones contain credentials that have to be replaced anyway (owner action).
 - Going back means switching the version, never restoring a backup, because migrations only add things. A test refuses migrations that do not.
 - The scripts deploy:staging and deploy:promote were removed: they deployed nothing, repeated the CI, and ran the browser tests against whatever database was configured.
+- Requests in the API description come from the handlers (route() keeps its schemas), answers from strict schemas that a test compares with real answers. zod-to-openapi and openapi3-ts were removed: Zod 4 writes JSON Schema itself.
+- Removed because nothing used them: /api/recommend and the recommendation engine, /api/tts, the ETL and shadow-compare scripts for the old site, and four scripts that only printed something. Topics are updated by a daily job now, as the page always claimed.
 
 ## Owner actions
 

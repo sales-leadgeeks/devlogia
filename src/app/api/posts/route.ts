@@ -5,14 +5,13 @@ import { cacheableJson } from "@/lib/api/conditional";
 import { route } from "@/lib/api/handler";
 import { CONTENT_TAG } from "@/lib/cms/cache-tag";
 import { publiclyVisible } from "@/lib/cms/visibility";
+import { createPost, toApiPost } from "@/lib/cms/write";
 import { findPage } from "@/lib/pagination";
 import { isDatabaseEnabled, prisma } from "@/lib/prisma";
-import { siteConfig } from "@/lib/seo";
 import { parseRateLimit } from "@/lib/ratelimit";
-import { pageQuery } from "@/lib/validations/common";
-
-/** Creating works like in the console: same validation, permissions and workflow. */
-export { POST } from "@/app/api/admin/posts/route";
+import { siteConfig } from "@/lib/seo";
+import { MAX_CONTENT_BODY_BYTES, pageQuery } from "@/lib/validations/common";
+import { createPostSchema } from "@/lib/validations/post";
 
 const postsRateLimit = parseRateLimit(process.env.POSTS_RATE_LIMIT, 120);
 const postsRateWindow = parseRateLimit(process.env.POSTS_RATE_LIMIT_WINDOW_MS, 60_000);
@@ -77,4 +76,10 @@ export const GET = route(
       lastModified: page.posts[0]?.updatedAt,
     });
   },
+);
+
+/** Creating works like in the console: same validation, permissions and workflow. */
+export const POST = route(
+  { access: "post:create", apiKeyScope: "posts:write", body: createPostSchema, maxBodyBytes: MAX_CONTENT_BODY_BYTES },
+  async ({ user, body }) => Response.json({ post: toApiPost(await createPost(user, body)) }, { status: 201 }),
 );

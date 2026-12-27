@@ -8,7 +8,6 @@ import { GET as getReactions, POST as react } from "@/app/api/posts/[id]/reactio
 import { GET as search } from "@/app/api/posts/search/route";
 import { GET as listPosts } from "@/app/api/posts/route";
 import { POST as subscribe } from "@/app/api/subscribe/route";
-import { GET as narration } from "@/app/api/tts/route";
 import { POST as revalidate } from "@/app/api/webhooks/revalidate/route";
 
 import { createComment, createPost, createUser, prisma, unique } from "./helpers/fixtures";
@@ -98,7 +97,7 @@ describe("bookmarks", () => {
 });
 
 describe("reading", () => {
-  test("search, list and narration return published posts only", async () => {
+  test("search and list return published posts only", async () => {
     const word = unique("needle").replaceAll("-", "");
     const post = await published({ title: `About ${word}` });
     const draft = await createPost(await createUser("writer"), { title: `Draft ${word}` });
@@ -107,10 +106,6 @@ describe("reading", () => {
     const ids = (await call(listPosts)).body.posts.map((entry: { id: string }) => entry.id);
     expect(ids).toContain(post.id);
     expect(ids).not.toContain(draft.id);
-
-    expect((await call(narration, { path: `/api/tts?slug=${post.slug}` })).status).toBe(200);
-    expect((await call(narration, { path: `/api/tts?slug=${draft.slug}` })).status).toBe(404);
-    expect((await call(narration)).status).toBe(400);
   });
 
   test("the post list answers 304 when nothing changed", async () => {

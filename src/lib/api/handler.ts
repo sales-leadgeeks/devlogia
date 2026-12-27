@@ -298,6 +298,16 @@ async function observe(request: Request, context: NextRouteContext | undefined, 
   });
 }
 
+/** What a route asks for. The API description is made from it, see lib/openapi. */
+export type RouteSpec = {
+  readonly access: Access;
+  readonly apiKeyScope?: ApiKeyScope;
+  readonly params?: z.ZodType;
+  readonly query?: z.ZodType;
+  readonly body?: z.ZodType;
+  readonly rateLimit?: RateLimitRule;
+};
+
 /**
  * Wraps a route handler with, in this order: origin, session and permission check, rate limit, database
  * availability, then validation of params, query and JSON body. The handler returns a `Response` or
@@ -316,7 +326,7 @@ export function route<
   options: RouteOptions<A, S, P, Q, B>,
   handler: (context: RouteContext<A, S, P, Q, B>) => Promise<Response | object> | Response | object,
 ) {
-  return (request: Request, context?: NextRouteContext): Promise<Response> => observe(request, context, async (info, rawParams) => {
+  const answer = (request: Request, context?: NextRouteContext): Promise<Response> => observe(request, context, async (info, rawParams) => {
     try {
       options.precondition?.();
       const principal = await resolvePrincipal(options.access, options.apiKeyScope, request);
@@ -353,4 +363,5 @@ export function route<
       return errorResponse(toHttpError(error));
     }
   });
+  return Object.assign(answer, { spec: options as RouteSpec });
 }

@@ -1,13 +1,7 @@
-import { NextResponse } from "next/server";
+import document from "@/lib/openapi/openapi.json";
+import { siteConfig } from "@/lib/seo";
 
-import { openApiDocument } from "@/lib/openapi/document";
+export const dynamic = "force-dynamic";
 
-export const revalidate = 3600;
-
-export async function GET() {
-  return NextResponse.json(openApiDocument, {
-    headers: {
-      "Cache-Control": "public, max-age=3600",
-    },
-  });
-}
+/** Made by `pnpm openapi:generate`. Only the address of the site is added here. */
+export const GET = () => Response.json({ ...document, servers: [{ url: siteConfig.url }] }, { headers: { "Cache-Control": "public, max-age=3600" } });

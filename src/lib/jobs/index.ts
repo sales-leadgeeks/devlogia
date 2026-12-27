@@ -12,6 +12,7 @@ import { advanceAnnouncements, sendDigests, syncSubscribers } from "@/lib/newsle
 import { processOutbox } from "@/lib/outbox";
 import { prisma } from "@/lib/prisma";
 import { updateStatistics } from "@/lib/statistics/rollup";
+import { updateTopics } from "@/lib/topics";
 
 /**
  * Everything the site does on a schedule. One scheduler calls `/api/cron/run` every five minutes,
@@ -79,6 +80,11 @@ export const JOBS = {
     description: "Sends public articles to the federation index, when this site takes part in one",
     everyMinutes: 30,
     run: async () => ({ sent: isBetaModuleEnabled("federation") ? ((await publishFederationIndex())?.sent ?? 0) : 0 }),
+  },
+  topics: {
+    description: "Groups published articles by what they are about, when an AI provider for embeddings is set up",
+    everyMinutes: 24 * 60,
+    run: () => updateTopics(),
   },
   cleanup: {
     description: "Deletes old visits, sent emails and other things that are no longer needed",

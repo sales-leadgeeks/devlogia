@@ -14,13 +14,13 @@ export default function PlaygroundPage() {
             <Link href="/developers/docs/auth">How keys work</Link>
           </Button>
           <Button asChild size="sm" variant="outline">
-            <a href="/api/docs/openapi.json" target="_blank" rel="noreferrer">
+            <a href="/api/openapi.json" target="_blank" rel="noreferrer">
               Download the schema
             </a>
           </Button>
         </div>
       </header>
-      <PlaygroundClient schemaUrl="/api/docs/openapi.json" />
+      <PlaygroundClient schemaUrl="/api/openapi.json" />
     </div>
   );
 }

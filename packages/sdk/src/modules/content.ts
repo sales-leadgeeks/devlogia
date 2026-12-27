@@ -21,6 +21,8 @@ export type Post = {
   contentMdx: string;
   coverUrl: string | null;
   status: "DRAFT" | "IN_REVIEW" | "CHANGES_REQUESTED" | "APPROVED" | "PUBLISHED" | "SCHEDULED";
+  /** The language it was written in. */
+  locale: "en" | "id";
   tags: string[];
   publishedAt: string | null;
   updatedAt: string;
@@ -42,7 +44,29 @@ export type PostInput = {
 };
 
 export type SearchOptions = PageOptions & { q: string; tag?: string; year?: number; sort?: "relevance" | "newest"; locale?: "en" | "id" };
-export type SearchResult = { id: string; slug: string; title: string; summary: string | null; publishedAt: string | null };
+/** A text in pieces, so that the words that match can be marked. */
+export type TextPart = { text: string; isMatch: boolean };
+export type SearchResult = {
+  id: string;
+  slug: string;
+  title: string;
+  titleParts: TextPart[];
+  summary: string | null;
+  snippet: TextPart[];
+  coverUrl: string | null;
+  publishedAt: string | null;
+  tags: Array<{ name: string; slug: string }>;
+  score: number;
+  /** The language of the title and the text. */
+  locale: "en" | "id";
+};
+export type SearchAnswer = {
+  query: string;
+  /** Set when a different spelling was searched for. */
+  correctedQuery: string | null;
+  results: SearchResult[];
+  nextCursor: string | null;
+};
 
 export class PostsModule {
   constructor(private readonly client: HttpClient) {}
@@ -68,7 +92,7 @@ export class PostsModule {
   }
 
   search(options: SearchOptions) {
-    return this.client.request<{ results: SearchResult[]; nextCursor: string | null; correctedQuery: string | null }>("GET", "/api/posts/search", { query: options });
+    return this.client.request<SearchAnswer>("GET", "/api/posts/search", { query: options });
   }
 
   /** Creates a draft. Needs the scope `posts:write`. */
@@ -85,7 +109,7 @@ export class PostsModule {
   }
 }
 
-export type PageSummary = { id: string; title: string; slug: string; updatedAt: string; url: string };
+export type PageSummary = { id: string; title: string; slug: string; published: true; updatedAt: string; url: string };
 
 export class PagesModule {
   constructor(private readonly client: HttpClient) {}

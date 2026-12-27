@@ -3,12 +3,11 @@ import { notFound } from "@/lib/api/errors";
 import { route } from "@/lib/api/handler";
 import { postAdapter } from "@/lib/cms/posts";
 import { isPubliclyVisible } from "@/lib/cms/visibility";
+import { savePost, toApiPost } from "@/lib/cms/write";
 import { prisma } from "@/lib/prisma";
 import { can } from "@/lib/rbac";
-import { idParams } from "@/lib/validations/common";
-
-/** Saving works like in the console: same validation, permissions, workflow and conflict check. */
-export { PATCH } from "@/app/api/admin/posts/[id]/route";
+import { idParams, MAX_CONTENT_BODY_BYTES } from "@/lib/validations/common";
+import { upsertPostSchema } from "@/lib/validations/post";
 
 /** One post with its content. Drafts only for the people, and the keys of the people, who may see them. */
 export const GET = route(
@@ -21,21 +20,14 @@ export const GET = route(
 
     return cacheableJson(
       request,
-      {
-        post: {
-          id: post.id,
-          title: post.title,
-          slug: post.slug,
-          summary: post.summary,
-          contentMdx: post.contentMdx,
-          coverUrl: post.coverUrl,
-          status: post.status,
-          tags: post.tags.map(({ tag }) => tag.name),
-          publishedAt: post.publishedAt,
-          updatedAt: post.updatedAt,
-        },
-      },
+      { post: toApiPost(post) },
       { cacheControl: "private, no-store" },
     );
   },
+);
+
+/** Saving works like in the console: same validation, permissions, workflow and conflict check. */
+export const PATCH = route(
+  { access: "session", apiKeyScope: "posts:write", params: idParams, body: upsertPostSchema, maxBodyBytes: MAX_CONTENT_BODY_BYTES },
+  async ({ user, params: { id }, body }) => ({ post: toApiPost(await savePost(user, id, body)) }),
 );
