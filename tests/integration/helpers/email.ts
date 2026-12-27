@@ -5,7 +5,7 @@ import { prisma } from "./fixtures";
 
 /** Emails queued for an address, oldest first, with their decrypted content. */
 export async function emailsTo(recipient: string) {
-  const rows = await prisma.emailMessage.findMany({ where: { recipient }, orderBy: { createdAt: "asc" } });
+  const rows = await prisma.emailMessage.findMany({ where: { recipient }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
   return rows.map((row) => ({
     id: row.id,
     kind: row.kind,

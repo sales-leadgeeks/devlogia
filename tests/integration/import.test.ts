@@ -159,7 +159,7 @@ describe("an import", () => {
     await send(id, "read");
     await send(id, "start", { keepPublished: false });
     await send(id, "run");
-    const post = await prisma.post.findUniqueOrThrow({ where: { slug }, include: { comments: { orderBy: { createdAt: "asc" } } } });
+    const post = await prisma.post.findUniqueOrThrow({ where: { slug }, include: { comments: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] } } });
     expect(post).toMatchObject({ status: "DRAFT", authorId: writer.id });
     const [first, second, third] = post.comments;
     expect(post.comments.map(({ status, authorName }) => [status, authorName])).toEqual([1, 2, 3].map((n) => ["APPROVED", `Reader ${n}`]));

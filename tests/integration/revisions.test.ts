@@ -33,7 +33,7 @@ async function withHistory(...contents: string[]) {
     });
     post = row;
   }
-  const revisions = await prisma.postRevision.findMany({ where: { postId: post.id }, orderBy: { createdAt: "asc" } });
+  const revisions = await prisma.postRevision.findMany({ where: { postId: post.id }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
   return { post, revisions };
 }
 

@@ -30,7 +30,7 @@ const save = (post: Post, changes: object = {}) =>
 const step = (post: { id: string }, body: object) => call(review, { params: { id: post.id }, body });
 const reload = (post: { id: string }) => prisma.post.findUniqueOrThrow({ where: { id: post.id } });
 const eventsFor = async (post: { id: string }) =>
-  (await prisma.outboxEvent.findMany({ orderBy: { createdAt: "asc" } }))
+  (await prisma.outboxEvent.findMany({ orderBy: [{ createdAt: "asc" }, { id: "asc" }] }))
     .filter((event) => (event.payload as { id: string }).id === post.id)
     .map((event) => event.eventType);
 
@@ -388,7 +388,7 @@ describe("content", () => {
       expect((await save(post, { contentMdx, revisionReason })).status).toBe(200);
       post = await reload(post);
     }
-    const revisions = await prisma.postRevision.findMany({ where: { postId: post.id }, orderBy: { createdAt: "asc" } });
+    const revisions = await prisma.postRevision.findMany({ where: { postId: post.id }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
     expect(revisions.map(({ reason, contentMdx }) => [reason, contentMdx])).toEqual([
       ["autosave", "ab"],
       ["manual", "abc"],
