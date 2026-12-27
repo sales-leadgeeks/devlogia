@@ -282,6 +282,8 @@ export const en = {
   "legal.updated": "Last changed on {date}",
 
   // Error pages
+  "maintenance.title": "We will be right back",
+  "maintenance.text": "This site is closed for a moment while somebody works on it. Nothing is lost. Please try again a little later.",
   "notFound.title": "There is nothing at this address",
   "notFound.text": "The page may have moved, or the address has a typing error. A search usually finds it:",
   "notFound.journal": "Go to the journal",

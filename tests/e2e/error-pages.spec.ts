@@ -34,6 +34,6 @@ test("old preview links and the maintenance page say what they are", async ({ pa
   await page.goto("/preview/posts/no-such-post?token=x");
   await expect(page).toHaveTitle(/^There is nothing at this address/);
   await page.goto("/maintenance");
-  await expect(page).toHaveTitle(/^Scheduled maintenance/);
+  await expect(page).toHaveTitle(/^We will be right back/);
   await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toBeVisible();
 });

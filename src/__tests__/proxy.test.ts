@@ -6,6 +6,8 @@ vi.mock("next-auth/jwt", () => ({
   getToken: vi.fn(async () => null),
 }));
 
+import { getToken } from "next-auth/jwt";
+
 import proxy from "@/proxy";
 
 function request(pathname: string) {
@@ -117,5 +119,42 @@ describe("proxy beta module gating", () => {
 
     expect((await proxy(request("/api/workspaces"))).status).toBe(200);
     expect((await proxy(request("/developers"))).status).toBe(200);
+  });
+});
+
+describe("maintenance mode", () => {
+  beforeEach(() => vi.stubEnv("MAINTENANCE_MODE", "true"));
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.mocked(getToken).mockResolvedValue(null);
+  });
+
+  it("closes the site with a 503 that nobody keeps", async () => {
+    for (const path of ["/", "/id/blog/hello", "/robots.txt", "/sitemap.xml", "/feed.xml"]) {
+      const response = await proxy(request(path));
+      expect([path, response.status, response.headers.get("retry-after"), response.headers.get("cache-control")]).toEqual([path, 503, "600", "no-store"]);
+      expect(response.headers.get("x-middleware-rewrite")).toBe(`http://localhost:3001/maintenance?from=${encodeURIComponent(path)}`);
+      expectSecurityHeaders(response);
+    }
+  });
+
+  it("closes the API for guests, but not for the console, sign-in and machines", async () => {
+    for (const path of ["/api/posts", "/api/rss", "/api/subscribe"]) {
+      const response = await proxy(request(path));
+      expect([path, response.status]).toEqual([path, 503]);
+      expect(await response.json()).toMatchObject({ code: "unavailable" });
+    }
+    for (const path of ["/api/health", "/api/ready", "/api/metrics", "/api/cron/run", "/api/auth/session", "/api/account/password/reset", "/admin/login"]) {
+      expect([path, (await proxy(request(path))).status]).toEqual([path, 200]);
+    }
+    vi.mocked(getToken).mockResolvedValue({ sub: "u1" });
+    expect((await proxy(request("/api/mdx/preview"))).status).toBe(200);
+  });
+
+  it("lets files through, which browsers keep for a while", async () => {
+    for (const path of ["/icon.svg", "/og-default.png", "/icons/icon-192.png", "/sw.js", "/uploads/a.png"]) {
+      const response = await proxy(request(path));
+      expect([path, response.status, response.headers.get("x-middleware-rewrite")]).toEqual([path, 200, null]);
+    }
   });
 });

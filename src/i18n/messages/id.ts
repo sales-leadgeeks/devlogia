@@ -269,6 +269,8 @@ export const id: Messages = {
   "legal.template": "Ini adalah templat. Pemilik situs ini masih harus memeriksanya dan mengisi bagian yang ditandai.",
   "legal.updated": "Terakhir diubah pada {date}",
 
+  "maintenance.title": "Kami segera kembali",
+  "maintenance.text": "Situs ini ditutup sebentar karena sedang dikerjakan. Tidak ada yang hilang. Silakan coba lagi nanti.",
   "notFound.title": "Tidak ada apa-apa di alamat ini",
   "notFound.text": "Halaman ini mungkin sudah pindah, atau ada salah ketik pada alamatnya. Pencarian biasanya menemukannya:",
   "notFound.journal": "Ke jurnal",

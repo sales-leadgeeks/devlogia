@@ -190,7 +190,7 @@ First look at what changed last. If it was a deployment, [go back](DEPLOYMENT.md
 | Wrong or lost content | Revision history in the editor | Restore the version. If it is not there, [the backup](BACKUP_RESTORE.md) |
 | A key or an account was stolen | [Security](../SECURITY.md#when-something-happened) | |
 
-`MAINTENANCE_MODE=true` and a restart show readers a maintenance page while the console keeps working.
+`MAINTENANCE_MODE=true` and a restart close the public site while the console keeps working. Readers get a page that says so, with status 503, so search engines come back later. The public API, feeds and the sitemap answer 503 as well.
 
 ## Regularly
 

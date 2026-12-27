@@ -15,8 +15,44 @@ export const config = { matcher: ["/((?!_next/static/|_next/image).*)"] };
 const isUnder = (pathname: string, prefix: string) => pathname === prefix || pathname.startsWith(`${prefix}/`);
 const jsonError = (error: string, status: number) => NextResponse.json({ error }, { status });
 
-/** Paths that keep working while the site is in maintenance mode. */
-const MAINTENANCE_EXCEPTIONS = ["/api", "/admin", "/_next", "/maintenance", "/uploads"];
+/** What keeps working while the site is in maintenance mode: the console, signing in, and what machines ask. */
+const MAINTENANCE_EXCEPTIONS = [
+  "/admin",
+  "/_next",
+  "/maintenance",
+  "/uploads",
+  "/api/admin",
+  "/api/auth",
+  "/api/account",
+  "/api/cron",
+  "/api/health",
+  "/api/metrics",
+  "/api/ready",
+  "/api/webhooks",
+];
+/** Icons and pictures. They would stay broken in browsers that got something else under their address. */
+const STATIC_FILE = /\.(?:svg|png|jpe?g|gif|webp|avif|ico|webmanifest|js)$/;
+
+/** Search engines come back after a 503, and monitors notice it. Nobody may keep the answer. */
+async function decideMaintenance(request: NextRequest): Promise<NextResponse | null> {
+  const { pathname } = request.nextUrl;
+  if (
+    process.env.MAINTENANCE_MODE !== "true" ||
+    STATIC_FILE.test(pathname) ||
+    MAINTENANCE_EXCEPTIONS.some((prefix) => isUnder(pathname, prefix))
+  ) {
+    return null;
+  }
+  const headers = { "Retry-After": "600", "Cache-Control": "no-store" };
+  if (isUnder(pathname, "/api")) {
+    // The console uses many of these as well.
+    const isSignedIn = Boolean(await getToken({ req: request, secret: authSecret() }));
+    return isSignedIn ? null : NextResponse.json({ error: "The site is closed for maintenance", code: "unavailable" }, { status: 503, headers });
+  }
+  const page = new URL("/maintenance", request.url);
+  page.searchParams.set("from", pathname);
+  return NextResponse.rewrite(page, { status: 503, headers });
+}
 
 /** An answer that ends the request here, or null to go on to the page or route. */
 async function decide(request: NextRequest, locale: LocaleDecision): Promise<NextResponse | null> {
@@ -27,14 +63,9 @@ async function decide(request: NextRequest, locale: LocaleDecision): Promise<Nex
     return pathname.startsWith("/api/") ? jsonError("Not Found", 404) : new NextResponse(null, { status: 404 });
   }
 
-  if (
-    process.env.MAINTENANCE_MODE === "true" &&
-    !MAINTENANCE_EXCEPTIONS.some((prefix) => isUnder(pathname, prefix)) &&
-    !pathname.startsWith("/favicon")
-  ) {
-    const maintenanceUrl = new URL("/maintenance", request.url);
-    maintenanceUrl.searchParams.set("from", pathname);
-    return NextResponse.rewrite(maintenanceUrl);
+  const maintenance = await decideMaintenance(request);
+  if (maintenance) {
+    return maintenance;
   }
 
   if (locale.type === "redirect") {
