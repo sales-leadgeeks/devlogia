@@ -10,7 +10,7 @@ At three in the morning, start with **System** in the console, then `/api/health
 | --- | --- |
 | MySQL 8 (`DATABASE_URL`) | Nothing works. Pages that were rendered before are still served for a while |
 | The scheduler that calls `/api/cron/run` | Schedules, emails, webhooks, statistics and cleaning up stand still. Everything catches up when it is back |
-| Redis (`RATE_LIMIT_REDIS_URL` or `REDIS_URL`) | Each process counts limits for itself, and presence is only seen within one process |
+| Redis (`RATE_LIMIT_REDIS_URL` or `REDIS_URL`) | Each process counts limits for itself, presence is only seen within one process, and a change shows late in the others |
 | Storage (`STORAGE_DRIVER`: Supabase, S3 or local) | No uploads. Pictures of articles are missing if the provider is down |
 | Email (`RESEND_API_KEY`, `EMAIL_FROM`) | Nothing is sent. Links for new accounts can be copied under **Users** |
 | AI and news providers | Their tools are not shown, or say that they do not answer |
@@ -122,7 +122,7 @@ Requests are counted per process, so with several processes add them up. On Verc
 
 ## Speed
 
-- Public pages are rendered once and kept until something on them changes. They are kept in the memory of the process (50 MB, the oldest go first), not on the disk, so after a restart each page is rendered once more. The console and the API are not kept.
+- Public pages are rendered once and kept until something on them changes. They are kept in the memory of the process (50 MB, the oldest go first), not on the disk, so after a restart each page is rendered once more (`cache-handler.mjs`). Smaller versions of pictures are kept in `.next/cache/images`, 1 GB at most. The console and the API are not kept.
 - CI runs Lighthouse against the production build (`lighthouserc.json`) and fails below 90 points for performance and best practices, or 95 for accessibility and search engines.
 - Files with a hash in their name are kept for a year.
 

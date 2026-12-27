@@ -45,3 +45,14 @@ test("files that keep their name are not cached for good", async ({ page }) => {
   const script = await page.locator('script[src*="/_next/static/"]').first().getAttribute("src");
   expect((await page.request.get(script!)).headers()["cache-control"]).toContain("immutable");
 });
+
+test("a picture is made smaller once, not for every visitor", async ({ page }) => {
+  const address = `/_next/image?url=${encodeURIComponent("/og-default.png")}&w=640&q=75`;
+  const cacheState = async () => {
+    const response = await page.request.get(address, { headers: { Accept: "image/webp" } });
+    expect(response.status()).toBe(200);
+    return response.headers()["x-nextjs-cache"];
+  };
+  await cacheState();
+  await expect.poll(cacheState).toBe("HIT");
+});

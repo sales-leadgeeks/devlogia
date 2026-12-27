@@ -97,7 +97,7 @@ There are no worker processes. A scheduler calls `/api/cron/run` every five minu
 - **MySQL 8 is what counts.** SQLite is there to try things without Docker. Its schema is generated, and it has no full-text search and no checks of enums. CI runs on MySQL.
 - **One site, one set of content.** `Post` and `Page` belong to no tenant. Workspaces are for working together, not for separating customers.
 - **Sessions are in the database.** The cookie is signed and only points to a `UserSession`, so signing out, a new role or a deactivation count at once.
-- **Redis is optional for one process, and needed for more.** It holds rate limits, presence and short caches. When it fails, each process continues with its own memory. `REDIS_REQUIRED` makes health checks report that.
+- **Redis is optional for one process, and needed for more.** It holds rate limits, presence and short caches, and tells the other processes when a page has changed. When it fails, each process continues with its own memory. `REDIS_REQUIRED` makes health checks report that.
 - **No co-editing.** Presence shows who has an article open, and conflicts are shown instead of overwritten.
 - **Migrations only add.** A version must run on the database of the next one, so that going back needs no restore. Removing something takes a release of its own.
 - **Beta modules** are part of the application, but the proxy answers 404 for them until `BETA_MODULES` names them. In production they are off by default.

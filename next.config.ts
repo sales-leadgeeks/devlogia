@@ -1,6 +1,7 @@
 import { execSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import type { NextConfig } from "next";
 import createMDX from "@next/mdx";
@@ -73,12 +74,13 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ["127.0.0.1"],
   experimental: {
     agentUpgrade: false,
-    // Rendered pages stay in memory (50 MB, the oldest go first). On the disk, every made-up address
-    // would leave files behind that nobody deletes.
-    isrFlushToDisk: false,
     optimizePackageImports: ["sonner", "zod"],
   },
+  // Vercel has a cache of its own.
+  cacheHandler: process.env.VERCEL ? undefined : fileURLToPath(new URL("./cache-handler.mjs", import.meta.url)),
   images: {
+    // Smaller pictures are made once and kept on the disk. The oldest go first.
+    maximumDiskCacheSize: 1024 ** 3,
     formats: ["image/avif", "image/webp"],
     minimumCacheTTL: 31 * 24 * 60 * 60, // Uploads get a new name for every file.
     qualities: [75],
