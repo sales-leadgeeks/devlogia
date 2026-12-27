@@ -1,6 +1,8 @@
 import Image from "next/image";
 import Link from "next/link";
 
+// Imported, so that a new picture gets a new address. Those in public/ stay in caches for a month.
+import editor from "@/components/landing/images/editor.png";
 import { Button } from "@/components/ui/button";
 import type { LandingContent } from "@/content/landing";
 import type { Translator } from "@/i18n/translate";
@@ -28,10 +30,8 @@ export function HeroSection({ t, content, hasDocs }: HeroSectionProps) {
         </div>
       </div>
       <Image
-        src="/landing/editor.png"
+        src={editor}
         alt={content.editorAlt}
-        width={2560}
-        height={1600}
         sizes="(min-width: 1280px) 72rem, 92vw"
         priority
         className="mx-auto w-full max-w-6xl rounded-2xl border border-border shadow-2xl shadow-foreground/10"

@@ -2,6 +2,14 @@ import { configDefaults, defineConfig } from "vitest/config";
 import path from "node:path";
 
 export default defineConfig({
+  plugins: [
+    {
+      // Next.js turns an imported picture into an object with its size.
+      name: "next-images",
+      enforce: "pre",
+      load: (id) => (/\.(png|jpe?g|webp|avif)$/.test(id) ? `export default ${JSON.stringify({ src: `/${path.basename(id)}`, width: 1, height: 1 })}` : null),
+    },
+  ],
   test: {
     globals: true,
     setupFiles: ["./vitest.setup.ts"],

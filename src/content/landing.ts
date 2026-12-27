@@ -34,22 +34,22 @@ export type LandingContent = {
 const en: LandingContent = {
   metaTitle: "Devlogia, the open-source CMS for technical blogs",
   metaDescription:
-    "Write in Markdown with a live preview, review drafts as a team, and publish to a fast site that you run yourself. With comments, a newsletter, search and translations.",
+    "Write in Markdown with a true preview, review drafts as a team, and publish to a fast site that you run yourself. With comments, a newsletter, search and translations.",
   title: "Write, review and publish on a site you own.",
   intro:
-    "Devlogia is an open-source CMS for technical blogs: an editor with live preview, a review process for teams, and a fast public site. You run it on your own server.",
+    "Devlogia is an open-source CMS for technical blogs: a Markdown editor, a review process for teams, and a fast public site. You run it on your own server.",
   read: "Read the journal",
   signIn: "Sign in to write",
   docs: "API documentation",
-  editorAlt: "The Devlogia editor with Markdown on the left and the finished article on the right",
+  editorAlt: "The Devlogia editor with a draft: title, summary and Markdown text, and buttons to hand it in, schedule or publish it",
   latest: "Latest articles",
   allArticles: "All articles",
   featuresTitle: "What is in it",
   featuresIntro: "One application, one database. You do not need plugins for any of this.",
   features: [
     {
-      title: "Markdown with live preview",
-      text: "Write in Markdown and add callouts or code samples that readers can run. Every change is saved while you type, and you can go back to earlier versions.",
+      title: "Markdown with a true preview",
+      text: "Write in Markdown and add callouts or code samples that readers can run. The preview shows exactly what readers will see. Every change is saved while you type, and you can go back to earlier versions.",
     },
     {
       title: "Drafts, reviews and schedules",
@@ -83,7 +83,7 @@ const en: LandingContent = {
   numbersTitle: "Numbers without tracking people",
   numbersText:
     "See what is read, where readers come from and how far they get. Devlogia counts visits by itself, without cookies and without storing who the visitor was.",
-  numbersAlt: "The analytics page with views per day, the most read articles and where readers came from",
+  numbersAlt: "The analytics page with views, visitors, how many read to the end, and a chart of views per day",
   ownTitle: "Your articles stay yours",
   own: [
     {
@@ -129,22 +129,22 @@ const en: LandingContent = {
 const id: LandingContent = {
   metaTitle: "Devlogia, CMS sumber terbuka untuk blog teknis",
   metaDescription:
-    "Menulis dengan Markdown dan pratinjau langsung, meninjau draf bersama tim, dan menerbitkan ke situs cepat yang Anda jalankan sendiri. Dilengkapi komentar, buletin, pencarian, dan terjemahan.",
+    "Menulis dengan Markdown dan pratinjau yang akurat, meninjau draf bersama tim, dan menerbitkan ke situs cepat yang Anda jalankan sendiri. Dilengkapi komentar, buletin, pencarian, dan terjemahan.",
   title: "Tulis, tinjau, dan terbitkan di situs milik Anda sendiri.",
   intro:
-    "Devlogia adalah CMS sumber terbuka untuk blog teknis: editor dengan pratinjau langsung, proses tinjauan untuk tim, dan situs publik yang cepat. Anda menjalankannya di server sendiri.",
+    "Devlogia adalah CMS sumber terbuka untuk blog teknis: editor Markdown, proses tinjauan untuk tim, dan situs publik yang cepat. Anda menjalankannya di server sendiri.",
   read: "Baca jurnal",
   signIn: "Masuk untuk menulis",
   docs: "Dokumentasi API",
-  editorAlt: "Editor Devlogia dengan Markdown di kiri dan artikel jadi di kanan",
+  editorAlt: "Editor Devlogia dengan sebuah draf: judul, ringkasan, dan teks Markdown, serta tombol untuk mengajukan, menjadwalkan, atau menerbitkannya",
   latest: "Artikel terbaru",
   allArticles: "Semua artikel",
   featuresTitle: "Apa saja isinya",
   featuresIntro: "Satu aplikasi, satu basis data. Semua ini tidak memerlukan plugin.",
   features: [
     {
-      title: "Markdown dengan pratinjau langsung",
-      text: "Tulis dengan Markdown dan tambahkan catatan atau contoh kode yang dapat dijalankan pembaca. Setiap perubahan disimpan selagi Anda mengetik, dan Anda dapat kembali ke versi sebelumnya.",
+      title: "Markdown dengan pratinjau yang akurat",
+      text: "Tulis dengan Markdown dan tambahkan catatan atau contoh kode yang dapat dijalankan pembaca. Pratinjau menampilkan persis yang akan dilihat pembaca. Setiap perubahan disimpan selagi Anda mengetik, dan Anda dapat kembali ke versi sebelumnya.",
     },
     {
       title: "Draf, tinjauan, dan jadwal",
@@ -178,7 +178,7 @@ const id: LandingContent = {
   numbersTitle: "Angka tanpa melacak orang",
   numbersText:
     "Lihat apa yang dibaca, dari mana pembaca datang, dan sejauh mana mereka membaca. Devlogia menghitung kunjungan sendiri, tanpa cookie dan tanpa menyimpan siapa pengunjungnya.",
-  numbersAlt: "Halaman analitik dengan kunjungan per hari, artikel yang paling banyak dibaca, dan asal pembaca",
+  numbersAlt: "Halaman analitik dengan tayangan, pengunjung, berapa yang membaca sampai akhir, dan grafik tayangan per hari",
   ownTitle: "Artikel Anda tetap milik Anda",
   own: [
     {

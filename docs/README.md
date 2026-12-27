@@ -19,7 +19,6 @@ Last synchronized with the codebase: **4 October 2026**.
 | [`ROTATION.md`](ROTATION.md)                         | Secret and API key credential rotation                                        |
 | [`AUTH_TROUBLESHOOTING.md`](AUTH_TROUBLESHOOTING.md) | Canonical NextAuth 4/JWT troubleshooting & Scoped API Key authentication      |
 | [`SDK_GUIDE.md`](SDK_GUIDE.md)                       | Current beta SDK surface and known route constraints                          |
-| [`LANDING_PAGE.md`](LANDING_PAGE.md)                 | Landing page structure and maintenance notes                                  |
 | [`PROMPTS.md`](PROMPTS.md)                           | AI prompt templates used by editor tooling & multi-language translation       |
 
 ## Plans and beta specifications
@@ -41,8 +40,6 @@ The following files record an earlier delivery phase or release. Historical prov
 - [`release-notes/v1.0.1.md`](release-notes/v1.0.1.md)
 - [`prisma-migration-audit-cms-blog.md`](prisma-migration-audit-cms-blog.md) — 14 July 2026 migration coverage audit, superseded by DEPLOYMENT.md
 - [`audits/`](audits/) — dated documentation audits (e.g. [`DOC-AUDIT-2026-10-16.md`](audits/DOC-AUDIT-2026-10-16.md))
-- [`../LANDING_PAGE_SUMMARY.md`](../LANDING_PAGE_SUMMARY.md)
-- [`../reports/TENANT_REPORT.md`](../reports/TENANT_REPORT.md)
 
 Use the root README and current runbooks for local or production work.
 

@@ -1,5 +1,6 @@
 import Image from "next/image";
 
+import analytics from "@/components/landing/images/analytics.png";
 import type { LandingContent } from "@/content/landing";
 
 export function NumbersSection({ content }: { readonly content: LandingContent }) {
@@ -12,10 +13,8 @@ export function NumbersSection({ content }: { readonly content: LandingContent }
         <p className="text-lg leading-8 text-muted-foreground">{content.numbersText}</p>
       </div>
       <Image
-        src="/landing/analytics.png"
+        src={analytics}
         alt={content.numbersAlt}
-        width={2560}
-        height={1600}
         sizes="(min-width: 1280px) 46rem, 92vw"
         className="w-full rounded-2xl border border-border shadow-xl shadow-foreground/5"
       />
