@@ -251,7 +251,7 @@ test("the export as Markdown files can be imported again", async () => {
   expect(strFromU8(files[`posts/${slug}.md`])).toMatch(/!\[p\]\(\.\.\/media\/.+\.png\)/);
   expect(strFromU8(files[`posts/${slug}.md`])).not.toContain(admin.email);
 
-  const { entries, files: pictures } = readMarkdown(bytes, "export.zip");
+  const { entries, files: pictures } = await readMarkdown(bytes, "export.zip");
   const entry = entries.find((item) => item.slug === slug)!;
   expect(entry).toMatchObject({
     title: "Export: this",

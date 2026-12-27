@@ -6,7 +6,7 @@ import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 
 import { toLocale } from "@/i18n/config";
-import { toMdx } from "@/lib/markdown/convert";
+import { convertText, createPause } from "@/lib/import/texts";
 import { finishEntry, relinkEntries } from "@/lib/import/fields";
 import { imageUrls, replaceImages } from "@/lib/import/links";
 import { FILE_PREFIX, ImportFileError, type ImportContent, type ImportedFile, type ImportedTranslation, type ImportEntry } from "@/lib/import/types";
@@ -101,7 +101,7 @@ type Context = {
 
 function readEntry(name: string, source: string, { findFile, authors }: Context): [ImportEntry, translationOf: string | null] {
   const { fields, body, isBroken } = splitFrontMatter(source);
-  const { contentMdx, notes } = toMdx(body);
+  const { contentMdx, notes, needsLook } = convertText(body, "markdown");
   const folder = path.posix.dirname(name);
   const baseName = path.posix.basename(name).replace(TEXT_FILE, "");
   // "2020-05-01-title.md" and "title/index.md" are both common.
@@ -111,7 +111,7 @@ function readEntry(name: string, source: string, { findFile, authors }: Context)
   const address = readText(fields, "slug", "permalink", "url")?.replace(/^https?:\/\/[^/]+/, "").replace(/\/+$/, "").split("/").pop();
   const status = readText(fields, "status")?.toLowerCase();
   // Nobody knows what the unreadable lines said. They may have said that this is a draft.
-  const isDraft = isBroken || fields.draft === true || fields.published === false || (status !== undefined && status !== "published");
+  const isDraft = isBroken || needsLook || fields.draft === true || fields.published === false || (status !== undefined && status !== "published");
   const isPage = [readText(fields, "type"), readText(fields, "layout")].includes("page") || /(?:^|\/)pages\//.test(name);
 
   const missing: string[] = [];
@@ -185,7 +185,7 @@ function readAuthors(file: Uint8Array | undefined) {
 }
 
 /** Reads one Markdown file or a ZIP archive with Markdown files and pictures. */
-export function readMarkdown(bytes: Uint8Array, fileName: string): ImportContent {
+export async function readMarkdown(bytes: Uint8Array, fileName: string): Promise<ImportContent> {
   const isArchive = bytes[0] === 0x50 && bytes[1] === 0x4b;
   const files: Record<string, Uint8Array> = isArchive ? unzip(bytes) : { [path.posix.basename(fileName)]: bytes };
   const names = Object.keys(files).sort();
@@ -215,7 +215,13 @@ export function readMarkdown(bytes: Uint8Array, fileName: string): ImportContent
   };
 
   const context = { findFile, authors: readAuthors(files[AUTHORS_FILE]) };
-  const entries = groupTranslations(texts.map((name) => readEntry(name, strFromU8(files[name]), context)));
+  const read: Array<ReturnType<typeof readEntry>> = [];
+  const pause = createPause();
+  for (const name of texts) {
+    await pause();
+    read.push(readEntry(name, strFromU8(files[name]), context));
+  }
+  const entries = groupTranslations(read);
   const pictures: ImportedFile[] = [...used].map((name) => ({ path: name, bytes: files[name] }));
   return { siteUrl: null, entries: relinkEntries(entries), files: pictures, notes: [] };
 }

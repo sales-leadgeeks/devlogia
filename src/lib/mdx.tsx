@@ -5,6 +5,7 @@ import remarkGfm from "remark-gfm";
 
 import type { Cover } from "@/lib/blog/queries";
 import { toMdx } from "@/lib/markdown/convert";
+import { MAX_RENDER_MS, renderCost } from "@/lib/markdown/cost";
 import { rehypeSanitizeMdx } from "@/lib/mdx-sanitize";
 import { mdxComponents } from "@/mdx-components";
 import { createArticleImage } from "@/mdx-components/ArticleImage";
@@ -110,6 +111,10 @@ async function compile(source: string, { images = [], title, isStatic }: RenderO
  * see the same in the preview.
  */
 export async function renderArticle(source: string, options: RenderOptions = {}) {
+  if (renderCost(source) > MAX_RENDER_MS) {
+    // Saving refuses such texts. This one is from before, or came around it. The bare text costs nothing.
+    return { content: <pre className="whitespace-pre-wrap break-words font-sans">{source}</pre>, headings: [] };
+  }
   try {
     return await compile(source, options);
   } catch (error) {

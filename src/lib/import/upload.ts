@@ -55,7 +55,7 @@ export async function addPart(jobId: string, index: number, bytes: Uint8Array<Ar
   await prisma.importFile.upsert({ where: { jobId_key: { jobId, key } }, create: { jobId, key, bytes }, update: { bytes } });
 }
 
-function readFile(source: ImportSource, bytes: Buffer, fileName: string, siteUrl: string | null): ImportContent {
+function readFile(source: ImportSource, bytes: Buffer, fileName: string, siteUrl: string | null): Promise<ImportContent> {
   switch (source) {
     case "WORDPRESS":
       return readWordPress(bytes.toString("utf8"));
@@ -84,7 +84,7 @@ export async function readImport(jobId: string) {
 
   let content: ImportContent;
   try {
-    content = readFile(job.source, bytes, job.fileName, job.siteUrl);
+    content = await readFile(job.source, bytes, job.fileName, job.siteUrl);
     if (content.entries.length === 0) {
       throw new ImportFileError("There are no posts or pages in this file.");
     }

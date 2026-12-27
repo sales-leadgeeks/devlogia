@@ -43,8 +43,8 @@ const comment = (id: string, parent: string, approved = "1", type = "comment") =
 <wp:comment_approved>${cdata(approved)}</wp:comment_approved><wp:comment_type>${cdata(type)}</wp:comment_type><wp:comment_parent>${parent}</wp:comment_parent></wp:comment>`;
 
 describe("WordPress", () => {
-  test("reads posts and pages with everything that belongs to them", () => {
-    const { siteUrl, entries, notes } = readWordPress(
+  test("reads posts and pages with everything that belongs to them", async () => {
+    const { siteUrl, entries, notes } = await readWordPress(
       wxr(
         item({
           id: "1",
@@ -90,7 +90,7 @@ describe("WordPress", () => {
     expect(notes).toEqual(["Left out, because this site has nothing like it: product (1)."]);
   });
 
-  test("understands texts of the old editor", () => {
+  test("understands texts of the old editor", async () => {
     const content = [
       "First paragraph\nwith a second line.",
       '[caption id="x" width="300"]<img src="https://old.example/b.png" alt="B" /> The caption[/caption]',
@@ -99,7 +99,7 @@ describe("WordPress", () => {
       '<iframe src="https://www.youtube.com/embed/abc"></iframe>',
       "A [word] in brackets.",
     ].join("\n\n");
-    const [entry] = readWordPress(wxr(item({ id: "1", content }))).entries;
+    const [entry] = (await readWordPress(wxr(item({ id: "1", content })))).entries;
     expect(entry.contentMdx).toContain("First paragraph\\\nwith a second line.");
     expect(entry.contentMdx).toContain("![B](https://old.example/b.png)");
     expect(entry.contentMdx).toContain("The caption");
@@ -111,8 +111,8 @@ describe("WordPress", () => {
     ]);
   });
 
-  test("what was protected, private or planned becomes a draft", () => {
-    const { entries } = readWordPress(
+  test("what was protected, private or planned becomes a draft", async () => {
+    const { entries } = await readWordPress(
       wxr(
         item({ id: "1" }).replace(`<wp:post_password>${cdata("")}`, `<wp:post_password>${cdata("secret")}`),
         item({ id: "2", status: "private" }),
@@ -129,8 +129,8 @@ describe("WordPress", () => {
     ["another XML file", '<rss version="2.0"><channel><title>Feed</title></channel></rss>'],
     ["a file with entities", '<!DOCTYPE rss [<!ENTITY a "b">]><rss></rss>'],
     ["no XML", "hello"],
-  ])("refuses %s", (_, source) => {
-    expect(() => readWordPress(source)).toThrow(/WordPress/);
+  ])("refuses %s", async (_, source) => {
+    await expect(readWordPress(source)).rejects.toThrow(/WordPress/);
   });
 });
 
@@ -138,8 +138,8 @@ describe("Ghost", () => {
   const post = (fields: object) => ({ id: "1", uuid: "u-1", title: "One", slug: "one", html: "<p>Text</p>", status: "published", published_at: "2021-01-02T03:04:05.000Z", visibility: "public", ...fields });
   const file = (posts: object[], data: object = {}) => JSON.stringify({ db: [{ meta: { version: "5.0.0" }, data: { posts, ...data } }] });
 
-  test("reads posts, pages, tags, authors and search texts", () => {
-    const { entries } = readGhost(
+  test("reads posts, pages, tags, authors and search texts", async () => {
+    const { entries } = await readGhost(
       file(
         [
           post({ html: '<p><a href="__GHOST_URL__/two/">two</a></p><img src="__GHOST_URL__/content/images/a.png">', feature_image: "__GHOST_URL__/content/c.jpg", custom_excerpt: "Short" }),
@@ -171,16 +171,16 @@ describe("Ghost", () => {
     expect(entries[2].notes).toEqual(["It was for members only, so it becomes a draft."]);
   });
 
-  test("says when the address of the old site is needed", () => {
+  test("says when the address of the old site is needed", async () => {
     const withPicture = file([post({ html: '<img src="__GHOST_URL__/a.png">' })]);
     // A second import would skip what is there, so the first one must not leave broken pictures behind.
-    expect(() => readGhost(withPicture, null)).toThrow(/address of the old site/);
-    expect(readGhost(withPicture, "https://old.example.com/").entries[0].contentMdx).toContain("https://old.example.com/a.png");
+    await expect(readGhost(withPicture, null)).rejects.toThrow(/address of the old site/);
+    expect((await readGhost(withPicture, "https://old.example.com/")).entries[0].contentMdx).toContain("https://old.example.com/a.png");
   });
 
-  test("refuses other files", () => {
-    expect(() => readGhost("{", null)).toThrow(/not complete/);
-    expect(() => readGhost('{"posts": []}', null)).toThrow(/not an export of Ghost/);
+  test("refuses other files", async () => {
+    await expect(readGhost("{", null)).rejects.toThrow(/not complete/);
+    await expect(readGhost('{"posts": []}', null)).rejects.toThrow(/not an export of Ghost/);
   });
 });
 
@@ -188,8 +188,8 @@ describe("Markdown", () => {
   const zip = (files: Record<string, string>) => zipSync(Object.fromEntries(Object.entries(files).map(([name, text]) => [name, strToU8(text)])));
   const read = (files: Record<string, string>) => readMarkdown(zip(files), "site.zip");
 
-  test("reads the lines at the top the way common tools write them", () => {
-    const { entries, files } = read({
+  test("reads the lines at the top the way common tools write them", async () => {
+    const { entries, files } = await read({
       "content/posts/2020-05-01-hello.md": '---\ntitle: "Hello: world"\ntags: [a, b]\ncategories: c, d\ndescription: Short\ncover:\n  image: /img/c.png\n---\n\n![x](../img/x.png) ![y](missing.png)\n',
       "content/img/x.png": "x",
       "static/img/c.png": "c",
@@ -215,7 +215,7 @@ describe("Markdown", () => {
     expect(files.map(({ path }) => path).sort()).toEqual(["content/img/x.png", "static/img/c.png"]);
   });
 
-  test("keeps valid text exactly and repairs what would break here", () => {
+  test("keeps valid text exactly and repairs what would break here", async () => {
     const valid = '# Title\n\n<Callout type="info">Hi</Callout>\n\n| a | b |\n|---|---|\n| 1 | 2 |';
     expect(toMdx(valid)).toEqual({ contentMdx: valid, notes: [] });
 
@@ -227,19 +227,19 @@ describe("Markdown", () => {
     expect(broken.contentMdx).toContain("- [x] done");
   });
 
-  test("a file whose first lines cannot be read becomes a draft: they may have said so", () => {
-    const [entry] = readMarkdown(Buffer.from("---\ntitle: Internal: never said\ndraft: true\n---\nNot for readers."), "layoffs.md").entries;
+  test("a file whose first lines cannot be read becomes a draft: they may have said so", async () => {
+    const [entry] = (await readMarkdown(Buffer.from("---\ntitle: Internal: never said\ndraft: true\n---\nNot for readers."), "layoffs.md")).entries;
     expect(entry).toMatchObject({ isPublished: false, notes: [expect.stringContaining("so it becomes a draft")] });
   });
 
-  test("backslashes inside braces stay", () => {
+  test("backslashes inside braces stay", async () => {
     const { contentMdx } = toMdx('Use {"a\\"b"} here.');
     expect(contentMdx).toBe('Use \\{"a\\\\"b"\\} here.');
     // Reading it again changes nothing, so it is valid and means the same.
     expect(toMdx(contentMdx)).toEqual({ contentMdx, notes: [] });
   });
 
-  test("what would vanish without a trace stays as text, and missing components are named", () => {
+  test("what would vanish without a trace stays as text, and missing components are named", async () => {
     const { contentMdx, notes } = toMdx(
       'import Chart from "./chart";\nimport { a, b } from "./c";\n\nHello {{ user.name }} and {a < b}. {/* a comment */}\n\n`{{ code }}`\n\n<Chart data={[1]}>Legend</Chart>\n\n<Callout>Known</Callout>',
     );
@@ -250,23 +250,23 @@ describe("Markdown", () => {
     expect(toMdx(contentMdx).contentMdx).toBe(contentMdx);
   });
 
-  test("reads a single file, and refuses what is none", () => {
-    expect(readMarkdown(strToU8("---\ntitle: One\n---\nText"), "one.md").entries).toMatchObject([{ slug: "one", title: "One" }]);
-    expect(() => readMarkdown(strToU8("x"), "a.docx")).toThrow(/Markdown/);
-    expect(() => read({ "a.txt": "x" })).toThrow(/no Markdown files/);
-    expect(() => readMarkdown(new Uint8Array([0x50, 0x4b, 1, 2, 3]), "a.zip")).toThrow(/damaged/);
-    expect(read({ "a.md": "---\ntitle: [\n---\nText" }).entries[0].notes[0]).toMatch(/could not be read/);
-    expect(read({ "a.md": "---\na: &a [x]\nb: [*a, *a]\n---\nText" }).entries[0].notes[0]).toMatch(/could not be read/);
+  test("reads a single file, and refuses what is none", async () => {
+    expect((await readMarkdown(strToU8("---\ntitle: One\n---\nText"), "one.md")).entries).toMatchObject([{ slug: "one", title: "One" }]);
+    await expect(readMarkdown(strToU8("x"), "a.docx")).rejects.toThrow(/Markdown/);
+    await expect(read({ "a.txt": "x" })).rejects.toThrow(/no Markdown files/);
+    await expect(readMarkdown(new Uint8Array([0x50, 0x4b, 1, 2, 3]), "a.zip")).rejects.toThrow(/damaged/);
+    expect((await read({ "a.md": "---\ntitle: [\n---\nText" })).entries[0].notes[0]).toMatch(/could not be read/);
+    expect((await read({ "a.md": "---\na: &a [x]\nb: [*a, *a]\n---\nText" })).entries[0].notes[0]).toMatch(/could not be read/);
   });
 
-  test("the same file has the same key, a different one does not", () => {
-    const key = (files: Record<string, string>) => read(files).entries[0].key;
-    expect(key({ "a.md": "# One" })).toBe(key({ "a.md": "# One\n\nMore text" }));
-    expect(key({ "a.md": "# One" })).not.toBe(key({ "a.md": "# Two" }));
+  test("the same file has the same key, a different one does not", async () => {
+    const key = async (text: string) => (await read({ "a.md": text })).entries[0].key;
+    expect(await key("# One")).toBe(await key("# One\n\nMore text"));
+    expect(await key("# One")).not.toBe(await key("# Two"));
   });
 });
 
-test("HTML that people paste becomes Markdown that is safe here", () => {
+test("HTML that people paste becomes Markdown that is safe here", async () => {
   const html = "<h2>A {b}</h2><script>alert(1)</script><table><tr><th>x</th></tr><tr><td>1</td></tr></table><p>1 &lt; 2 <del>no</del></p><ul><li>a<ul><li>b</li></ul></li></ul>";
   const markdown = htmlToMarkdown(html);
   expect(toMdx(markdown).notes).toEqual([]);
@@ -276,9 +276,45 @@ test("HTML that people paste becomes Markdown that is safe here", () => {
   expect(markdown).toContain("- a\n  - b");
 });
 
-test("finds and replaces pictures in both notations", () => {
+test("finds and replaces pictures in both notations", async () => {
   const text = '![a \\] b](one.png "Title") <img alt="x" src="two.png" /> ![](<three four.png>) [link](one.png)';
   expect(imageUrls(text)).toEqual(["one.png", "two.png", "three four.png"]);
   const replaced = replaceImages(text, new Map([["one.png", "/1.png"], ["two.png", "/2.png"], ["three four.png", "/3.png"]]));
   expect(replaced).toBe('![a \\] b](/1.png "Title") <img alt="x" src="/2.png" /> ![](/3.png) [link](one.png)');
+});
+
+describe("texts that no program would write", () => {
+  const post = (id: string, content: string) => `<item><title>Post ${id}</title><link>https://old.example.com/${id}</link><wp:post_id>${id}</wp:post_id><wp:post_name>post-${id}</wp:post_name><wp:status>publish</wp:status><wp:post_type>post</wp:post_type><wp:post_date_gmt>2020-01-01 00:00:00</wp:post_date_gmt><content:encoded><![CDATA[${content}]]></content:encoded></item>`;
+  const file = (...items: string[]) =>
+    `<?xml version="1.0"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:wp="http://wordpress.org/export/1.2/"><channel><title>x</title><link>https://old.example.com</link><wp:wxr_version>1.2</wp:wxr_version>${items.join("")}</channel></rss>`;
+
+  test("become drafts with their bare text, and the others are read as always", async () => {
+    const started = performance.now();
+    const { entries } = await readWordPress(
+      file(post("1", "<p>Fine</p>"), post("2", `${"<a>".repeat(5_000)}Lost link`), post("3", `${"<div>".repeat(20_000)}Deep${"</div>".repeat(20_000)}`), post("4", `<p>${"*a".repeat(20_000)}</p>`)),
+    );
+    expect(performance.now() - started).toBeLessThan(5_000);
+    expect(entries.map(({ isPublished }) => isPublished)).toEqual([true, false, false, false]);
+    expect(entries[1].contentMdx).toBe("Lost link");
+    expect(entries[2].contentMdx).toBe("Deep");
+    expect(entries.slice(1, 3).every(({ notes }) => notes[0].startsWith("Its elements are nested"))).toBe(true);
+    expect(entries[3].notes[0]).toMatch(/too long or too complicated/);
+    const [markdown] = (await readMarkdown(strToU8("*a".repeat(40_000)), "a.md")).entries;
+    expect(markdown).toMatchObject({ isPublished: false, notes: [expect.stringContaining("too complicated")] });
+  });
+
+  test("a large file leaves room for other requests", async () => {
+    const paragraph = '<p>The quick <strong>brown</strong> fox <a href="https://example.com/a">jumps</a> over the lazy dog.</p><ul><li>one</li><li>two</li></ul>';
+    const source = file(...Array.from({ length: 150 }, (_, index) => post(String(index + 1), paragraph.repeat(20))));
+    let longest = 0;
+    let last = performance.now();
+    const timer = setInterval(() => {
+      longest = Math.max(longest, performance.now() - last);
+      last = performance.now();
+    }, 5);
+    const { entries } = await readWordPress(source);
+    clearInterval(timer);
+    expect(entries).toHaveLength(150);
+    expect(longest).toBeLessThan(400);
+  });
 });

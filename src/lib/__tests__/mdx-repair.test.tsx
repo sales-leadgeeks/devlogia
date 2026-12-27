@@ -5,6 +5,16 @@ import { renderArticle } from "@/lib/mdx";
 
 const render = async (source: string) => renderToStaticMarkup((await renderArticle(source)).content);
 
+test("a text that would block the server is shown as it is", async () => {
+  // It came around the check when saving, for example before there was one.
+  const source = `${"*a".repeat(40_000)}<script>alert(1)</script>`;
+  const started = performance.now();
+  const html = await render(source);
+  expect(performance.now() - started).toBeLessThan(1_000);
+  expect(html).toContain("*a*a*a");
+  expect(html).not.toContain("<script>");
+});
+
 describe("texts with something MDX does not understand", () => {
   test.each([
     ["Hello {name} there", "Hello {name} there"],

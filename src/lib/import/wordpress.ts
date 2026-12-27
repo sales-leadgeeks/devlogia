@@ -1,7 +1,8 @@
 import { XMLParser } from "fast-xml-parser";
 
 import { toLocale } from "@/i18n/config";
-import { embeddedHosts, htmlToMarkdown, htmlToText } from "@/lib/markdown/convert";
+import { convertText, createPause } from "@/lib/import/texts";
+import { embeddedHosts, htmlToText } from "@/lib/markdown/convert";
 import { finishEntry, linkKey, relinkEntries } from "@/lib/import/fields";
 import { ImportFileError, type ImportContent, type ImportedComment, type ImportEntry } from "@/lib/import/types";
 
@@ -95,7 +96,7 @@ function readComments(item: Item): ImportedComment[] {
 }
 
 /** Reads the file that WordPress writes under Tools, Export. */
-export function readWordPress(source: string): ImportContent {
+export async function readWordPress(source: string): Promise<ImportContent> {
   if (/<!DOCTYPE|<!ENTITY/i.test(source.slice(0, 10_000))) {
     throw new ImportFileError("This is not an export of WordPress.");
   }
@@ -128,7 +129,9 @@ export function readWordPress(source: string): ImportContent {
 
   const skipped = new Map<string, number>();
   const entries: ImportEntry[] = [];
+  const pause = createPause();
   for (const item of items) {
+    await pause();
     const [type, status] = [read(item["wp:post_type"]), read(item["wp:status"])];
     if ((type !== "post" && type !== "page") || !STATUSES.has(status)) {
       if (type !== "post" && type !== "page" && !INTERNAL_TYPES.has(type)) {
@@ -138,6 +141,7 @@ export function readWordPress(source: string): ImportContent {
     }
     const meta = new Map((item["wp:postmeta"] ?? []).map((entry) => [read(entry["wp:meta_key"]), read(entry["wp:meta_value"])]));
     const html = addParagraphs(resolveShortcodes(read(item["content:encoded"])));
+    const { contentMdx, notes, needsLook } = convertText(html, "html");
     const [hosts, shortcodes] = [embeddedHosts(html), shortcodesIn(html)];
     const isProtected = read(item["wp:post_password"]) !== "";
     const yoast = (name: string) => {
@@ -153,11 +157,11 @@ export function readWordPress(source: string): ImportContent {
         title: htmlToText(read(item.title)),
         slug: read(item["wp:post_name"]) || null,
         summary: htmlToText(read(item["excerpt:encoded"])) || null,
-        contentMdx: htmlToMarkdown(html),
+        contentMdx,
         coverUrl: attachments.get(meta.get("_thumbnail_id") ?? "") || null,
         seoTitle: yoast("title"),
         seoDescription: yoast("metadesc"),
-        isPublished: status === "publish" && !isProtected,
+        isPublished: status === "publish" && !isProtected && !needsLook,
         publishedAt: readDate(item["wp:post_date_gmt"]) ?? readDate(item["wp:post_date"]),
         tags: (item.category ?? [])
           .filter((category) => ["category", "post_tag"].includes(category["@_domain"] ?? "") && category["@_nicename"] !== "uncategorized")
@@ -167,6 +171,7 @@ export function readWordPress(source: string): ImportContent {
         locale,
         sourceUrl: read(item.link) || null,
         notes: [
+          ...notes,
           ...(isProtected ? ["It was protected with a password, so it becomes a draft."] : []),
           ...(status === "private" ? ["It was private, so it becomes a draft."] : []),
           ...(hosts.length > 0 ? [`Embedded content became a link: ${hosts.join(", ")}.`] : []),
