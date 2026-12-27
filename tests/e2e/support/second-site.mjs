@@ -1,6 +1,6 @@
 /**
  * Starts the production build a second time, with other settings from the environment. It gets its
- * own copy, because a running site writes the pages it renders into the folder of its build.
+ * own copy, because a running site writes smaller versions of pictures into the folder of its build.
  */
 import { spawn } from "node:child_process";
 import { cpSync, rmSync, symlinkSync } from "node:fs";
@@ -9,12 +9,12 @@ import path from "node:path";
 
 const root = process.cwd();
 const copy = path.join(tmpdir(), "devlogia-second-site");
-/** Leftovers of the build, and the pages that the first site has rendered by now. */
-const SKIPPED = /^\.next\/(cache|dev|trace|types|server\/route-cache)$/;
+/** Leftovers of the build, and the pictures of the first site. */
+const SKIPPED = /^\.next\/(cache|dev|trace|types)$/;
 
 rmSync(copy, { recursive: true, force: true });
 cpSync(path.join(root, ".next"), path.join(copy, ".next"), { recursive: true, verbatimSymlinks: true, filter: (source) => !SKIPPED.test(path.relative(root, source)) });
-for (const name of ["node_modules", "package.json", "next.config.ts", "tsconfig.json", "src", "public", "prisma", ".env"]) {
+for (const name of ["node_modules", "package.json", "next.config.ts", "cache-handler.mjs", "tsconfig.json", "src", "public", "prisma", ".env"]) {
   symlinkSync(path.join(root, name), path.join(copy, name));
 }
 

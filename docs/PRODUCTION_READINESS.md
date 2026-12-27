@@ -289,5 +289,10 @@ Things only the owner can do, in this order. `CHANGELOG.md` has the upgrade note
 Optional ideas that are deliberately not built.
 - Redirects from the old addresses of imported posts, and versions of translations
 - Export and deletion by address for commenters without an account; today an administrator does it in the comments console.
+- An email to the author when a review is decided. Today the dashboard and the post say so.
+- Rendering long articles in a worker thread, instead of a limit on what they may cost.
+- An installed app that starts in the language its reader uses.
+- Search in the comments console with an index: with 100,000 comments it takes about three seconds.
+- `metrics:sync` compares errors since the start of the process, not of the last minutes.
 - WebSocket or SSE presence instead of a request every 15 seconds.
 - Buying plugins by subscription, and settling refunds with authors who have the money already.
