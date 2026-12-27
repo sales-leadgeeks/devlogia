@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
-import { connection } from "next/server";
 
 import { NewsletterForm } from "@/components/newsletter-form";
 import { getTranslator } from "@/i18n/server";
 import { isEmailEnabled } from "@/lib/email/transport";
 import { buildAlternates, buildMetadata } from "@/lib/seo";
+
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslator();
@@ -17,7 +18,6 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function SubscribePage() {
   // Whether email works is known at run time, not when the image was built.
-  await connection();
   const t = await getTranslator();
 
   return (

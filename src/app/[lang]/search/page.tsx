@@ -14,6 +14,8 @@ import { searchPosts } from "@/lib/search/posts";
 import type { TextPart } from "@/lib/search/text";
 import { buildMetadata } from "@/lib/seo";
 
+export const dynamic = "force-dynamic";
+
 type SearchPageProps = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 async function readParams(searchParams: SearchPageProps["searchParams"]) {

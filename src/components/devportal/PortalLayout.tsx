@@ -54,7 +54,7 @@ export function DeveloperPortalLayout({ children, activePath }: DeveloperPortalL
 
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-8 pb-16 lg:flex-row">
-      <nav aria-label="Developer portal" className="shrink-0 lg:w-56 lg:border-r lg:border-border lg:pr-6">
+      <nav aria-label="Developer portal navigation" className="shrink-0 lg:w-56 lg:border-r lg:border-border lg:pr-6">
         <p className="mb-4 hidden text-sm font-semibold lg:block">
           <Link href="/developers">Developer portal</Link>
         </p>

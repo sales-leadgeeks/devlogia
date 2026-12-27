@@ -4,6 +4,8 @@ import { StopRepliesButton } from "@/components/blog/stop-replies-button";
 import { getTranslator } from "@/i18n/server";
 import { readSignedValue } from "@/lib/security/signed-link";
 
+export const dynamic = "force-dynamic";
+
 export const generateMetadata = async (): Promise<Metadata> => ({
   title: (await getTranslator())("replies.title"),
   robots: { index: false },

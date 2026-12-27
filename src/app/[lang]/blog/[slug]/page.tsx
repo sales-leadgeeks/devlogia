@@ -15,10 +15,10 @@ import { FeedbackForm } from "@/components/feedback-form";
 import { JsonLd } from "@/components/json-ld";
 import { PostShareSection } from "@/components/post-share-section";
 import { RelatedPosts } from "@/components/related-posts";
-import { getLocale, getTranslator } from "@/i18n/server";
+import { getTranslator } from "@/i18n/server";
 import { LOCALE_NAMES, localePath } from "@/i18n/config";
 import { authorHref, postHref, tagHref } from "@/lib/blog/links";
-import { getPost, listPosts, listRelatedPosts } from "@/lib/blog/queries";
+import { getPost, listRelatedPosts } from "@/lib/blog/queries";
 import { isEmailEnabled } from "@/lib/email/transport";
 import { renderArticle } from "@/lib/mdx";
 import { buildAlternates, buildBlogPostingJsonLd, buildMetadata, buildOgImageUrl, siteConfig } from "@/lib/seo";
@@ -28,11 +28,7 @@ export const revalidate = 300;
 type PageProps = { readonly params: Promise<{ slug: string }> };
 
 const ARTICLE_ID = "article-text";
-/** The newest posts are built ahead. Older ones are rendered on the first visit and then cached. */
-const PRERENDERED_POSTS = 50;
-
-export const generateStaticParams = async () =>
-  (await listPosts({}, 1, await getLocale(), PRERENDERED_POSTS)).posts.map(({ slug }) => ({ slug }));
+export const generateStaticParams = () => [];
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const t = await getTranslator();

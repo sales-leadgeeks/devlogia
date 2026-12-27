@@ -5,6 +5,8 @@ import { getTranslator } from "@/i18n/server";
 import { findSubscriber } from "@/lib/newsletter/subscribers";
 import { isDatabaseEnabled } from "@/lib/prisma";
 
+export const dynamic = "force-dynamic";
+
 export const generateMetadata = async (): Promise<Metadata> => ({
   title: (await getTranslator())("newsletter.yours"),
   robots: { index: false },

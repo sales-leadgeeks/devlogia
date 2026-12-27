@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import { ConfirmSubscriptionButton } from "@/components/newsletter/confirm-subscription-button";
 import { getTranslator } from "@/i18n/server";
 
+export const dynamic = "force-dynamic";
+
 export const generateMetadata = async (): Promise<Metadata> => ({
   title: (await getTranslator())("newsletter.confirmTitle"),
   robots: { index: false },

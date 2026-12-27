@@ -2,13 +2,11 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { DocsTableOfContents } from "@/components/devportal/DocsTableOfContents";
-import { extractDocHeadings, findDeveloperDoc, developerDocs } from "@/lib/devportal/docs";
+import { extractDocHeadings, findDeveloperDoc } from "@/lib/devportal/docs";
 import { renderMdx } from "@/lib/mdx";
 import { buildAlternates, buildMetadata } from "@/lib/seo";
 
-export function generateStaticParams() {
-  return developerDocs.map((doc) => ({ slug: doc.slug }));
-}
+export const generateStaticParams = () => [];
 
 type PageProps = { readonly params: Promise<{ slug: string[] }> };
 

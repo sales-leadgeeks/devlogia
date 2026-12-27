@@ -17,8 +17,9 @@ function watch(page: Page) {
 test("every main page works under the production policy", async ({ page }) => {
   test.setTimeout(120_000);
   const problems = watch(page);
-  for (const path of ["/", "/blog", "/blog/saved", "/subscribe", "/developers", "/developers/playground", "/admin/login"]) {
-    await page.goto(path, { waitUntil: "load" });
+  for (const path of ["/", "/blog", "/blog/saved", "/blog/tags", "/blog/archive", "/blog/series", "/search", "/search?q=a", "/subscribe", "/subscribe/confirm", "/unsubscribe/replies", "/unsubscribe/newsletter", "/contact", "/about", "/privacy", "/terms", "/cookies", "/api-docs", "/offline", "/developers", "/developers/playground", "/admin/login"]) {
+    const response = await page.goto(path, { waitUntil: "load" });
+    expect(response?.status(), path).toBe(200);
     await expect(page.locator("h1").first()).toBeVisible();
   }
 
