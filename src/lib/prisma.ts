@@ -11,6 +11,23 @@ const isFakeDatabaseUrl = databaseUrl.startsWith("fake://");
 const fallbackPrismaUrl = process.env.PRISMA_SCHEMA?.includes("sqlite")
   ? "file:./static.db"
   : "mysql://stub:stub@127.0.0.1:3306/devlogia_static";
+/**
+ * Without a limit, a query on a connection that a failover or a firewall cut silently waits for a
+ * quarter of an hour, and the pool stays empty although the database is back.
+ */
+const SOCKET_TIMEOUT_SECONDS = "20";
+
+export function withSocketTimeout(url: string) {
+  if (!url.startsWith("mysql://") || !URL.canParse(url)) {
+    return url;
+  }
+  const parsed = new URL(url);
+  if (!parsed.searchParams.has("socket_timeout")) {
+    parsed.searchParams.set("socket_timeout", SOCKET_TIMEOUT_SECONDS);
+  }
+  return parsed.toString();
+}
+
 let loggedSkipMessage = false;
 
 const logSkipMessage = () => {
@@ -76,13 +93,12 @@ const prismaClient =
   withEncryptedExcerpts(
     new PrismaClient({
       log: process.env.NODE_ENV === "development" ? ["query", "error", "warn"] : ["error"],
-      datasources: isFakeDatabaseUrl ? { db: { url: fallbackPrismaUrl } } : undefined,
+      datasources: { db: { url: isFakeDatabaseUrl || !databaseUrl ? fallbackPrismaUrl : withSocketTimeout(databaseUrl) } },
     }),
   );
 
-if (process.env.NODE_ENV !== "production") {
-  globalForPrisma.prisma = prismaClient;
-}
+// Pages and API routes are separate bundles. Without this, each would have a pool of its own.
+globalForPrisma.prisma = prismaClient;
 
 void (async () => {
   try {

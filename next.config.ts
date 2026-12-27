@@ -73,6 +73,9 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ["127.0.0.1"],
   experimental: {
     agentUpgrade: false,
+    // Rendered pages stay in memory (50 MB, the oldest go first). On the disk, every made-up address
+    // would leave files behind that nobody deletes.
+    isrFlushToDisk: false,
     optimizePackageImports: ["sonner", "zod"],
   },
   images: {
