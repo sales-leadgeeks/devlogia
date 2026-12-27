@@ -121,7 +121,7 @@ function Comment({ comment, onReply }: { readonly comment: CommentItem; readonly
     <article id={`comment-${comment.id}`} className="scroll-mt-28 space-y-1.5 text-sm">
       <header className="flex flex-wrap items-baseline gap-x-2">
         <span className={comment.authorName ? "font-semibold" : "text-muted-foreground"}>{comment.authorName || t("comments.deleted")}</span>
-        <LocalTime value={comment.createdAt} format="date" className="text-xs text-muted-foreground" />
+        <LocalTime value={comment.createdAt} format="date" locale={t.locale} className="text-xs text-muted-foreground" />
       </header>
       <p className="whitespace-pre-wrap break-words leading-6">{comment.content}</p>
       {onReply ? (

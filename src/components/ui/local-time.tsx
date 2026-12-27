@@ -12,10 +12,12 @@ type LocalTimeProps = {
   readonly value: string | Date;
   readonly format?: keyof typeof FORMATS;
   readonly className?: string;
+  /** On pages that are not in the language of the browser. */
+  readonly locale?: string;
 };
 
 /** A timestamp in the viewer's timezone. The server renders UTC, so hydration always matches. */
-export function LocalTime({ value, format = "datetime", className }: LocalTimeProps) {
+export function LocalTime({ value, format = "datetime", className, locale }: LocalTimeProps) {
   const isHydrated = useIsHydrated();
   const date = new Date(value);
 
@@ -24,7 +26,7 @@ export function LocalTime({ value, format = "datetime", className }: LocalTimePr
   }
 
   const text = isHydrated
-    ? new Intl.DateTimeFormat(undefined, FORMATS[format]).format(date)
+    ? new Intl.DateTimeFormat(locale, FORMATS[format]).format(date)
     : `${new Intl.DateTimeFormat("en-US", { ...FORMATS[format], timeZone: "UTC" }).format(date)}${format === "date" ? "" : " UTC"}`;
 
   return (
